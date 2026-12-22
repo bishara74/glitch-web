@@ -23,7 +23,7 @@ function Section(props: { id: string; title: string; note?: string; children: Re
   );
 }
 
-export default async function TokensPage({ params }: PageProps<"/[locale]/dev/tokens">) {
+export default async function TokensPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const text = copy[locale];

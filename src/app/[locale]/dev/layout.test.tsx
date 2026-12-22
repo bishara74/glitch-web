@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import DevLayout from "./layout";
 
-const props = { children: "dev page", params: Promise.resolve({ locale: "ar" }) };
+const props = { children: "dev page" };
 
 afterEach(() => vi.unstubAllEnvs());
 
