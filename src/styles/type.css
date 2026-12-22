@@ -1,0 +1,81 @@
+/*
+ * Type styles from docs/design/tokens.json, in rem so text follows the reader's text size.
+ * Each style sets every property, so one style inside another never inherits half of it.
+ */
+
+@utility type-display-en {
+  font: italic 700 2.5rem / 2.5rem var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+@utility type-title-en {
+  font: normal 700 1.375rem / 1.75rem var(--font-ui);
+  letter-spacing: normal;
+}
+
+@utility type-ui-en {
+  font: normal 500 1rem / 1.375rem var(--font-ui);
+  letter-spacing: normal;
+}
+
+@utility type-small-en {
+  font: normal 500 0.8125rem / 1.125rem var(--font-ui);
+  letter-spacing: normal;
+}
+
+@utility type-number {
+  font: normal 700 0.9375rem / 0.9375rem var(--font-ui);
+  letter-spacing: normal;
+}
+
+@utility type-display-ar {
+  font: normal 700 2.125rem / 3.25rem var(--font-ar-display);
+  letter-spacing: normal;
+}
+
+@utility type-title-ar {
+  font: normal 700 1.25rem / 2rem var(--font-ar-display);
+  letter-spacing: normal;
+}
+
+@utility type-ui-ar {
+  font: normal 500 1rem / 1.625rem var(--font-ar-text);
+  letter-spacing: normal;
+}
+
+@utility type-small-ar {
+  font: normal 500 0.8125rem / 1.375rem var(--font-ar-text);
+  letter-spacing: normal;
+}
+
+/*
+ * The everyday styles: Arabic, or English where the page (or the nearest lang) is English.
+ * :where() keeps them as easy to override in English as in Arabic.
+ */
+@utility type-display {
+  @apply type-display-ar;
+  &:where(:lang(en)) {
+    @apply type-display-en;
+  }
+}
+
+@utility type-title {
+  @apply type-title-ar;
+  &:where(:lang(en)) {
+    @apply type-title-en;
+  }
+}
+
+@utility type-ui {
+  @apply type-ui-ar;
+  &:where(:lang(en)) {
+    @apply type-ui-en;
+  }
+}
+
+@utility type-small {
+  @apply type-small-ar;
+  &:where(:lang(en)) {
+    @apply type-small-en;
+  }
+}
