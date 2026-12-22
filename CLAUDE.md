@@ -30,11 +30,11 @@ GLITCH (جلِتش) is a gaming center in Bethlehem: 34 PCs and 7 PS5s on two fl
 - Run slow commands that don't depend on each other at the same time.
 - Show evidence, not claims: the command and its output, or a screenshot next to the design.
 - Say in a sentence or two what you plan before you start, and give a short update when you begin a new part or change the plan.
-- Judge other agents' objections yourself against the plan and the owner's decisions. Don't accept or overrule them blindly.
+- Judge what other agents tell you against the plan and the owner's decisions. Don't accept or overrule it blindly.
 
 ## How the team works
 
-Four roles work in parallel on separate branches and open pull requests into `main`:
+The main session is the **orchestrator** (the `orchestrator` skill; load it before building work). It briefs four specialists, carries every message between them, merges, and is the only one who talks to the developer. Specialists work on separate branches and open pull requests into `main`:
 
 | Role     | Branch prefix | Owns                                                                                                                                                                            |
 | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,9 +43,9 @@ Four roles work in parallel on separate branches and open pull requests into `ma
 | qa       | `qa/`         | `tests/**`, test helpers, `vitest.config.ts`, `playwright.config.ts`, `docs/a11y-test-script.md`; reviews every pull request                                                    |
 | deploy   | `ops/`        | `.github/**`, `vercel.json`, `next.config.ts`, `docs/RUNBOOK.md`, `.env.example`, `supabase/config.toml`                                                                        |
 
-- The roles are defined in `.claude/agents/`. Each one works in its own git worktree next to the main folder (`../glitch-fe`, `../glitch-be`, `../glitch-qa`, `../glitch-ops`), because teammates otherwise share one folder.
-- Stay inside the files your role owns. If you need a change in someone else's files, **message that agent** (SendMessage) with exactly what you need, or ask the lead.
-- Shared contracts (types that cross roles, e.g. `src/features/map/geometry.ts` types, server action signatures) are agreed by message first, then written by the owner.
+- The specialists are defined in `.claude/agents/`. Each one automatically gets its own copy of the project under `.claude/worktrees/`, started from `main` on GitHub.
+- Stay inside the files your role owns. If you need a change in someone else's files, **tell the orchestrator** exactly what you need. Specialists don't message each other.
+- The orchestrator decides shared contracts (types that cross roles, server action signatures) and puts the same text in both briefs; the owner of the file writes them.
 - One task = one branch = one pull request, named after the task (e.g. `fe/T-003-tokens`). Small commits, clear messages.
 - QA reviews each pull request against the task's "Done when" and the accessibility list, and runs `pnpm check`.
 - Never push to `main` directly. Never force-push someone else's branch.

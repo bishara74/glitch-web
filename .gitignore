@@ -48,3 +48,6 @@ next-env.d.ts
 
 # ggLeap spike output may contain customer data or tokens
 /fixtures/ggleap/raw-private/
+
+# working copies Claude Code makes for the specialists
+/.claude/worktrees/
