@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+import { testEnv } from "./tests/e2e/test-env";
 
 // Each specialist works in its own copy of the project. A port per copy keeps
 // one agent's tests from running against another agent's app.
@@ -18,7 +19,7 @@ export default defineConfig({
   webServer: {
     command: "pnpm build && pnpm start",
     url: baseURL,
-    env: { PORT: String(port) },
+    env: { ...testEnv, NEXT_PUBLIC_SITE_URL: baseURL, PORT: String(port) },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
