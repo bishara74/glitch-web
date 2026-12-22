@@ -1,0 +1,66 @@
+#:schema https://supabase.com/schemas/config/v1.json
+# The local Supabase stack, on a developer's computer and in CI. Hosted projects are set in the
+# Supabase dashboard: never run `supabase config push` with this file, its sign-in rules are loose.
+# Settings left out keep the CLI's defaults.
+# Reference: https://supabase.com/docs/guides/local-development/cli/config
+project_id = "glitch"
+
+[api]
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+# Studio and the mail catcher run on a developer's computer; CI leaves them out.
+[studio]
+port = 54323
+
+[local_smtp]
+port = 54324
+
+# Turn on with T-021, the live map feed, and take it off the CI job's --exclude list.
+[realtime]
+enabled = false
+
+# Not used by the app.
+[storage]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+site_url = "http://localhost:3000"
+# Any local port: each specialist's copy of the project runs on its own.
+additional_redirect_urls = ["http://localhost:*/**", "http://127.0.0.1:*/**"]
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+# High enough for the tests, which sign many people in from one address.
+[auth.rate_limit]
+sign_in_sign_ups = 1000
+token_refresh = 1000
+
+# Only for the tests' helper user, who signs in with a password and no email. Off in production.
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+# With the two variables unset the stack still starts; only the Google button then fails.
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+# Google sign-in against a local stack needs this, says Supabase's own template.
+skip_nonce_check = true
