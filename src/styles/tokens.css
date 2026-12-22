@@ -6,13 +6,15 @@
  */
 
 @theme static {
-  /* Only the brand exists: no default palette, corners, shadows or typefaces. */
+  /* Only the brand exists: no default palette, corners, shadows, typefaces or sizes. */
   --color-*: initial;
   --radius-*: initial;
   --shadow-*: initial;
   --inset-shadow-*: initial;
   --drop-shadow-*: initial;
+  --text-shadow-*: initial;
   --font-*: initial;
+  --text-*: initial;
 
   --color-amber: #fdad07;
   --color-charcoal: #1e282c;
@@ -44,11 +46,18 @@
   --shadow-sheet: var(--sheet);
 }
 
-/* The --font-* names on the right are set on <html> by src/fonts/index.ts. */
+/*
+ * The --font-* names on the right are set on <html> by src/fonts/index.ts. The headline stacks
+ * add IBM Plex to the design file's, as the canvas does: the other two typefaces have no ₪.
+ */
 @theme inline static {
-  --font-display: var(--font-chakra-petch), var(--font-noto-kufi-arabic), sans-serif;
+  --font-display:
+    var(--font-chakra-petch), var(--font-noto-kufi-arabic), var(--font-ibm-plex-sans-arabic),
+    sans-serif;
   --font-ui: var(--font-chakra-petch), var(--font-ibm-plex-sans-arabic), sans-serif;
-  --font-ar-display: var(--font-noto-kufi-arabic), var(--font-chakra-petch), sans-serif;
+  --font-ar-display:
+    var(--font-noto-kufi-arabic), var(--font-chakra-petch), var(--font-ibm-plex-sans-arabic),
+    sans-serif;
   --font-ar-text: var(--font-ibm-plex-sans-arabic), var(--font-chakra-petch), sans-serif;
 }
 
@@ -59,6 +68,29 @@
   --cut-sm: 6px;
   --cut-md: 10px;
   --cut-lg: 16px;
+}
+
+/*
+ * From the canvas: text sizes the approved screens use and tokens.json does not list, as
+ * size / line height. type.css turns each into a type-* class.
+ */
+:root {
+  --type-hero: 2.5rem / 1.5;
+  --type-hero-en: 2.5rem / 1;
+  --type-headline: 1.75rem / 2.75rem;
+  --type-sheet-title: 1.375rem / 2.125rem;
+  --type-subheading: 1.125rem / 1.875rem;
+  --type-lead: 1.0625rem / 1.75rem;
+  --type-action: 1.0625rem / 1.5rem;
+  --type-body: 0.9375rem / 1.5rem;
+  --type-note: 0.875rem / 1.375rem;
+  --type-legend: 0.75rem / 1.125rem;
+  --type-zone: 0.75rem / 1rem;
+  --type-price: 1.5rem / 2rem;
+  --type-price-lg: 1.625rem / 2rem;
+  --type-number-chip: 1.125rem / 1;
+  --type-number-chip-lg: 1.25rem / 1;
+  --type-number-map: 0.8125rem / 1rem;
 }
 
 [data-theme="day"] {

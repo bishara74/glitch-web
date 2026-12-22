@@ -79,3 +79,117 @@
     @apply type-small-en;
   }
 }
+
+/* From the canvas. One size for both languages; the typeface follows the language. */
+
+@utility type-hero {
+  font: normal 700 var(--type-hero) var(--font-ar-display);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: italic 700 var(--type-hero-en) var(--font-display);
+    letter-spacing: -0.01em;
+  }
+}
+
+@utility type-headline {
+  font: normal 700 var(--type-headline) var(--font-ar-display);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: italic 700 var(--type-headline) var(--font-display);
+  }
+}
+
+@utility type-sheet-title {
+  font: normal 700 var(--type-sheet-title) var(--font-ar-display);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: italic 700 var(--type-sheet-title) var(--font-display);
+  }
+}
+
+@utility type-subheading {
+  font: normal 700 var(--type-subheading) var(--font-ar-display);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: italic 700 var(--type-subheading) var(--font-display);
+  }
+}
+
+@utility type-lead {
+  font: normal 500 var(--type-lead) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 500 var(--type-lead) var(--font-ui);
+  }
+}
+
+@utility type-action {
+  font: normal 600 var(--type-action) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 600 var(--type-action) var(--font-ui);
+  }
+}
+
+@utility type-body {
+  font: normal 400 var(--type-body) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 400 var(--type-body) var(--font-ui);
+  }
+}
+
+@utility type-note {
+  font: normal 400 var(--type-note) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 400 var(--type-note) var(--font-ui);
+  }
+}
+
+@utility type-legend {
+  font: normal 500 var(--type-legend) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 500 var(--type-legend) var(--font-ui);
+  }
+}
+
+@utility type-zone {
+  font: normal 600 var(--type-zone) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 600 var(--type-zone) var(--font-ui);
+  }
+}
+
+@utility type-price {
+  font: normal 700 var(--type-price) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 700 var(--type-price) var(--font-ui);
+  }
+}
+
+@utility type-price-lg {
+  font: normal 700 var(--type-price-lg) var(--font-ar-text);
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font: normal 700 var(--type-price-lg) var(--font-ui);
+  }
+}
+
+@utility type-number-chip {
+  font: normal 700 var(--type-number-chip) var(--font-ui);
+  letter-spacing: normal;
+}
+
+@utility type-number-chip-lg {
+  font: normal 700 var(--type-number-chip-lg) var(--font-ui);
+  letter-spacing: normal;
+}
+
+@utility type-number-map {
+  font: normal 700 var(--type-number-map) var(--font-ui);
+  letter-spacing: normal;
+}

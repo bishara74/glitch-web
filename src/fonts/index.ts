@@ -2,6 +2,7 @@ import localFont from "next/font/local";
 import chakraBold from "./chakra-petch/ChakraPetchBold.woff2";
 import chakraBoldItalic from "./chakra-petch/ChakraPetchBoldItalic.woff2";
 import chakraSemiBold from "./chakra-petch/ChakraPetchSemiBold.woff2";
+import chakraMedium from "./chakra-petch/ChakraPetchMedium.woff2";
 import plexMedium from "./ibm-plex-sans-arabic/IBMPlexSansArabicMedium.woff2";
 import kufiBold from "./noto-kufi-arabic/NotoKufiArabicBold.woff2";
 
@@ -50,11 +51,11 @@ export const fontVariables = [chakraPetch, notoKufiArabic, ibmPlexSansArabic]
   .join(" ");
 
 /**
- * The files each language needs for its first paint (build plan, section 9). These addresses match
+ * The files each language needs for its first paint (build plan, section 9, plus the English body weight). These addresses match
  * the ones next/font writes only while the file names hold no hyphen; the e2e test guards that no
  * font is fetched twice.
  */
 export const firstPaintFonts = {
   ar: [kufiBold, plexMedium, chakraBold],
-  en: [chakraSemiBold, chakraBoldItalic],
+  en: [chakraMedium, chakraSemiBold, chakraBoldItalic],
 };

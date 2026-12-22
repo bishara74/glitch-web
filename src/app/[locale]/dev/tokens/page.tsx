@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { isLocale } from "@/i18n/locales";
 import { BrandPlate } from "./BrandPlate";
+import { CanvasType } from "./CanvasType";
 import { copy } from "./copy";
 import { RoleColours } from "./RoleColours";
 import { Cuts, Shadows, Spacing } from "./Shapes";
@@ -51,6 +52,9 @@ export default async function TokensPage({ params }: { params: Promise<{ locale:
         </Section>
         <Section id="type" title={text.type} note={text.typeNote}>
           <TypeSpecimens text={text} />
+        </Section>
+        <Section id="canvas-type" title={text.canvasType} note={text.canvasNote}>
+          <CanvasType locale={locale} />
         </Section>
         <Section id="stations" title={text.stations} note={text.stationsNote}>
           <Stations text={text} />

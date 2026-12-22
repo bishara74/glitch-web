@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import design from "../../docs/design/tokens.json";
+import { missingRingSides } from "./helpers/cutRing";
+import { lostText, useDoubleText } from "./helpers/text";
 
 const firstPaintBudget = 160 * 1024;
 
 const pages = [
   { locale: "ar", dir: "rtl", title: "من شو معمول جلِتش", fonts: 3 },
-  { locale: "en", dir: "ltr", title: "What GLITCH is made of.", fonts: 2 },
+  { locale: "en", dir: "ltr", title: "What GLITCH is made of.", fonts: 3 },
 ];
 
 for (const { locale, dir, title, fonts } of pages) {
@@ -44,16 +46,57 @@ for (const { locale, dir, title, fonts } of pages) {
       }
     });
 
-    test("fits a 320px phone, also with text at 200%", async ({ page }) => {
+    test("loses no text on a 320px phone, also at 200%", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto(`/${locale}/dev/tokens`);
-      const overflow = () =>
-        page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
-      expect(await overflow()).toBeLessThanOrEqual(0);
-      await page.addStyleTag({ content: "html { font-size: 200% }" });
-      expect(await overflow()).toBeLessThanOrEqual(0);
+      expect(await lostText(page)).toEqual([]);
+      await useDoubleText(page);
+      expect(await lostText(page)).toEqual([]);
+      const sideways = await page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      });
+      expect(sideways).toBeLessThanOrEqual(0);
+    });
+
+    test("draws every type style, ₪ included, in a brand font", async ({ page }) => {
+      await page.goto(`/${locale}/dev/tokens`);
+      const styles = await page.evaluate(async () => {
+        const names = [...document.querySelectorAll("bdi")]
+          .map((element) => element.textContent)
+          .filter((text) => /^type-/.test(text));
+        const roles = ["type-display", "type-title", "type-ui", "type-small"];
+        const box = document.createElement("div");
+        box.id = "shekel";
+        for (const name of [...roles, ...names]) {
+          const line = document.createElement("p");
+          line.className = name;
+          line.textContent = "₪24 محطة Book";
+          box.append(line);
+        }
+        document.body.append(box);
+        await document.fonts.ready;
+        return [...box.children].map((line) => line.className);
+      });
+      expect(styles.length).toBeGreaterThan(20);
+
+      const devtools = await page.context().newCDPSession(page);
+      await devtools.send("DOM.enable");
+      await devtools.send("CSS.enable");
+      const { root } = await devtools.send("DOM.getDocument");
+      const { nodeIds } = await devtools.send("DOM.querySelectorAll", {
+        nodeId: root.nodeId,
+        selector: "#shekel > p",
+      });
+      const fallbacks: string[] = [];
+      for (const [index, nodeId] of nodeIds.entries()) {
+        const { fonts: used } = await devtools.send("CSS.getPlatformFontsForNode", { nodeId });
+        expect(used.length).toBeGreaterThan(0);
+        for (const font of used) {
+          if (!font.isCustomFont) fallbacks.push(`${styles[index]}: ${font.familyName}`);
+        }
+      }
+      expect(fallbacks).toEqual([]);
     });
 
     test("preloads its first-paint fonts under 160 KB and fetches no font twice", async ({
@@ -76,18 +119,32 @@ for (const { locale, dir, title, fonts } of pages) {
       expect(new Set(names).size).toBe(names.length);
     });
 
-    test("a focused cut shows the whole amber ring", async ({ page }) => {
-      await page.goto(`/${locale}/dev/tokens`);
-      const button = page.locator("a.cut-md");
-      await page.locator("a.cut-sm").focus();
-      await page.keyboard.press("Tab");
-      await expect(button).toBeFocused();
-      const ring = await button.evaluate((element) => {
-        const after = getComputedStyle(element, "::after");
-        return { paint: after.backgroundColor, clip: getComputedStyle(element).clipPath };
+    for (const { name, value } of design.cut.tokens) {
+      const cut = Number.parseInt(value, 10);
+
+      test(`${name} is cut at the bottom left and keeps its whole focus ring`, async ({ page }) => {
+        await page.goto(`/${locale}/dev/tokens`);
+        const link = page.locator(`a.${name}`);
+        await expect(link).toHaveCSS(
+          "clip-path",
+          `polygon(${cut}px 100%, 0px calc(100% - ${cut}px), 0px 0px, 100% 0px, 100% 100%)`,
+        );
+        expect(await missingRingSides(link, cut)).not.toEqual([]);
+
+        // A key press first, so the browser treats the focus as the keyboard's.
+        await page.keyboard.press("Tab");
+        await link.focus();
+        expect(await missingRingSides(link, cut)).toEqual([]);
       });
-      expect(ring.paint).toBe("rgb(253, 173, 7)");
-      expect(ring.clip).toContain("evenodd, -4px -4px");
+    }
+
+    test("a cut box shows the whole ring for the input inside it", async ({ page }) => {
+      await page.goto(`/${locale}/dev/tokens`);
+      const box = page.locator("[data-cut-field]");
+      expect(await missingRingSides(box, 10)).not.toEqual([]);
+      await page.getByRole("textbox").focus();
+      expect(await missingRingSides(box, 10)).toEqual([]);
+      await expect(page.getByRole("textbox")).toHaveCSS("outline-style", "none");
     });
   });
 }

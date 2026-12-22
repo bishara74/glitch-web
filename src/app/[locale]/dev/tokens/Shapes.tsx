@@ -46,7 +46,27 @@ const cutSample: Record<string, string> = {
   "cut-lg": `bg-surface w-full min-h-32 px-4 ${cut("lg")}`,
 };
 
-/** Links, so the focus ring can be tried with the keyboard. */
+function Field({ text }: { text: Copy }) {
+  return (
+    <li>
+      <label className="type-note grid gap-2 font-semibold">
+        {text.name}
+        <span
+          data-cut-field
+          className={`block bg-surface inset-ring inset-ring-line ${cut("md", { ring: "within" })}`}
+        >
+          <input
+            type="text"
+            placeholder={text.nameExample}
+            className="type-ui min-h-13 w-full px-3.5 placeholder:text-ink-muted"
+          />
+        </span>
+      </label>
+    </li>
+  );
+}
+
+/** Links and a field, so the focus ring can be tried with the keyboard. */
 export function Cuts({ text }: { text: Copy }) {
   const label: Record<string, string> = {
     "cut-sm": "PC",
@@ -63,6 +83,7 @@ export function Cuts({ text }: { text: Copy }) {
           <Label name={name} value={value} text={text} />
         </li>
       ))}
+      <Field text={text} />
     </ul>
   );
 }
@@ -70,15 +91,19 @@ export function Cuts({ text }: { text: Copy }) {
 function Glow({ text }: { text: Copy }) {
   return (
     <div className="p-6">
-      <div className="type-small h-28 bg-bg p-2 font-semibold shadow-glow-zone">{text.zone}</div>
+      <div className="type-small min-h-28 bg-bg p-2 font-semibold shadow-glow-zone">
+        {text.zone}
+      </div>
     </div>
   );
 }
 
 function SheetLift({ text }: { text: Copy }) {
   return (
-    <div className="flex h-40 items-end overflow-hidden bg-surface-raised">
-      <div className="type-title h-24 w-full bg-surface p-4 shadow-sheet">{text.sheetTitle}</div>
+    <div className="flex min-h-40 items-end overflow-hidden bg-surface-raised pt-16">
+      <div className="type-title min-h-24 w-full bg-surface p-4 shadow-sheet">
+        {text.sheetTitle}
+      </div>
     </div>
   );
 }

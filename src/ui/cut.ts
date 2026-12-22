@@ -7,6 +7,9 @@ export type CutSize = "sm" | "md" | "lg";
  *
  * Put it on the element that takes focus. An `<input>` cannot draw the ring itself: cut the box
  * around it and pass `ring: "within"`.
+ *
+ * Draw its edge with `inset-ring`, never `border`, and put `overflow-hidden` on an element inside:
+ * both break the ring's diagonal.
  */
 export function cut(size: CutSize, { ring = "self" }: { ring?: "self" | "within" } = {}): string {
   return ring === "within" ? `cut cut-${size} cut-ring-within` : `cut cut-${size}`;

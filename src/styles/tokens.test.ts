@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import design from "../../docs/design/tokens.json";
+import { canvasStyles } from "../app/[locale]/dev/tokens/canvasStyles";
 import { cssFor } from "./testing";
 
 const css = readFileSync("src/styles/tokens.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -88,7 +89,12 @@ describe("type styles equal docs/design/tokens.json", () => {
     const expected = stack.replace(/"([^"]+)"/g, (_, family: string) => {
       return `var(--font-${family.toLowerCase().replaceAll(" ", "-")})`;
     });
-    expect(families[`--font-${name}`]).toBe(expected);
+    // The headline typefaces have no ₪, so the canvas and the app add IBM Plex before the end.
+    const plex = "var(--font-ibm-plex-sans-arabic)";
+    const withShekel = expected.includes(plex)
+      ? expected
+      : expected.replace("sans-serif", `${plex}, sans-serif`);
+    expect(families[`--font-${name}`]?.replace(/\s+/g, " ")).toBe(withShekel);
   });
 
   it.each(styles)("type-$name", async (style) => {
@@ -115,14 +121,53 @@ describe("type styles equal docs/design/tokens.json", () => {
   });
 });
 
+describe("sizes from the canvas", () => {
+  const canvas = ["Main-phone", "Desktop", "Map"]
+    .map((name) => readFileSync(`docs/design/${name}.dc.html`, "utf8"))
+    .join("\n");
+
+  /** "28px/44px" from "1.75rem / 2.75rem"; a bare line height stays bare. */
+  function pixels(value: string | undefined): string | undefined {
+    return value
+      ?.replace(/([\d.]+)rem/g, (_, size: string) => `${Number(size) * 16}px`)
+      .replace(/\s/g, "");
+  }
+
+  it("shows each one on the token page", () => {
+    const names = Object.keys(root).filter((name) => /^--type-/.test(name) && !/-en$/.test(name));
+    expect(names).toEqual(canvasStyles.map(({ name }) => `--type-${name}`));
+  });
+
+  it.each(canvasStyles)("type-$name", async ({ name, className, size, sizeEn }) => {
+    expect(pixels(root[`--type-${name}`])).toBe(size);
+    expect(pixels(root[`--type-${name}-en`])).toBe(sizeEn);
+    expect(await cssFor([className])).toContain(`var(--type-${name}) `);
+    if (!sizeEn) expect(canvas).toContain(` ${size} `);
+  });
+
+  it("takes the desktop headline's line height from each language", () => {
+    expect(canvas).toContain("700 40px/{{F.hl}}");
+    expect(canvas).toMatch(/hl: '1\.5'.*hl: '1'/);
+  });
+});
+
 describe("nothing off-brand can be built", () => {
   const offBrand = [
     ...["bg-red-500", "text-gray-400", "bg-black", "border-zinc-800"],
     ...["rounded", "rounded-lg", "rounded-full", "rounded-t-full", "rounded-bl-full"],
-    ...["shadow", "shadow-md", "drop-shadow-lg", "font-sans", "font-mono"],
+    ...[
+      "shadow",
+      "shadow-md",
+      "drop-shadow-lg",
+      "text-shadow-sm",
+      "text-shadow-md",
+      "font-sans",
+      "font-mono",
+    ],
+    ...["text-xs", "text-base", "text-lg", "md:text-2xl", "hover:bg-red-500", "md:shadow-lg"],
   ];
 
-  it("ignores Tailwind's default colours, corners, shadows and fonts", async () => {
+  it("ignores Tailwind's default colours, corners, shadows, fonts and sizes", async () => {
     expect(await cssFor(offBrand)).toBe(await cssFor([]));
   });
 

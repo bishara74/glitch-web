@@ -1,9 +1,14 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 @import "../styles/tokens.css";
 @import "../styles/type.css";
 @import "../styles/cut.css";
 
-/* GLITCH is square. Tailwind builds these classes in, so they are switched off by name. */
+/* Tests and their helpers name off-brand classes on purpose. */
+@source not "../**/*.test.{ts,tsx}";
+@source not "../styles/*.ts";
+
+/* GLITCH is square. Tailwind builds these classes in, so they are switched off by name.
+   offBrand.test.ts catches the forms with a variant. */
 @source not inline("rounded{,-t,-r,-b,-l,-s,-e,-tl,-tr,-bl,-br,-ss,-se,-es,-ee}-full");
 
 @layer base {

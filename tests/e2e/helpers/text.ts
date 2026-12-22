@@ -1,0 +1,93 @@
+import type { Page } from "@playwright/test";
+
+/** Doubles the reader's text size, as a phone's settings do. */
+export async function useDoubleText(page: Page): Promise<void> {
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+}
+
+/**
+ * Text a sighted reader would lose: cut off by a box or the screen edge, or printed over other
+ * text. Empty when all is well. Text inside a scrolling box counts as readable.
+ *
+ * Give it the layer that is open (`root`): what lies under a sheet or dialog overlaps on purpose.
+ */
+export async function lostText(page: Page, root = "body"): Promise<string[]> {
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate((selector) => {
+    interface Line {
+      node: Text;
+      text: string;
+      left: number;
+      right: number;
+      top: number;
+      bottom: number;
+    }
+
+    const start = document.querySelector(selector);
+    if (!start) throw new Error(`Nothing on the page matches ${selector}`);
+
+    const lines: Line[] = [];
+    const walker = document.createTreeWalker(start, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement;
+      if (!(node instanceof Text) || !node.data.trim() || !parent) continue;
+      if (parent.closest("script, style, noscript")) continue;
+      if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects()) {
+        // A line's box holds room above and below the letters; keep the band they fill.
+        const inset = box.height / 4;
+        const line = {
+          node,
+          text: node.data.trim().slice(0, 40),
+          left: box.left,
+          right: box.right,
+        };
+        if (box.width > 1)
+          lines.push({ ...line, top: box.top + inset, bottom: box.bottom - inset });
+      }
+    }
+
+    const problems = new Set<string>();
+    const screen = document.documentElement.clientWidth;
+
+    for (const line of lines) {
+      if (line.left < -1 || line.right > screen + 1) problems.add(`off the screen: ${line.text}`);
+      for (let box = line.node.parentElement; box; box = box.parentElement) {
+        const style = getComputedStyle(box);
+        const area = box.getBoundingClientRect();
+        // Text for screen readers only sits in a 1px box.
+        if (area.width <= 1 || area.height <= 1) break;
+        if (/auto|scroll/.test(style.overflow)) break;
+        if (box === document.body || box === document.documentElement) break;
+        if (style.overflow === "visible" && style.clipPath === "none") continue;
+        const outside =
+          line.left < area.left - 1 ||
+          line.right > area.right + 1 ||
+          line.top < area.top - 1 ||
+          line.bottom > area.bottom + 1;
+        if (outside) problems.add(`cut off: ${line.text}`);
+      }
+      // A box can also be too small without hiding anything: the letters then leave its paint.
+      const holder = line.node.parentElement;
+      if (holder && getComputedStyle(holder).display !== "inline") {
+        const area = holder.getBoundingClientRect();
+        if (area.width > 1 && (line.right > area.right + 1 || line.left < area.left - 1)) {
+          problems.add(`wider than its box: ${line.text}`);
+        }
+      }
+    }
+
+    lines.forEach((a, index) => {
+      for (const b of lines.slice(index + 1)) {
+        if (a.node === b.node) continue;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 2 && down > 2) problems.add(`overlap: ${a.text} | ${b.text}`);
+      }
+    });
+    return [...problems];
+  }, root);
+}

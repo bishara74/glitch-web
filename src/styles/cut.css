@@ -76,7 +76,12 @@
     );
   }
 
-  /* The control inside must not draw a second ring. */
+  /* The box takes the outline that a cut control gets by itself; the control inside gives it up. */
+  .cut-ring-within:has(:focus-visible) {
+    outline: 2px solid var(--color-amber);
+    outline-offset: 2px;
+  }
+
   .cut-ring-within :focus-visible {
     outline: none;
   }
@@ -87,11 +92,6 @@
     .cut:not(.cut-ring-within):focus-visible,
     .cut-ring-within:has(:focus-visible) {
       clip-path: none;
-    }
-
-    .cut-ring-within:has(:focus-visible) {
-      outline: 2px solid;
-      outline-offset: 2px;
     }
 
     .cut::after {

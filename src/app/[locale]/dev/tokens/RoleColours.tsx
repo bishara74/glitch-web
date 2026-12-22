@@ -32,11 +32,11 @@ function samples(word: string): Record<string, { ground: string; content: ReactN
 function Swatch({ hex, day, name, word }: { hex: string; day?: true; name: string; word: string }) {
   const sample = samples(word)[name];
   return (
-    <span className="block w-16">
+    <span className="block w-[4rem]">
       <span
         aria-hidden="true"
         data-theme={day && "day"}
-        className={`type-small grid h-14 w-16 place-items-center overflow-hidden ${sample?.ground}`}
+        className={`type-small grid min-h-14 place-items-center ${sample?.ground}`}
       >
         {sample?.content}
       </span>
