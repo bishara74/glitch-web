@@ -1,6 +1,7 @@
 pnpm-lock.yaml
 .next
 docs/design
-.claude/skills
+.claude
 docs/BUILD-PLAN.md
 docs
+START-HERE.md

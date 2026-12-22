@@ -12,3 +12,5 @@ Treat them as guidance. Where a skill disagrees with `CLAUDE.md`, `docs/OWNER-DE
 | emil-animate, emil-improve-animations, emil-choreograph | github.com/emilkowalski/skills (82d613b) | frontend |
 | impeccable | github.com/pbakaus/impeccable (e5dff61) | frontend |
 | taste-skill | github.com/leonxlnx/taste-skill (bada7b7) | frontend |
+
+Some skills mention scripts or sub-skills that were left out on purpose. Use the project's own tools instead (Playwright, `pnpm check`).

@@ -30,7 +30,8 @@ Recorded 19 Nov 2026. Where BUILD-PLAN.md (written by Fable from the brief) disa
 
 ## Account status (22 Dec 2026)
 - ggLeap **trial account with 5 PCs** is live. The owner's developer has the Public API token and a test console in the admin.
-- **ggLeap's API is not reachable from the cloud build session** (network allow-list). The spike scripts (T-008) are run by the developer on their own computer, with the token in `.env.local`, never committed.
+- The spike scripts (T-008) run on the developer's computer, with the token in `.env.local`, never committed. The trial has 5 PCs, so tests use one of those and the test console instead of PC 34 and P5; map the remaining stations when the center's PCs are installed.
+- Still open with ggLeap: how long the trial lasts, and whether this account becomes the paid one (device IDs change if not).
 
 ## Superseded in older docs
 - `GGLEAP-API.md` points 2 and 4 (XP computed by our app): replaced by coins only.
