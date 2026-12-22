@@ -3,10 +3,11 @@ import { defineConfig, devices } from "@playwright/test";
 import { testEnv } from "./tests/e2e/test-env";
 
 // Each specialist works in its own copy of the project. A port per copy keeps
-// one agent's tests from running against another agent's app.
+// one agent's tests from running against another agent's app. The main folder uses
+// 3090, out of the way of a developer's own `pnpm dev` on 3000.
 function portForThisCopy(): number {
   if (process.env.PORT) return Number(process.env.PORT);
-  if (!/[\\/]worktrees[\\/]/.test(__dirname)) return 3000;
+  if (!/[\\/]worktrees[\\/]/.test(__dirname)) return 3090;
   return 3100 + (createHash("sha256").update(__dirname).digest().readUInt16BE(0) % 500);
 }
 
@@ -20,7 +21,8 @@ export default defineConfig({
     command: "pnpm build && pnpm start",
     url: baseURL,
     env: { ...testEnv, NEXT_PUBLIC_SITE_URL: baseURL, PORT: String(port) },
-    reuseExistingServer: !process.env.CI,
+    // A server that is already running may hold real keys, so never test against it.
+    reuseExistingServer: false,
     timeout: 180_000,
   },
   projects: [

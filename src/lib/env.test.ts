@@ -13,6 +13,12 @@ const valid = {
 };
 const requiredNames = Object.keys(valid);
 
+/** An old-style Supabase key: a JWT whose payload names a role. */
+function jwtFor(role: string): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${part({ alg: "HS256" })}.${part({ role })}.fake-signature`;
+}
+
 function failure(source: Record<string, string | undefined>): Error {
   try {
     parseServerEnv(source);
@@ -59,6 +65,7 @@ describe("parseServerEnv", () => {
     ["GGLEAP_BASE_URL", "http://ggleap.example.test"],
     ["GGLEAP_BASE_URL", "http://localhost.example.test"],
     ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_secret_fake"],
+    ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", jwtFor("service_role")],
     ["JOB_SECRET", "j".repeat(31)],
     ["OWNER_EMAILS", "owner@example.test,not-an-email"],
     ["FAKE_GGLEAP", "true"],
@@ -68,6 +75,14 @@ describe("parseServerEnv", () => {
     expect(message).toContain(`${name} must`);
     expect(message.match(/^- /gm)).toHaveLength(1);
   });
+
+  it.each([jwtFor("anon"), "not.a.jwt", "a.bnVsbA.c"])(
+    "accepts a publishable key that does not say service_role (%s)",
+    (key) => {
+      const source = { ...valid, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key };
+      expect(() => parseServerEnv(source)).not.toThrow();
+    },
+  );
 
   it("accepts plain http for ggLeap on this computer, where the fake runs", () => {
     const GGLEAP_BASE_URL = "http://localhost:4010/api";
