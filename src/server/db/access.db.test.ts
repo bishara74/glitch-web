@@ -1,0 +1,266 @@
+// @vitest-environment node
+// Who can read and write what: the access table in docs/BUILD-PLAN.md, section 3.
+import { beforeEach, describe, expect, it } from "vitest";
+import { setUpTestDatabase, type Actor, type Person, type Role } from "./testing/database";
+
+const db = setUpTestDatabase();
+type AccessRole = "anonymous" | Role;
+const refused = "refused";
+
+let people: Record<Role, Person>;
+let otherCustomer: Person;
+
+beforeEach(async () => {
+  people = {
+    customer: await db.createPerson("customer"),
+    staff: await db.createPerson("staff"),
+    owner: await db.createPerson("owner"),
+  };
+  otherCustomer = await db.createPerson("customer");
+  await db.admin("insert into public.closures (date, reason) values ('2030-01-01', 'Test')");
+});
+
+const actorFor = (role: AccessRole): Actor => (role === "anonymous" ? role : people[role]);
+
+/** The number of rows a statement reached, or "refused" when Postgres denied it. */
+async function reach(actor: Actor, sql: string, params?: unknown[]): Promise<number | string> {
+  try {
+    return (await db.as(actor, sql, params)).count;
+  } catch (error) {
+    if ((error as { code?: string }).code === "42501") return refused;
+    throw error;
+  }
+}
+
+async function reachOfEach(sql: string): Promise<Record<AccessRole, number | string>> {
+  return {
+    anonymous: await reach("anonymous", sql),
+    customer: await reach(people.customer, sql),
+    staff: await reach(people.staff, sql),
+    owner: await reach(people.owner, sql),
+  };
+}
+
+const everyone = (value: number | string) => ({
+  anonymous: value,
+  customer: value,
+  staff: value,
+  owner: value,
+});
+/** Customers and staff share the owner's grants, so for them the policy hides the rows. */
+const ownerOnly = (rows: number) => ({ anonymous: refused, customer: 0, staff: 0, owner: rows });
+
+describe("zones, stations, opening hours and closures", () => {
+  it.each([
+    ["zones", 6],
+    ["stations", 41],
+    ["opening_hours", 7],
+  ])("everyone reads %s", async (table, rows) => {
+    expect(await reachOfEach(`select * from public.${table}`)).toEqual(everyone(rows));
+  });
+
+  it("everyone reads closures", async () => {
+    const sql = "select * from public.closures where date = '2030-01-01'";
+    expect(await reachOfEach(sql)).toEqual(everyone(1));
+  });
+
+  it.each([
+    ["zones", "update public.zones set name_en = 'New name' where id = 'pc-regular'"],
+    ["stations", "update public.stations set label = '99', active = false where id = 'pc-01'"],
+    ["opening_hours", "update public.opening_hours set closed = true where weekday = 5"],
+    ["closures", "update public.closures set reason = 'Holiday' where date = '2030-01-01'"],
+  ])("only an owner edits %s", async (_table, sql) => {
+    expect(await reachOfEach(sql)).toEqual(ownerOnly(1));
+  });
+
+  it("only an owner adds a closure", async () => {
+    const add = (role: AccessRole) =>
+      reach(actorFor(role), "insert into public.closures (date) values ('2030-02-01')");
+    expect(await add("anonymous")).toBe(refused);
+    expect(await add("customer")).toBe(refused);
+    expect(await add("staff")).toBe(refused);
+    expect(await add("owner")).toBe(1);
+  });
+
+  it("only an owner deletes a closure", async () => {
+    const sql = "delete from public.closures where date = '2030-01-01'";
+    expect(await reachOfEach(sql)).toEqual(ownerOnly(1));
+  });
+
+  it.each([
+    "delete from public.zones",
+    "delete from public.stations",
+    "delete from public.opening_hours",
+    "update public.zones set id = 'x' where id = 'pc-regular'",
+    "update public.stations set id = 'x' where id = 'pc-01'",
+    "insert into public.zones (id, device, tier, floor, name_ar, name_en) values ('x', 'pc', 'vip', 0, 'x', 'x')",
+    "insert into public.stations (id, label, zone_id, device) values ('x', 'x', 'pc-regular', 'pc')",
+    "insert into public.opening_hours (weekday, opens, closes) values (0, '10:00', '11:00')",
+  ])("the fixed rows stay, even for an owner: %s", async (sql) => {
+    expect(await reachOfEach(sql)).toEqual(everyone(refused));
+  });
+});
+
+describe("settings", () => {
+  it("only staff and owners read the full row", async () => {
+    expect(await reachOfEach("select * from public.settings")).toEqual({
+      anonymous: refused,
+      customer: 0,
+      staff: 1,
+      owner: 1,
+    });
+  });
+
+  it("everyone reads the public view, and nobody writes through it", async () => {
+    expect(await reachOfEach("select * from public.settings_public")).toEqual(everyone(1));
+    const writes = [
+      "update public.settings_public set booking_enabled = false",
+      "delete from public.settings_public",
+      "insert into public.settings_public (hold_minutes) values (5)",
+    ];
+    for (const sql of writes) expect(await reachOfEach(sql)).toEqual(everyone(refused));
+  });
+
+  it("the public view leaves out the internal rules", async () => {
+    const { rows } = await db.as<object>("anonymous", "select * from public.settings_public");
+    expect(Object.keys(rows[0] ?? {}).sort()).toEqual([
+      "booking_enabled",
+      "booking_horizon_days",
+      "cancel_cutoff_minutes",
+      "hold_minutes",
+      "lead_time_minutes",
+      "max_active_bookings",
+      "max_booking_minutes",
+      "max_stations_per_booking",
+      "min_booking_minutes",
+      "no_show_minutes",
+      "show_price_estimate",
+      "slot_step_minutes",
+      "utc_offset_override_minutes",
+      "walkin_buffer_minutes",
+    ]);
+  });
+
+  it("only an owner changes a rule, and nobody removes the row", async () => {
+    const sql = "update public.settings set cancel_cutoff_minutes = 30";
+    expect(await reachOfEach(sql)).toEqual(ownerOnly(1));
+    expect(await reachOfEach("delete from public.settings")).toEqual(everyone(refused));
+  });
+});
+
+describe("profiles: reading", () => {
+  it("a visitor reads none", async () => {
+    expect(await reach("anonymous", "select id from public.profiles")).toBe(refused);
+  });
+
+  it("a customer reads only their own", async () => {
+    const { rows } = await db.as<Person>(people.customer, "select id from public.profiles");
+    expect(rows).toEqual([{ id: people.customer.id }]);
+    const readOne = "select * from public.profiles where id = $1";
+    expect(await reach(people.customer, readOne, [otherCustomer.id])).toBe(0);
+  });
+
+  it.each(["staff", "owner"] as const)("%s read all", async (role) => {
+    const { rows } = await db.as<Person>(people[role], "select id from public.profiles");
+    const everybody = [...Object.values(people), otherCustomer].map(({ id }) => id);
+    expect(rows.map(({ id }) => id)).toEqual(expect.arrayContaining(everybody));
+  });
+});
+
+describe("profiles: writing", () => {
+  it.each(["customer", "staff", "owner"] as const)(
+    "%s update their own name, language and WhatsApp consent, and nobody else's",
+    async (role) => {
+      const sql = `update public.profiles
+        set full_name = 'Lina', locale = 'en', whatsapp_opt_in = true where id = $1`;
+      expect(await reach(people[role], sql, [people[role].id])).toBe(1);
+      expect(await reach(people[role], sql, [otherCustomer.id])).toBe(0);
+    },
+  );
+
+  it("a visitor updates nothing", async () => {
+    expect(await reach("anonymous", "update public.profiles set full_name = 'x'")).toBe(refused);
+  });
+
+  it.each([
+    "role = 'owner'",
+    "phone_e164 = '+970590000000'",
+    "phone_verified_at = now()",
+    "whatsapp_e164 = '+970590000000'",
+    "whatsapp_opt_in_at = '2020-01-01'",
+    "ggleap_user_uuid = gen_random_uuid()",
+    "ggleap_username = 'someone_else'",
+    "ggleap_employee_uuid = gen_random_uuid()",
+    "level_id = 5",
+    "lifetime_coins = 50000",
+    "booking_paused_until = null",
+    "deleted_at = null",
+    "id = gen_random_uuid()",
+    "full_name = 'Lina', role = 'owner'",
+  ])("nobody sets %s on their own profile", async (change) => {
+    for (const person of Object.values(people)) {
+      const sql = `update public.profiles set ${change} where id = $1`;
+      expect(await reach(person, sql, [person.id])).toBe(refused);
+    }
+  });
+
+  it("nobody adds or deletes a profile", async () => {
+    const add = "insert into public.profiles (id, role) values (gen_random_uuid(), 'owner')";
+    expect(await reachOfEach(add)).toEqual(everyone(refused));
+    expect(await reachOfEach("delete from public.profiles")).toEqual(everyone(refused));
+  });
+
+  it("a deleted customer can no longer edit their profile", async () => {
+    const { id } = people.customer;
+    await db.admin("update public.profiles set deleted_at = now() where id = $1", [id]);
+    expect(await reach(people.customer, "update public.profiles set full_name = 'x'")).toBe(0);
+  });
+});
+
+describe("roles", () => {
+  const change = "select public.set_profile_role($1, 'staff')";
+
+  async function roleOf({ id }: Person): Promise<string | undefined> {
+    const sql = "select role::text from public.profiles where id = $1";
+    return (await db.admin<{ role: string }>(sql, [id])).rows[0]?.role;
+  }
+
+  it("an owner changes a role, and it counts at once", async () => {
+    await db.as(people.owner, change, [otherCustomer.id]);
+    expect(await roleOf(otherCustomer)).toBe("staff");
+    expect(await reach(otherCustomer, "select * from public.settings")).toBe(1);
+  });
+
+  it.each(["anonymous", "customer", "staff"] as const)("%s cannot", async (role) => {
+    expect(await reach(actorFor(role), change, [otherCustomer.id])).toBe(refused);
+    expect(await roleOf(otherCustomer)).toBe("customer");
+  });
+
+  it("an owner hears about a profile that does not exist", async () => {
+    const unknown = "00000000-0000-4000-8000-000000000000";
+    await expect(db.as(people.owner, change, [unknown])).rejects.toMatchObject({ code: "P0002" });
+  });
+
+  it("a role in the editable sign-up data counts for nothing", async () => {
+    const pretender = await db.createPerson("customer", { role: "owner", full_name: "Sami" });
+    expect(await roleOf(pretender)).toBe("customer");
+    const sql = "update public.settings set booking_enabled = false";
+    expect(await reach(pretender, sql)).toBe(0);
+  });
+
+  it.each(["staff", "owner"] as const)("a deleted %s loses the role's rights", async (role) => {
+    const { id } = people[role];
+    await db.admin("update public.profiles set deleted_at = now() where id = $1", [id]);
+    expect(await reach(people[role], "select * from public.settings")).toBe(0);
+  });
+});
+
+describe("server code", () => {
+  it.each(["profiles", "zones", "stations", "settings", "opening_hours", "closures"])(
+    "reads and writes %s",
+    async (table) => {
+      const sql = `update public.${table} set created_at = created_at`;
+      expect(await reach("server", sql)).toBeGreaterThan(0);
+    },
+  );
+});
