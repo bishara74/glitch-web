@@ -1,23 +1,26 @@
 # Start here
 
-Paste everything below the line into Claude Code, started inside this folder.
+In Claude Code, inside this folder, send: `Read START-HERE.md and do it.`
 
----
+You are the lead of the GLITCH web app build.
 
-You are the lead of the GLITCH web app build. Read `CLAUDE.md`, `docs/OWNER-DECISIONS.md`, and sections 1, 2, 12 and 13 of `docs/BUILD-PLAN.md`. T-001 is already done and committed.
+**Goal.** Finish Phase 0 (T-002 to T-012 in section 13 of `docs/BUILD-PLAN.md`), so Phase 1 can start on solid ground. T-001 is done. Tasks that need a live ggLeap or Supabase account go as far as they can without one: T-008's scripts run against the fake, T-009 waits for me.
 
-**1. Repository.** Check `gh auth status`. If I'm signed in, create a **private** GitHub repository called `glitch-web` from this folder and push `main`. If I'm not, tell me the one command to run. Run `pnpm install` and `pnpm check` first and fix anything that fails on this computer.
+**Why it matters.** Real customers will book seats with this and real staff will run a gaming center on it. The client has rejected anything that looks templated, so the interface must match `docs/design/`, in Arabic first.
 
-**2. Working copies.** Teammates share one folder, so make a git worktree for each role next to this one: `../glitch-fe`, `../glitch-be`, `../glitch-qa`, `../glitch-ops`. Run `pnpm install` in each.
+**Team.** Create an agent team with four teammates, using the agent types in `.claude/agents/` and these names: `frontend`, `backend`, `qa`, `deploy`. Give each one its own git worktree next to this folder (`../glitch-fe`, `../glitch-be`, `../glitch-qa`, `../glitch-ops`) with dependencies installed, because teammates otherwise share one folder. Have them message each other directly. Split the tasks by the ownership table in `CLAUDE.md`; you decide the order. Lead them, don't do their tasks yourself.
 
-**3. Team.** Create an agent team of four teammates, using the agent types in `.claude/agents/` and these names: `frontend`, `backend`, `qa`, `deploy`. Tell each one its folder and its tasks, and have them message each other directly.
-- **frontend:** T-003, T-004, T-005
-- **backend:** T-002, T-006, T-011, T-010, then write the T-008 spike scripts and make them run against the fake with `--fake`
-- **deploy:** CI with the browser tests, security headers, the full `.env.example`, `docs/RUNBOOK.md` and `docs/GO-LIVE-CHECKLIST.md`
-- **qa:** test setup first (Playwright, axe, 320 px and reduced-motion checks), then a review of every branch
+**Done means all of this is true, and you show me the proof:**
+1. Every Phase 0 task meets its "Done when" column, or you list exactly what is missing and why.
+2. Each task was merged into `main` through a pull request that `qa` approved, with CI green.
+3. On `main`, `pnpm check`, `pnpm build` and `pnpm test:e2e` pass. Show the output.
+4. `/ar` and `/en` open on my computer. Show screenshots of the dev pages at phone and desktop width.
+5. No secret is in git.
 
-**4. Merging.** Wait for your teammates; don't do their tasks yourself. Merge a pull request only after `qa` approves it and CI is green. You handle conflicts in `package.json` and the lockfile.
+**Stop and ask me before** anything that touches the real ggLeap account, costs money, creates an account, or changes an owner decision. For anything else, decide, note it in `docs/DECISIONS.md`, and keep going.
 
-**5. Stop and ask me** before anything that touches the real ggLeap account, costs money, creates an account, or changes an owner decision. When the spike scripts are ready, walk me through putting the ggLeap token in `.env.local` myself. Never ask me to paste it into the chat, and never read or print that file.
+**ggLeap key.** Never ask me to paste it in the chat, and never read or print `.env.local`. When the scripts are ready, tell me how to put it there myself.
 
-**6. Report** when Phase 0 is done, except the live ggLeap tests: what works, how I can see it on my computer, and what you need from me.
+**Before you start:** run `pnpm install` and `pnpm check` and fix anything that fails on this computer. Then tell me your plan in a few lines and begin; don't wait for my approval.
+
+**When you finish:** tell me in plain words what works, how I can see it, and what you need from me.

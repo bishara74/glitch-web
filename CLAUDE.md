@@ -24,6 +24,14 @@ GLITCH (جلِتش) is a gaming center in Bethlehem: 34 PCs and 7 PS5s on two fl
 - **Tests with every task.** `pnpm check` (lint, types, format, unit) must pass before a pull request.
 - **Decisions** made while building that the plan didn't fix go in `docs/DECISIONS.md`, one or two lines each.
 
+## Checking and reporting
+
+- While you work, run only the tests for the code you changed. Run `pnpm check` and `pnpm build` once before the pull request. Check more than that only for database migrations, booking rules, prices, sign-in and anything touching ggLeap.
+- Run slow commands that don't depend on each other at the same time.
+- Show evidence, not claims: the command and its output, or a screenshot next to the design.
+- Say in a sentence or two what you plan before you start, and give a short update when you begin a new part or change the plan.
+- Judge other agents' objections yourself against the plan and the owner's decisions. Don't accept or overrule them blindly.
+
 ## How the team works
 
 Four roles work in parallel on separate branches and open pull requests into `main`:
