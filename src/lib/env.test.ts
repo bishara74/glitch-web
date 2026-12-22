@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { testEnv } from "../../tests/e2e/test-env";
+import { testEnv, webServerEnv } from "../../tests/e2e/test-env";
 import { parseServerEnv } from "./env";
 
 const valid = {
@@ -136,6 +136,34 @@ describe("parseServerEnv", () => {
 
   it("accepts the values the browser tests start the server with", () => {
     expect(() => parseServerEnv(testEnv)).not.toThrow();
+  });
+});
+
+describe("webServerEnv, the values the browser tests start the server with", () => {
+  const shell = {
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "from-the-shell",
+    SUPABASE_SECRET_KEY: "from-the-shell",
+    GGLEAP_AUTH_TOKEN: "from-the-shell",
+  };
+
+  it.each([undefined, "", "0", "true"])("ignores the shell when SUPABASE_LOCAL is %j", (flag) => {
+    expect(webServerEnv({ ...shell, SUPABASE_LOCAL: flag })).toEqual(testEnv);
+  });
+
+  it("keeps only the shell's three Supabase values when SUPABASE_LOCAL is 1", () => {
+    expect(webServerEnv({ ...shell, SUPABASE_LOCAL: "1" })).toEqual({
+      ...testEnv,
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "from-the-shell",
+      SUPABASE_SECRET_KEY: "from-the-shell",
+    });
+  });
+
+  it("makes the server refuse a missing local value instead of finding it in .env.local", () => {
+    const env = webServerEnv({ ...shell, SUPABASE_SECRET_KEY: undefined, SUPABASE_LOCAL: "1" });
+    expect(env.SUPABASE_SECRET_KEY).toBe("");
+    expect(failure(env).message).toContain("SUPABASE_SECRET_KEY is missing");
   });
 });
 

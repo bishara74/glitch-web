@@ -12,3 +12,19 @@ export const testEnv = {
   GGLEAP_AUTH_TOKEN: "test-only-ggleap-token",
   JOB_SECRET: "test-only-job-secret-not-a-real-one",
 } as const;
+
+/**
+ * The environment for the tests' web server. With SUPABASE_LOCAL=1 a local
+ * Supabase is running, and its address and keys come from `source`. Otherwise
+ * the made-up values win, so real keys in a shell never reach the tests.
+ */
+export function webServerEnv(source: Record<string, string | undefined>): Record<string, string> {
+  if (source.SUPABASE_LOCAL !== "1") return { ...testEnv };
+  // Empty, not left out: Next.js would fill a gap from `.env.local`.
+  return {
+    ...testEnv,
+    NEXT_PUBLIC_SUPABASE_URL: source.NEXT_PUBLIC_SUPABASE_URL ?? "",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: source.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
+    SUPABASE_SECRET_KEY: source.SUPABASE_SECRET_KEY ?? "",
+  };
+}
