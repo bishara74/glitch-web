@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>Book a station, phone, version 2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Chakra Petch";src:url(/_blob/18755d050eabfe3a92b50a339f1cf562) format("truetype");font-weight:500}
+@font-face{font-family:"Chakra Petch";src:url(/_blob/a2015d51ce84caf58d07da57ebdc8160) format("truetype");font-weight:600}
+@font-face{font-family:"Chakra Petch";src:url(/_blob/374e3ba346341363b6b9f89cea8b48f7) format("truetype");font-weight:700}
+@font-face{font-family:"Chakra Petch";src:url(/_blob/b3100842e4467686858dce214b332cbb) format("truetype");font-weight:700;font-style:italic}
+@font-face{font-family:"Noto Kufi Arabic";src:url(/_blob/0ea6afddcb947bdead1909ddac01f953) format("truetype");font-weight:700}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(/_blob/d732d2c7dfbf8b28f53ba1407748a2ea) format("truetype");font-weight:400}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(/_blob/843a61faab67cf2e07c1e58505842a94) format("truetype");font-weight:500}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(/_blob/07005a2ad869f297f0f4bfdb62a2d062) format("truetype");font-weight:600}
+html,body{overflow:hidden}
+body{margin:0;background:#0E1416}
+button,a,input,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #FDAD07;outline-offset:2px}
+::selection{background:#FDAD07;color:#1E282C}
+.gl-press{transition:transform 100ms cubic-bezier(.23,1,.32,1)}
+.gl-press:active{transform:scale(.97)}
+.gl-map{scrollbar-width:thin;scrollbar-color:#3A464B transparent;overscroll-behavior:contain}
+.gl-sheet{animation:gl-up 500ms cubic-bezier(.32,.72,0,1) both}
+.gl-scrim{animation:gl-fade 300ms ease-out both}
+@keyframes gl-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes gl-fade{from{opacity:0}to{opacity:1}}
+.gl-pop{animation:gl-pop 200ms cubic-bezier(.23,1,.32,1) both;transform-origin:bottom}
+@keyframes gl-pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.gl-sheet,.gl-scrim,.gl-pop{animation:none}.gl-press{transition:none}}
+input{font:500 16px/24px 'IBM Plex Sans Arabic','Chakra Petch',sans-serif}
+input::placeholder{color:#A7B2B7}
+</style>
+</helmet>
+<div dir="{{dir}}" lang="{{lang}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #0E1416; color: #FFFFFF; font-family: {{F.b}}">
+
+<sc-if value="{{showPicker}}" hint-placeholder-val="{{true}}">
+  <header style="height: 56px; box-sizing: border-box; padding: 12px 16px 0; display: flex; align-items: center; justify-content: space-between">
+    <img src="/_blob/650fd41743a568446d9af23568eb341c" alt="GLITCH" style="width: 36px; height: 36px">
+    <div style="display: flex; gap: 8px">
+      <button onClick="{{toggleLang}}" lang="{{L.otherLang}}" aria-label="{{L.switchAria}}" class="gl-press" style="min-width: 44px; height: 44px; padding: 0 10px; box-sizing: border-box; border: 0; background: transparent; display: grid; place-items: center; font: 600 15px/1 {{F.sw}}; color: #FFFFFF; cursor: pointer; box-shadow: inset 0 0 0 1px #6E7E85">{{L.switch}}</button>
+      <button aria-label="{{L.account}}" style="width: 44px; height: 44px; border: 0; background: #26343A; color: #FFFFFF; display: grid; place-items: center; cursor: pointer">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3h8v8H8z"></path><path d="M4 21v-3l3-4h10l3 4v3"></path></svg>
+      </button>
+    </div>
+  </header>
+  <div style="padding: 6px 16px 0">
+    <h1 style="margin: 0; font: {{F.hs}} 700 28px/44px {{F.h}}">{{L.title}}</h1>
+    <p style="margin: 0; font: 400 14px/22px {{F.b}}; color: #A7B2B7">{{L.sub}}</p>
+  </div>
+  <div style="padding: 12px 16px; display: flex; gap: 8px">
+    <div role="group" aria-label="{{L.device}}" style="flex: 1; display: flex; gap: 4px; padding: 4px; background: #26343A; clip-path: polygon(6px 100%, 0 calc(100% - 6px), 0 0, 100% 0, 100% 100%)">
+      <sc-for list="{{deviceOpts}}" as="o" hint-placeholder-count="2">
+        <button class="gl-press" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button>
+      </sc-for>
+    </div>
+    <div role="group" aria-label="{{L.zone}}" style="flex: 1; display: flex; gap: 4px; padding: 4px; background: #26343A; clip-path: polygon(6px 100%, 0 calc(100% - 6px), 0 0, 100% 0, 100% 100%)">
+      <sc-for list="{{tierOpts}}" as="o" hint-placeholder-count="2">
+        <button class="gl-press" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+  <div style="position: absolute; top: 214px; left: 16px; width: 358px; height: 498px" aria-label="{{L.map}}">
+    <dc-import name="MapV2" device="{{device}}" tier="{{tier}}" selected="{{selected}}" on-toggle="{{toggle}}" on-pick-zone="{{pickZone}}" lang="{{lang}}" focus="{{focused}}" floor="{{mapFloor}}" day="{{day}}" view-w="{{358}}" view-h="{{498}}" hint-size="358px,498px"></dc-import>
+    <sc-if value="{{dateOpen}}" hint-placeholder-val="{{false}}">
+      <div onClick="{{closeDate}}" style="position: absolute; inset: 0"></div>
+      <div role="listbox" aria-label="{{L.dateAria}}" onKeyDown="{{dateKeys}}" class="gl-pop" style="position: absolute; inset-inline-end: 0; bottom: 56px; width: 220px; padding: 4px; box-sizing: border-box; background: #1E282C; box-shadow: 0 0 0 1px #3A464B, 0 12px 28px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{dateOpts}}" as="d" hint-placeholder-count="7">
+          <button role="option" aria-selected="{{d.on}}" autoFocus="{{d.on}}" onClick="{{d.pick}}" style="{{d.style}}"><span>{{d.name}}</span><span style="font: 500 13px/18px {{F.b}}; color: {{d.sub}}">{{d.date}}</span></button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <button class="gl-press" onClick="{{toggleDate}}" aria-haspopup="listbox" aria-expanded="{{dateOpen}}" aria-label="{{dateAriaBtn}}" style="{{dateBtnStyle}}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4"></path></svg><span>{{dateBtn}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="{{chev}}"></path></svg>
+    </button>
+    <div role="group" aria-label="{{L.floors}}" style="position: absolute; inset-inline-start: 0; bottom: 8px; display: flex; gap: 2px; padding: 2px; background: rgba(14,20,22,0.92); box-shadow: inset 0 0 0 1px #3A464B">
+      <sc-for list="{{floorOpts}}" as="o" hint-placeholder-count="3">
+        <button class="gl-press" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 132px; box-sizing: border-box; padding: 12px 16px 16px; background: #1E282C; box-shadow: 0 -1px 0 #2E3B40; display: flex; flex-direction: column; gap: 12px">
+    <ul aria-label="{{L.key}}" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 4px; font: 500 12px/18px {{F.b}}; color: #A7B2B7">
+      <li style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; box-shadow: inset 0 0 0 1.5px #6E7E85"></span>{{L.free}}</li>
+      <li style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; background: repeating-linear-gradient(135deg, #3A464B 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px #3A464B"></span>{{L.booked}}</li>
+      <li style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; background: #3A464B"></span>{{L.busy}}</li>
+      <li style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; background: #FDAD07"></span>{{L.mine}}</li>
+    </ul>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <div style="flex: 1; min-width: 0">
+        <p aria-live="polite" style="margin: 0; font: 600 16px/24px {{F.b}}">{{summaryTitle}}</p>
+        <p style="margin: 0; font: 500 13px/20px 'Chakra Petch', {{F.b}}; color: #A7B2B7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{summaryLine}}</p>
+      </div>
+      <button class="gl-press" onClick="{{openSheet}}" disabled="{{noneSelected}}" style="{{ctaStyle}}">{{ctaLabel}}</button>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{isSheet}}" hint-placeholder-val="{{false}}">
+  <div class="gl-scrim" onClick="{{closeSheet}}" style="position: absolute; inset: 0; background: rgba(14,20,22,0.72)"></div>
+  <section class="gl-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onKeyDown="{{sheetKeys}}" style="position: absolute; left: 0; right: 0; bottom: 0; height: 660px; box-sizing: border-box; background: #1E282C; box-shadow: 0 -12px 32px rgba(0,0,0,0.45); display: flex; flex-direction: column">
+    <div aria-hidden="true" style="align-self: center; width: 40px; height: 4px; margin: 10px 0 6px; background: #6E7E85"></div>
+    <div style="flex: 1; overflow-y: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 22px">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <h2 id="sheet-title" style="margin: 0; font: {{F.hs}} 700 22px/34px {{F.h}}">{{L.details}}</h2>
+        <button onClick="{{closeSheet}}" autoFocus="{{true}}" style="min-height: 44px; padding: 0 12px; border: 0; background: none; color: #FFFFFF; font: 500 15px/1 {{F.b}}; text-decoration: underline; text-underline-offset: 4px; cursor: pointer">{{L.change}}</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <p style="margin: 0; font: 500 14px/22px {{F.b}}; color: #A7B2B7">{{zoneName}}<span style="color: #FFFFFF"> · {{hourly}}</span></p>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <sc-for list="{{selectedChips}}" as="c" hint-placeholder-count="3">
+            <span style="min-width: 48px; height: 48px; padding: 0 8px; box-sizing: border-box; display: grid; place-items: center; background: #FDAD07; color: #1E282C; font: 700 18px/1 'Chakra Petch', sans-serif; border-radius: 2px">{{c}}</span>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: #26343A">
+        <p style="margin: 0; font: 600 16px/24px {{F.b}}">{{dayFull}}</p>
+        <button onClick="{{closeSheet}}" style="min-height: 44px; padding: 0 4px; border: 0; background: none; color: #FFFFFF; font: 500 14px/1 {{F.b}}; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; white-space: nowrap">{{L.changeDay}}</button>
+      </div>
+      <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px">
+        <legend style="padding: 0; margin-bottom: 10px; font: 600 16px/24px {{F.b}}">{{L.starts}}</legend>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{times}}" as="h" hint-placeholder-count="8">
+            <button class="gl-press" aria-pressed="{{h.on}}" disabled="{{h.off}}" onClick="{{h.pick}}" aria-label="{{h.aria}}" style="{{h.style}}">{{h.label}}</button>
+          </sc-for>
+        </div>
+      </fieldset>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <div>
+          <p style="margin: 0; font: 600 16px/24px {{F.b}}">{{L.howLong}}</p>
+          <p style="margin: 0; font: 400 13px/20px {{F.b}}; color: #A7B2B7; white-space: nowrap">{{untilLine}}</p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px; background: #26343A; padding: 4px">
+          <button class="gl-press" onClick="{{lessTime}}" aria-label="{{L.less}}" style="width: 44px; height: 44px; border: 0; background: #1E282C; color: #FFFFFF; font: 600 22px/1 'Chakra Petch', sans-serif; cursor: pointer">−</button>
+          <span aria-live="polite" style="min-width: 76px; text-align: center; font: 600 16px/24px {{F.b}}">{{durationLabel}}</span>
+          <button class="gl-press" onClick="{{moreTime}}" aria-label="{{L.more}}" style="width: 44px; height: 44px; border: 0; background: #1E282C; color: #FFFFFF; font: 600 22px/1 'Chakra Petch', sans-serif; cursor: pointer">+</button>
+        </div>
+      </div>
+      <sc-if value="{{isPs5}}" hint-placeholder-val="{{false}}">
+        <fieldset style="margin: 0; padding: 0; border: 0">
+          <legend style="padding: 0; margin-bottom: 10px; font: 600 16px/24px {{F.b}}">{{L.pads}}</legend>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{pads}}" as="p" hint-placeholder-count="4">
+              <button class="gl-press" aria-pressed="{{p.on}}" onClick="{{p.pick}}" style="{{p.style}}">{{p.label}}</button>
+            </sc-for>
+          </div>
+        </fieldset>
+      </sc-if>
+      <p style="margin: 0; font: 400 14px/22px {{F.b}}; color: #A7B2B7">{{L.payNote}}</p>
+    </div>
+    <div style="padding: 12px 16px 16px; box-shadow: 0 -1px 0 #2E3B40; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px">
+        <div>
+          <p style="margin: 0; font: 600 16px/24px {{F.b}}">{{L.price}}</p>
+          <p style="margin: 0; font: 400 13px/20px {{F.b}}; color: #A7B2B7; white-space: nowrap">{{priceCalc}}</p>
+        </div>
+        <p aria-live="polite" style="margin: 0; font: 700 24px/32px {{F.b}}; white-space: nowrap">{{perPerson}}</p>
+      </div>
+      <button class="gl-press" onClick="{{goSignup}}" style="width: 100%; min-height: 52px; border: 0; background: #FDAD07; color: #1E282C; font: 600 17px/24px {{F.b}}; cursor: pointer; clip-path: polygon(10px 100%, 0 calc(100% - 10px), 0 0, 100% 0, 100% 100%)">{{bookLabel}}</button>
+    </div>
+  </section>
+</sc-if>
+
+<sc-if value="{{isSignup}}" hint-placeholder-val="{{false}}">
+  <div style="height: 844px; box-sizing: border-box; display: flex; flex-direction: column">
+    <header style="height: 56px; box-sizing: border-box; padding: 12px 8px 0; display: flex; align-items: center">
+      <button onClick="{{backToSheet}}" aria-label="{{L.back}}" style="width: 44px; height: 44px; border: 0; background: none; color: #FFFFFF; display: grid; place-items: center; cursor: pointer">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="{{backPath}}"></path></svg>
+      </button>
+    </header>
+    <div style="flex: 1; overflow-y: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 20px">
+      <div>
+        <h1 style="margin: 0; font: {{F.hs}} 700 28px/44px {{F.h}}">{{L.last}}</h1>
+        <p style="margin: 0; font: 400 15px/24px {{F.b}}; color: #A7B2B7">{{L.lastSub}}</p>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px">
+
+        <label style="display: flex; flex-direction: column; gap: 6px; font: 600 14px/20px {{F.b}}">{{L.name}}
+          <input required="{{true}}" onInput="{{on.name}}" aria-invalid="{{err.nameOn}}" aria-describedby="err-name" type="text" autocomplete="name" lang="{{lang}}" placeholder="{{L.namePh}}" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 0; background: #1E282C; color: #FFFFFF; box-shadow: inset 0 0 0 {{err.nameRing}}">
+        <sc-if value="{{err.nameOn}}" hint-placeholder-val="{{false}}"><span id="err-name" role="alert" style="font: 500 13px/20px {{F.b}}; color: #F05A4A">{{err.nameMsg}}</span></sc-if>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font: 600 14px/20px {{F.b}}">{{L.phone}}
+          <input required="{{true}}" onInput="{{on.phone}}" aria-invalid="{{err.phoneOn}}" aria-describedby="err-phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="+970 5X XXX XXXX" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 0; background: #1E282C; color: #FFFFFF; box-shadow: inset 0 0 0 {{err.phoneRing}}; text-align: {{inAlign}}">
+        <sc-if value="{{err.phoneOn}}" hint-placeholder-val="{{false}}"><span id="err-phone" role="alert" style="font: 500 13px/20px {{F.b}}; color: #F05A4A">{{err.phoneMsg}}</span></sc-if>
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; min-height: 44px; font: 500 14px/22px {{F.b}}">
+          <input type="checkbox" defaultChecked="{{true}}" style="width: 22px; height: 22px; margin: 0; accent-color: #FDAD07">{{L.wa}}
+        </label>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 14px; padding: 16px; background: #1E282C; clip-path: polygon(16px 100%, 0 calc(100% - 16px), 0 0, 100% 0, 100% 100%)">
+        <div>
+          <h2 style="margin: 0; font: {{F.hs}} 700 18px/30px {{F.h}}">{{L.pcTitle}}</h2>
+          <p style="margin: 0; font: 400 14px/22px {{F.b}}; color: #A7B2B7">{{L.pcSub}}</p>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px; font: 600 14px/20px {{F.b}}">{{L.user}}
+          <input onInput="{{on.user}}" aria-invalid="{{err.userOn}}" aria-describedby="err-user" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" dir="ltr" placeholder="rami_k" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 0; background: #0E1416; color: #FFFFFF; box-shadow: inset 0 0 0 {{err.userRing}}; text-align: {{inAlign}}; font-family: 'Chakra Petch', sans-serif">
+        <sc-if value="{{err.userOn}}" hint-placeholder-val="{{false}}"><span id="err-user" role="alert" style="font: 500 13px/20px {{F.b}}; color: #F05A4A">{{err.userMsg}}</span></sc-if>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font: 600 14px/20px {{F.b}}">{{L.pass}}
+          <input onInput="{{on.pass}}" aria-invalid="{{err.passOn}}" aria-describedby="err-pass" type="password" autocomplete="new-password" dir="ltr" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 0; background: #0E1416; color: #FFFFFF; box-shadow: inset 0 0 0 {{err.passRing}}">
+          <span style="font: 400 13px/20px {{F.b}}; color: #A7B2B7">{{L.passHint}}</span>
+        <sc-if value="{{err.passOn}}" hint-placeholder-val="{{false}}"><span id="err-pass" role="alert" style="font: 500 13px/20px {{F.b}}; color: #F05A4A">{{err.passMsg}}</span></sc-if>
+        </label>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div>
+          <h2 style="margin: 0; font: 600 16px/24px {{F.b}}">{{L.optTitle}} <span style="font-weight: 400; color: #A7B2B7">{{L.optional}}</span></h2>
+          <p style="margin: 0; font: 400 14px/22px {{F.b}}; color: #A7B2B7">{{L.optSub}}</p>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+          <button class="gl-press" style="min-height: 48px; border: 0; background: transparent; color: #FFFFFF; box-shadow: inset 0 0 0 1px #6E7E85; font: 600 15px/20px {{F.b}}; cursor: pointer">{{L.waCode}}</button>
+          <button class="gl-press" style="min-height: 48px; border: 0; background: transparent; color: #FFFFFF; box-shadow: inset 0 0 0 1px #6E7E85; font: 600 15px/20px 'Chakra Petch', sans-serif; cursor: pointer">Google</button>
+        </div>
+      </div>
+    </div>
+    <div style="padding: 12px 16px 16px; background: #0E1416; box-shadow: 0 -1px 0 #2E3B40">
+      <button class="gl-press" onClick="{{confirm}}" style="width: 100%; min-height: 52px; border: 0; background: #FDAD07; color: #1E282C; font: 600 17px/24px {{F.b}}; cursor: pointer; clip-path: polygon(10px 100%, 0 calc(100% - 10px), 0 0, 100% 0, 100% 100%)">{{L.confirm}}</button>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{isDone}}" hint-placeholder-val="{{false}}">
+  <div style="height: 844px; box-sizing: border-box; padding: 72px 16px 16px; display: flex; flex-direction: column; gap: 28px">
+    <img src="/_blob/650fd41743a568446d9af23568eb341c" alt="" style="width: 64px; height: 64px">
+    <div>
+      <h1 style="margin: 0; font: {{F.hs}} 700 34px/52px {{F.h}}">{{L.booked2}}</h1>
+      <p style="margin: 0; font: 500 17px/28px {{F.b}}">{{whenLine}}</p>
+      <p style="margin: 0; font: 400 15px/24px {{F.b}}; color: #A7B2B7">{{zoneName}}</p>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px">
+      <sc-for list="{{selectedChips}}" as="c" hint-placeholder-count="3">
+        <span style="width: 88px; height: 88px; display: grid; place-items: center; background: #FDAD07; color: #1E282C; font: italic 700 40px/1 'Chakra Petch', sans-serif; clip-path: polygon(10px 100%, 0 calc(100% - 10px), 0 0, 100% 0, 100% 100%)">{{c}}</span>
+      </sc-for>
+    </div>
+    <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font: 400 15px/24px {{F.b}}">
+      <li style="display: flex; gap: 10px; align-items: flex-start"><span aria-hidden="true" style="flex: none; width: 10px; height: 4px; margin-top: 10px; background: #FFFFFF"></span>{{L.done1}}</li>
+      <li style="display: flex; gap: 10px; align-items: flex-start"><span aria-hidden="true" style="flex: none; width: 10px; height: 4px; margin-top: 10px; background: #FFFFFF"></span>{{done2}}</li>
+      <li style="display: flex; gap: 10px; align-items: flex-start"><span aria-hidden="true" style="flex: none; width: 10px; height: 4px; margin-top: 10px; background: #FFFFFF"></span>{{L.done3}}</li>
+      <li style="display: flex; gap: 10px; align-items: flex-start"><span aria-hidden="true" style="flex: none; width: 10px; height: 4px; margin-top: 10px; background: #FFFFFF"></span>{{L.done4}}</li>
+    </ul>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px">
+      <button class="gl-press" style="min-height: 52px; border: 0; background: #FDAD07; color: #1E282C; font: 600 17px/24px {{F.b}}; cursor: pointer; clip-path: polygon(10px 100%, 0 calc(100% - 10px), 0 0, 100% 0, 100% 100%)">{{L.mybook}}</button>
+      <button class="gl-press" onClick="{{restart}}" style="min-height: 52px; border: 0; background: #26343A; color: #FFFFFF; box-shadow: inset 0 0 0 1px #6E7E85; font: 600 16px/24px {{F.b}}; cursor: pointer">{{L.newbook}}</button>
+    </div>
+  </div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"lang":{"editor":"enum","options":["ar","en"],"default":"ar"},"start":{"editor":"enum","options":["map","sheet","signup","done"],"default":"map"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  strings() { return {"ar": {"account": "حسابي", "title": "اختار محطتك", "sub": "اختار النوع، المنطقة بتضوي، وبعدين دوس على المحطات اللي بدك ياها.", "device": "نوع الجهاز", "zone": "نوع المكان", "map": "خريطة المحطات", "showAll": "المركز كلّه", "floors": "عرض الطوابق", "floorG": "الأرضي", "floorU": "الأول", "hint": "اختار النوع من فوق، أو دوس على أي منطقة", "key": "دليل الألوان", "free": "فاضية", "booked": "محجوزة", "busy": "عم يلعب حدا", "mine": "اخترتها", "details": "تفاصيل الحجز", "change": "غيّر المحطات", "day": "اليوم", "starts": "بتبلّش الساعة", "howLong": "المدة", "less": "أقل", "more": "أكثر", "pads": "كم يدّ؟", "payNote": "الدفع عند الكاونتر. بنبعتلك تأكيد وتذكير على واتساب، وبتقدر تلغي لحد 45 دقيقة قبل الموعد.", "price": "السعر", "changeDay": "غيّر اليوم", "dateAria": "يوم الحجز", "optTitle": "سجّل دخول", "optional": "(اختياري)", "optSub": "بنبعتلك كود على واتساب لرقمك، وبتشوف حجوزاتك وكوينزك من أي جهاز.", "waCode": "كود على واتساب", "done4": "بتقدر تلغي الحجز لحد 45 دقيقة قبل ما يبلّش.", "back": "رجوع", "last": "آخر خطوة", "lastSub": "أول حجز إلك عنّا. بس اسمك ورقمك، والمرات الجاية الحجز بدقيقة.", "google": "كمّل مع Google", "facebook": "كمّل مع Facebook", "orFill": "أو عبّي معلوماتك", "name": "الاسم الكامل", "namePh": "مثلاً رامي خوري", "phone": "رقم الموبايل", "wa": "ابعتولي التأكيد والتذكير على واتساب", "pcTitle": "حسابك على أجهزة GLITCH", "pcSub": "هدول اللي بتكتبهم على جهاز الـ PC بالمركز لتبلّش تلعب.", "user": "اسم المستخدم", "pass": "كلمة سر الجهاز", "passHint": "6 أحرف أو أكثر", "errName": "اكتب اسمك.", "errPhone": "اكتب رقم موبايل صحيح، مثلاً 0599123456.", "errUser": "اسم المستخدم من 3 لـ 20 حرف إنجليزي أو رقم.", "errPass": "كلمة السر لازم تكون 6 أحرف أو أكثر.", "confirm": "أكّد الحجز", "booked2": "انحجزت", "done1": "بعتنالك التأكيد على واتساب، وبنذكّرك قبل ساعة.", "done2": "بتدفع عند الكاونتر لما توصل.", "done3": "إذا تأخرت أكثر من 15 دقيقة، الحجز بيتلغى لحاله.", "mybook": "حجوزاتي", "newbook": "حجز جديد", "switch": "EN", "switchAria": "English", "otherLang": "en", "regular": "عادي", "picked": "اخترت ", "noneYet": "ما اخترت ولا محطة", "whatPlay": "شو بدك تلعب؟", "tapFree": "دوس على محطة فاضية بالمنطقة اللي بتضوي", "chooseType": "اختار PC أو PS5، عادي أو VIP", "from": "من ", "to": " لـ ", "bookConsole": "احجز الجهاز", "bookStation": "احجز المحطة", "book": "احجز ", "cont": "متابعة", "pickFirst": "اختار محطة أول", "taken": "، محجوز", "vip1": "غرفة VIP 1، الطابق الأرضي", "vip2": "غرفة VIP 2، الطابق الأرضي", "zones": {"-": "GLITCH", "pc-": "PC، الطابق الأرضي", "ps5-": "PS5", "-regular": "عادي", "-vip": "VIP", "pc-regular": "PC عادي، الطابق الأرضي", "pc-vip": "غرف VIP، الطابق الأرضي", "ps5-regular": "PS5 عادي، الطابق الأرضي", "ps5-vip": "غرف VIP PS5، الطابق الأول"}, "days": [{"name": "اليوم", "num": 19, "full": "الخميس 19 تشرين الثاني", "date": "19 تشرين الثاني"}, {"name": "بكرا", "num": 20, "full": "الجمعة 20 تشرين الثاني", "date": "20 تشرين الثاني"}, {"name": "السبت", "num": 21, "full": "السبت 21 تشرين الثاني", "date": "21 تشرين الثاني"}, {"name": "الأحد", "num": 22, "full": "الأحد 22 تشرين الثاني", "date": "22 تشرين الثاني"}, {"name": "الاثنين", "num": 23, "full": "الاثنين 23 تشرين الثاني", "date": "23 تشرين الثاني"}, {"name": "الثلاثاء", "num": 24, "full": "الثلاثاء 24 تشرين الثاني", "date": "24 تشرين الثاني"}, {"name": "الأربعاء", "num": 25, "full": "الأربعاء 25 تشرين الثاني", "date": "25 تشرين الثاني"}]}, "en": {"account": "My account", "title": "Pick your station.", "sub": "Choose a type, its zone lights up, then tap the stations you want.", "device": "Device", "zone": "Zone", "map": "Station map", "showAll": "Whole center", "floors": "Show floors", "floorG": "Floor 0", "floorU": "Floor 1", "hint": "Pick a type above, or tap any zone", "key": "Map key", "free": "Free", "booked": "Booked", "busy": "Someone's playing", "mine": "Your pick", "details": "Booking details", "change": "Change stations", "day": "Day", "starts": "Starts at", "howLong": "How long", "less": "Shorter", "more": "Longer", "pads": "Controllers", "payNote": "Pay at the counter. We'll send a confirmation and a reminder on WhatsApp, and you can cancel up to 45 minutes before.", "price": "Price", "changeDay": "Change day", "dateAria": "Booking day", "optTitle": "Sign in", "optional": "(optional)", "optSub": "We send a code to your number on WhatsApp, then you can see your bookings and coins on any device.", "waCode": "WhatsApp code", "done4": "You can cancel up to 45 minutes before it starts.", "back": "Back", "last": "One last step.", "lastSub": "Your first booking with us. Just your name and number, and next time booking takes a minute.", "google": "Continue with Google", "facebook": "Continue with Facebook", "orFill": "or fill in your details", "name": "Full name", "namePh": "e.g. Rami Khoury", "phone": "Mobile number", "wa": "Send me the confirmation and reminder on WhatsApp", "pcTitle": "Your GLITCH PC login", "pcSub": "You'll type these on the PC at the center to start playing.", "user": "Username", "pass": "PC password", "passHint": "6 characters or more", "errName": "Enter your name.", "errPhone": "Enter a valid mobile number, e.g. 0599123456.", "errUser": "Use 3 to 20 English letters, numbers, dots or underscores.", "errPass": "The password needs 6 characters or more.", "confirm": "Confirm booking", "booked2": "You're booked.", "done1": "We've sent the confirmation on WhatsApp, and we'll remind you an hour before.", "done2": "Pay at the counter when you arrive.", "done3": "If you're more than 15 minutes late, the booking cancels itself.", "mybook": "My bookings", "newbook": "New booking", "switch": "عربي", "switchAria": "العربية", "otherLang": "ar", "regular": "Regular", "picked": "", "noneYet": "No stations yet", "whatPlay": "What do you want to play?", "tapFree": "Tap a free station in the lit zone", "chooseType": "Choose PC or PS5, regular or VIP", "from": "", "to": " to ", "bookConsole": "Book the console", "bookStation": "Book the station", "book": "Book ", "cont": "Continue", "pickFirst": "Pick a station first", "taken": ", taken", "vip1": "VIP room 1, ground floor", "vip2": "VIP room 2, ground floor", "zones": {"-": "GLITCH", "pc-": "PCs, ground floor", "ps5-": "PS5", "-regular": "Regular", "-vip": "VIP", "pc-regular": "Regular PCs, ground floor", "pc-vip": "VIP rooms, ground floor", "ps5-regular": "PS5 lounge, ground floor", "ps5-vip": "VIP PS5 rooms, first floor"}, "days": [{"name": "Today", "num": 19, "full": "Thursday 19 November", "date": "19 November"}, {"name": "Tomorrow", "num": 20, "full": "Friday 20 November", "date": "20 November"}, {"name": "Sat", "num": 21, "full": "Saturday 21 November", "date": "21 November"}, {"name": "Sun", "num": 22, "full": "Sunday 22 November", "date": "22 November"}, {"name": "Mon", "num": 23, "full": "Monday 23 November", "date": "23 November"}, {"name": "Tue", "num": 24, "full": "Tuesday 24 November", "date": "24 November"}, {"name": "Wed", "num": 25, "full": "Wednesday 25 November", "date": "25 November"}]}}; }
+  constructor(props) {
+    super(props);
+    var start = props.start || 'map';
+    var preset = start !== 'map';
+    this.state = { lang: props.lang || 'ar', screen: start, device: preset ? 'pc' : '', tier: preset ? 'vip' : '', overview: !preset, floor: '', selected: preset ? [20, 21, 22] : [], day: 0, time: '20:00', hours: 2, pads: 2 };
+  }
+  renderVals() {
+    var s = this.state, self = this;
+    function set(o) { self.setState(o); }
+    function seg(on) {
+      return 'flex: 1; min-height: 44px; border: 0; cursor: pointer; font: 600 16px/1 \'Chakra Petch\', \'IBM Plex Sans Arabic\', sans-serif; ' +
+        (on ? 'background: #FFFFFF; color: #1E282C;' : 'background: transparent; color: #A7B2B7;');
+    }
+    function chip(on, off) {
+      return 'min-height: 48px; padding: 6px 4px; border: 0; cursor: ' + (off ? 'default' : 'pointer') + '; font: 600 16px/1 \'Chakra Petch\', \'IBM Plex Sans Arabic\', sans-serif; ' +
+        (on ? 'background: #FFFFFF; color: #1E282C; box-shadow: none;'
+            : off ? 'background: repeating-linear-gradient(135deg, #2E3B40 0 2px, transparent 2px 7px); color: #A7B2B7; box-shadow: inset 0 0 0 1px #3A464B; text-decoration: line-through;'
+            : 'background: #26343A; color: #FFFFFF; box-shadow: inset 0 0 0 1px #6E7E85;');
+    }
+    var STR = this.strings();
+    var AR = s.lang === 'ar';
+    var L = AR ? STR.ar : STR.en;
+    var deviceOpts = [{ k: 'pc', label: 'PC' }, { k: 'ps5', label: 'PS5' }].map(function (o) {
+      var on = s.device === o.k;
+      return { label: o.label, on: on, style: seg(on), pick: function () { set({ device: on ? '' : o.k, selected: [], overview: false, floor: '' }); } };
+    });
+    var tierOpts = [{ k: 'regular', label: L.regular }, { k: 'vip', label: 'VIP' }].map(function (o) {
+      var on = s.tier === o.k;
+      return { label: o.label, on: on, style: seg(on), pick: function () { set({ tier: on ? '' : o.k, selected: [], overview: false, floor: '' }); } };
+    });
+    function pad2(n) { return typeof n === 'number' ? (n < 10 ? '0' + n : '' + n) : n; }
+    var sel = s.selected.slice().sort(function (a, b) { return ('' + a).localeCompare('' + b, 'en', { numeric: true }); });
+    var n = sel.length;
+    var isPs5 = s.device === 'ps5';
+    function count(k) {
+      if (!AR) return k + ' ' + (isPs5 ? (k === 1 ? 'console' : 'consoles') : (k === 1 ? 'station' : 'stations'));
+      var one = isPs5 ? 'جهاز' : 'محطة', two = isPs5 ? 'جهازين' : 'محطتين', many = isPs5 ? 'أجهزة' : 'محطات';
+      if (k === 1) return one + ' وحدة'; if (k === 2) return two; if (k <= 10) return k + ' ' + many; return k + ' ' + one;
+    }
+    var key = s.device + '-' + s.tier;
+    var zoneName = (sel.length && typeof sel[0] === 'number' && sel[0] >= 15) ? (sel[0] >= 25 ? L.vip2 : L.vip1) : L.zones[key];
+    var dateOpts = L.days.map(function (d, i) { var on = s.day === i;
+      return { name: d.name, date: d.date, on: on, sub: on ? '#3A464B' : '#A7B2B7', pick: function () { set({ day: i, selected: [], dateOpen: false }); },
+        style: 'min-height: 44px; padding: 0 12px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 600 15px/20px ' + (AR ? "'IBM Plex Sans Arabic', 'Chakra Petch', sans-serif" : "'Chakra Petch', sans-serif") + '; text-align: start; ' +
+          (on ? 'background: #FFFFFF; color: #0E1416;' : 'background: transparent; color: #FFFFFF;') }; });
+    var notToday = s.day !== 0;
+    // sample prices per person per hour (ILS); the owners set the real ones in the admin
+    var RATE = { 'pc-regular': 8, 'pc-vip': 12, 'ps5-regular': 10, 'ps5-vip': 15 };
+    var first = sel[0], rKey;
+    if (first !== undefined) { rKey = typeof first === 'number' ? (first >= 15 ? 'pc-vip' : 'pc-regular') : ((first === 'P6' || first === 'P7') ? 'ps5-vip' : 'ps5-regular'); }
+    else if (s.device && s.tier) rKey = s.device + '-' + s.tier;
+    var rate = rKey ? RATE[rKey] : 0;
+    function money(v) { return AR ? v + ' ₪' : '₪' + v; }
+    var hourly = rate ? (AR ? money(rate) + ' بالساعة' : money(rate) + ' an hour') : '';
+    var full = { '18:00': 1, '19:00': 1 };
+    var times = ['16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00'].map(function (h) {
+      var on = s.time === h, off = !!full[h] && s.day === 0;
+      return { label: h, on: on, off: off, aria: off ? h + L.taken : h, style: chip(on, off), pick: function () { if (!off) set({ time: h }); } };
+    });
+    var startH = parseInt(s.time, 10), endH = (startH + s.hours) % 24;
+    var end = (endH < 10 ? '0' : '') + endH + ':00';
+    var durationLabel = AR ? (s.hours === 1 ? 'ساعة' : s.hours === 2 ? 'ساعتين' : s.hours + ' ساعات') : (s.hours === 1 ? '1 hour' : s.hours + ' hours');
+    var pads = [1, 2, 3, 4].map(function (k) { var on = s.pads === k; return { label: '' + k, on: on, style: chip(on, false), pick: function () { set({ pads: k }); } }; });
+    var F = AR ? { h: "'Noto Kufi Arabic', 'IBM Plex Sans Arabic', sans-serif", hs: 'normal', b: "'IBM Plex Sans Arabic', 'Chakra Petch', sans-serif", sw: "'Chakra Petch', sans-serif" }
+               : { h: "'Chakra Petch', sans-serif", hs: 'italic', b: "'Chakra Petch', 'IBM Plex Sans Arabic', sans-serif", sw: "'IBM Plex Sans Arabic', sans-serif" };
+    var focusedNow = !s.overview && !!(s.device || s.tier);
+    var cta = 'flex: none; min-height: 52px; padding: 0 22px; border: 0; font: 600 17px/24px ' + F.b + '; clip-path: polygon(10px 100%, 0 calc(100% - 10px), 0 0, 100% 0, 100% 100%); ' +
+      (n ? 'background: #FDAD07; color: #1E282C; cursor: pointer;' : 'background: #26343A; color: #A7B2B7; cursor: default;');
+    var comma = AR ? '، ' : ', ';
+    var E = s.errors || {};
+    function ef(k, msg) { return { on: !!E[k], ring: E[k] ? '2px #F05A4A' : '1px #6E7E85', msg: msg }; }
+    var eName = ef('name', L.errName), ePhone = ef('phone', L.errPhone), eUser = ef('user', L.errUser), ePass = ef('pass', L.errPass);
+    var vals = this.vals || (this.vals = {});
+    function inp(k) { return function (e) { vals[k] = e && e.target ? e.target.value : ''; if (E[k]) { var n2 = Object.assign({}, E); delete n2[k]; set({ errors: n2 }); } }; }
+    return {
+      on: { name: inp('name'), phone: inp('phone'), user: inp('user'), pass: inp('pass') },
+      err: { nameOn: eName.on, nameRing: eName.ring, nameMsg: eName.msg, phoneOn: ePhone.on, phoneRing: ePhone.ring, phoneMsg: ePhone.msg,
+             userOn: eUser.on, userRing: eUser.ring, userMsg: eUser.msg, passOn: ePass.on, passRing: ePass.ring, passMsg: ePass.msg },
+      sheetKeys: function (e) { if (e && e.key === 'Escape') set({ screen: 'map' }); },
+      L: L, F: F, lang: s.lang, dir: AR ? 'rtl' : 'ltr', inAlign: AR ? 'right' : 'left', backPath: AR ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7',
+      toggleLang: function () { set({ lang: AR ? 'en' : 'ar' }); },
+      showPicker: s.screen === 'map' || s.screen === 'sheet', isSheet: s.screen === 'sheet', isSignup: s.screen === 'signup', isDone: s.screen === 'done',
+      device: s.device, tier: s.tier, selected: s.selected, isPs5: isPs5,
+      focused: !s.overview && !!(s.device || s.tier), showHint: s.overview || !(s.device || s.tier),
+      pickZone: function (d, t) { set({ device: d, tier: t, overview: false, selected: [], floor: '' }); },
+      showAll: function () { set({ overview: true, floor: '' }); },
+      mapFloor: focusedNow ? '' : s.floor,
+      floorOpts: [['', L.showAll], ['g', L.floorG], ['u', L.floorU]].map(function (o) {
+        var on = !focusedNow && s.floor === o[0];
+        return { label: o[1], on: on, pick: function () { set({ overview: true, floor: o[0] }); },
+          style: 'min-height: 40px; padding: 0 10px; border: 0; cursor: pointer; white-space: nowrap; font: 500 13px/18px ' + F.b + '; ' + (on ? 'background: #FFFFFF; color: #0E1416;' : 'background: transparent; color: #D5DBDE;') };
+      }),
+      deviceOpts: deviceOpts, tierOpts: tierOpts,
+      toggle: function (id) { var a = self.state.selected.slice(); var i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); set({ selected: a }); },
+      noneSelected: n === 0, ctaStyle: cta,
+      summaryTitle: n ? (AR ? L.picked + count(n) : count(n) + ' picked') : (s.device || s.tier) ? L.noneYet : L.whatPlay,
+      summaryLine: n ? sel.map(pad2).join(comma) + (hourly ? ' · ' + hourly : '') : (s.device || s.tier) ? L.tapFree : L.chooseType,
+      selectedChips: sel.map(pad2), zoneName: zoneName,
+      dateOpts: dateOpts, dateOpen: !!s.dateOpen,
+      toggleDate: function () { set({ dateOpen: !self.state.dateOpen }); }, closeDate: function () { set({ dateOpen: false }); },
+      dateKeys: function (e) { if (e && e.key === 'Escape') set({ dateOpen: false }); },
+      dateBtn: L.days[s.day].name + (s.day > 1 ? ' ' + L.days[s.day].num : ''), dateAriaBtn: L.dateAria + ': ' + L.days[s.day].full,
+      chev: s.dateOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6',
+      dateBtnStyle: 'position: absolute; inset-inline-end: 0; bottom: 8px; min-height: 44px; padding: 0 12px; border: 0; cursor: pointer; display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 600 14px/18px ' + F.b + '; ' +
+        (notToday ? 'background: #FFFFFF; color: #0E1416;' : 'background: rgba(14,20,22,0.92); color: #FFFFFF; box-shadow: inset 0 0 0 1px #6E7E85;'),
+      day: s.day, dayFull: L.days[s.day].full, hourly: hourly,
+      perPerson: rate ? (AR ? money(rate * s.hours) + ' عالواحد' : money(rate * s.hours) + ' per person') : '',
+      priceCalc: rate ? hourly + ' × ' + durationLabel : '',
+      done2: rate ? (AR ? 'بتدفع ' + money(rate * s.hours) + ' عالواحد عند الكاونتر لما توصل.' : 'Pay ' + money(rate * s.hours) + ' per person at the counter when you arrive.') : L.done2,
+      times: times, pads: pads, durationLabel: durationLabel,
+      untilLine: L.from + s.time + L.to + end,
+      lessTime: function () { if (s.hours > 1) set({ hours: s.hours - 1 }); },
+      moreTime: function () { if (s.hours < 6) set({ hours: s.hours + 1 }); },
+      bookLabel: n <= 1 ? (isPs5 ? L.bookConsole : L.bookStation) : L.book + count(n),
+      ctaLabel: n ? L.cont : L.pickFirst,
+      whenLine: L.days[s.day].full + comma + s.time + L.to + end,
+      openSheet: function () { if (n) set({ screen: 'sheet' }); },
+      closeSheet: function () { set({ screen: 'map' }); },
+      goSignup: function () { set({ screen: 'signup' }); },
+      backToSheet: function () { set({ screen: 'sheet' }); },
+      confirm: function () {
+        var er = {};
+        if (!(vals.name || '').trim()) er.name = 1;
+        if (!/^\+?[0-9 ]{9,15}$/.test((vals.phone || '').trim())) er.phone = 1;
+        if (!/^[A-Za-z0-9_.]{3,20}$/.test((vals.user || '').trim())) er.user = 1;
+        if ((vals.pass || '').length < 6) er.pass = 1;
+        if (Object.keys(er).length) { set({ errors: er }); return; }
+        set({ screen: 'done', errors: {} });
+      },
+      restart: function () { set({ screen: 'map', selected: [] }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
