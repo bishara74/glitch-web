@@ -1,0 +1,50 @@
+# The fake ggLeap
+
+A small server that behaves like the ggLeap public API for the endpoints GLITCH uses. The state lives in memory and holds 34 PCs, 7 PS5s, 5 levels and 6 invented customers, one of them `glitch_test`. Fixed ids are in `seed.ts` (`fakeIds`).
+
+```bash
+pnpm fake:ggleap                        # http://localhost:4010
+FAKE_GGLEAP_PORT=4020 pnpm fake:ggleap  # another port
+```
+
+Set `GGLEAP_BASE_URL=http://localhost:4010` and any text as `GGLEAP_AUTH_TOKEN`. **Never give it the real token.** On a Preview deployment, `FAKE_GGLEAP=1` serves the same fake at `/api/fake-ggleap`. Each server process there has its own memory, so data can differ between requests. Anyone who can open that Preview can use the control routes.
+
+In a test, skip the server:
+
+```ts
+const fake = createFakeGgleap({ now: "2026-12-23T10:00:00Z" }); // the clock stands still
+const response = await fake.fetch(new Request("http://fake.test/machines/get-all"));
+fake.reset();
+```
+
+## What it enforces
+
+- `POST /authorization/public-api/auth` returns a JWT that is valid for 10 minutes. Send it as `Authorization: Bearer <jwt>`. Anything else is a 401.
+- 20 calls in any 60 seconds and 10,000 a day (UTC), sign-in included, and 5 sign-ins a minute. Over a limit is a 429 with `RateLimitExceeded` or `QuotaExceeded`.
+- A PC cannot be booked twice for overlapping times (409). Consoles can.
+- `/users/create` and `/users/add-balance` need an `X-Correlation-Id`. The same id again returns the first answer and changes nothing.
+- A field that is not in the spec is a 400.
+
+Field names come from the ggLeap spec. Error codes, error bodies and other details the spec leaves out are guesses, marked `GUESS (Sx)` in the code and in `src/server/ggleap/schemas.ts` with the spike that settles each one. Endpoints outside section 4.7 of the plan are not here and answer 404.
+
+## Control routes
+
+All are `POST` with a JSON body. They need no JWT and are not counted. `count` is 1 when left out. `endpoint` limits a rule to one endpoint, written without the first slash. The examples use this:
+
+```bash
+control() { curl -s -X POST "http://localhost:4010/__control/$1" -d "$2"; }
+```
+
+| Route           | What it does                                                                                                                                                                       | Example                                                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reset`         | Back to the starting state, limits and clock                                                                                                                                       | `control reset '{}'`                                                                                                                                |
+| `clock`         | Sets (`now`) or advances (`advanceSeconds`) the time. `freeze` stops it or lets it run. While it stands still, the minute limit never empties                                      | `control clock '{"advanceSeconds":600}'`                                                                                                            |
+| `latency`       | Delays answers by `ms` (up to 60,000), for the next `count` calls or until `ms` is 0. The write has already landed when the wait starts                                            | `control latency '{"ms":9000,"count":1}'`                                                                                                           |
+| `fail`          | The next `count` calls that pass sign-in and the limits fail with `status` (400 to 599) and change nothing                                                                         | `control fail '{"status":503,"count":2}'`                                                                                                           |
+| `drop-response` | The next `count` writes are applied and their answer is lost: the connection is cut. In the mounted route the answer breaks off instead. With `endpoint`, reads can be dropped too | `control drop-response '{"endpoint":"bookings/create"}'`                                                                                            |
+| `machine`       | Sets a PC's state, by `name` or `uuid`. `userUuid` or `hasGuest` puts someone on it; leaving both out takes them off. Customer sessions start and end with it                      | `control machine '{"name":"PC 07","state":"UserLoggedIn","hasGuest":true}'`                                                                         |
+| `console`       | Sets a console's `users`, `guests` or `deleted`. What is left out stays                                                                                                            | `control console '{"name":"PS5 1","guests":["Guest 1"]}'`                                                                                           |
+| `coins`         | Adds coins to a customer, by `username` or `userUuid`. A minus takes coins away                                                                                                    | `control coins '{"username":"glitch_test","amount":60}'`                                                                                            |
+| `booking`       | Makes a booking as staff do in the ggLeap admin. `booking` has the fields of `/bookings/create`. `allowOverlap` books over another booking                                         | `control booking '{"booking":{"Name":"Walk-in","Start":"2026-12-24T18:00:00Z","Duration":60,"Machines":["00000000-0000-4000-8001-000000000001"]}}'` |
+| `limits`        | Changes `perMinute`, `perDay` or `authPerMinute`                                                                                                                                   | `control limits '{"perMinute":50,"perDay":30000}'`                                                                                                  |
+| `metadata`      | Shows or hides `Metadata` in booking answers. Hidden at the start, because the spec's answer does not have it                                                                      | `control metadata '{"returned":true}'`                                                                                                              |
