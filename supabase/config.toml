@@ -54,7 +54,7 @@ token_refresh = 1000
 
 # Only for the tests' helper user, who signs in with a password and no email. Off in production.
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = false
 
 # With the two variables unset the stack still starts; only the Google button then fails.
