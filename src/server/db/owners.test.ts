@@ -2,6 +2,7 @@
 import type { User } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { testEnv } from "../../../tests/e2e/test-env";
+import { neverAnswers } from "./testing/fake-session";
 
 // Fresh modules each time, because the checked environment is kept after its first use.
 async function promote(user: Partial<User>) {
@@ -21,6 +22,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const verified = { email_confirmed_at: "2026-12-23T00:00:00Z" };
@@ -29,6 +32,23 @@ it("asks for the owner role for a listed, verified email", async () => {
   await promote({ email: "OWNER@example.test", ...verified });
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "PATCH", body: '{"role":"owner"}' });
+  // A deleted profile stays as it is.
+  const { searchParams } = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(Object.fromEntries(searchParams)).toEqual({
+    id: "eq.someone",
+    role: "neq.owner",
+    deleted_at: "is.null",
+  });
+});
+
+it("gives up after 3 seconds without failing the sign-in", async () => {
+  vi.useFakeTimers();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  fetchMock.mockImplementation(neverAnswers);
+  const done = promote({ email: "owner@example.test", ...verified });
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect(done).resolves.toBeUndefined();
+  expect(log).toHaveBeenCalledOnce();
 });
 
 it.each([

@@ -1,7 +1,9 @@
+import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { defaultLocale } from "@/i18n/locales";
 import { serverEnv } from "@/lib/env";
 import { safePath } from "@/lib/safe-path";
+import { withDeadline } from "@/server/db/deadline";
 import { promoteListedOwner } from "@/server/db/owners";
 import { currentUser, userClient } from "@/server/db/server";
 
@@ -19,6 +21,20 @@ function failed(next: string | undefined): NextResponse {
   return redirectTo(url.pathname + url.search + url.hash);
 }
 
+/** The person the code belongs to, or undefined when it can't be used. Sets the session cookies. */
+async function exchange(code: string): Promise<User | undefined> {
+  try {
+    const { data, error } = await withDeadline(5000, async (signal) => {
+      const client = await userClient(signal);
+      // Works only in the browser that began the sign-in: its cookie holds the code's other half.
+      return client.auth.exchangeCodeForSession(code);
+    });
+    return error ? undefined : data.user;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Where every sign-in method ends: trades the one-time code for a session. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = request.nextUrl;
@@ -27,11 +43,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // No code when the person pressed Cancel at Google.
   if (!code) return failed(next);
 
-  const client = await userClient();
-  // Works only in the browser that began the sign-in: its cookie holds the other half of the code.
-  const { data, error } = await client.auth.exchangeCodeForSession(code);
-  if (error) return failed(next);
+  const user = await exchange(code);
+  if (!user) return failed(next);
+  await promoteListedOwner(user);
 
-  await promoteListedOwner(data.user);
-  return redirectTo(next ?? `/${(await currentUser())?.locale ?? defaultLocale}`);
+  // The code is spent and the person is signed in, so nothing after this may fail the request.
+  const locale = next ? undefined : (await currentUser().catch(() => null))?.locale;
+  return redirectTo(next ?? `/${locale ?? defaultLocale}`);
 }

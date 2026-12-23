@@ -4,6 +4,10 @@ import { testEnv } from "../../../tests/e2e/test-env";
 import { signInWithGoogle } from "./actions";
 
 const jar = vi.hoisted(() => new Map<string, { value: string; httpOnly?: boolean }>());
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  connection: async () => {},
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     getAll: () => [...jar].map(([name, { value }]) => ({ name, value })),

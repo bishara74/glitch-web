@@ -2,22 +2,40 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { NextRequest, NextResponse } from "next/server";
 import { sessionConnection } from "./connection";
+import { fetchUntil, withDeadline } from "./deadline";
 
 /**
  * Renews the session when it is about to run out, and puts the new cookies on the response it is
- * given. For the proxy, because a page can't set cookies. Next.js shows cookies set here to the page
- * of the same request too. A visitor without a session costs no call to Supabase.
+ * given. For the proxy, because a page can't set cookies. The page of the same request sees the
+ * renewed session. A route handler does not: it still reads the cookies the browser sent.
+ * A visitor without a session costs no call to Supabase. When Supabase can't be reached in time the
+ * page is shown anyway, and the session is left as it was.
  */
 export async function refreshSession(
   request: NextRequest,
   response: NextResponse,
 ): Promise<NextResponse> {
+  try {
+    await withDeadline(3000, (signal) => renew(request, response, signal));
+  } catch (error) {
+    console.error("Session not renewed:", error instanceof Error ? error.message : "unknown");
+  }
+  return response;
+}
+
+async function renew(
+  request: NextRequest,
+  response: NextResponse,
+  signal: AbortSignal,
+): Promise<void> {
   const { url, key, cookieOptions } = sessionConnection();
   const client = createServerClient(url, key, {
     cookieOptions,
+    global: { fetch: fetchUntil(signal) },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(changes, headers) {
+        if (signal.aborted) return; // Too late: the response has gone.
         for (const { name, value, options } of changes) {
           request.cookies.set(name, value);
           response.cookies.set(name, value, options);
@@ -28,5 +46,4 @@ export async function refreshSession(
     },
   });
   await client.auth.getClaims();
-  return response;
 }
