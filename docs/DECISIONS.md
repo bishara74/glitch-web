@@ -76,3 +76,5 @@ One or two lines each, newest last.
 - 2026-12-23 · T-012: `last_error` is emptied by the next success, so a text there means that the job's latest finished run failed. `calls_today` counts from midnight UTC, as ggLeap does; a job counts its own calls with `countCall()`.
 - 2026-12-23 · T-012: the app's address and the secret are the Vault values `app_url` and `job_secret`. Until both are set the clock does nothing. An address that is not https (or the local stack's) makes the run fail, so the secret never travels in the open.
 - 2026-12-23 · T-012: the tick answers 200 when it ran or another was running, even if a job failed, and 503 when the database did not take part. Run records of pg_cron are kept for a day and pg_net's answers for 6 hours.
+- 2026-12-23 · T-012: a job that failed waits its whole interval before it runs again. That is fine while every job runs often; the first job with a long interval must add an earlier retry.
+- 2026-12-23 · T-012: a lease or a last run that lies in the future is ignored, because the database's clock may jump ahead and back. Up to a second is allowed, so a small correction of the clock never lets two ticks in.

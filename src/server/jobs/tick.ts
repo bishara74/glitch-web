@@ -57,6 +57,15 @@ const LONGEST_ERROR = 500;
 
 const TIME_IS_UP = Symbol("time is up");
 
+/** Anything can be thrown, also a value that can't be turned into text. */
+function textOf(error: unknown): string {
+  try {
+    return String(error);
+  } catch {
+    return "An error without a readable text";
+  }
+}
+
 /** `work`, or TIME_IS_UP after `ms`. */
 async function atMost<T>(ms: number, work: Promise<T>): Promise<T | typeof TIME_IS_UP> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +96,7 @@ async function runJob(job: Job, at: Date, timeLeft: number) {
   const work = (async () =>
     job.run({ at, signal: controller.signal, countCall: () => void calls++ }))().then(
     () => ({ ok: true as const }),
-    (error: unknown) => ({ ok: false as const, error: String(error) }),
+    (error: unknown) => ({ ok: false as const, error: textOf(error) }),
   );
 
   const limit = Math.max(0, Math.min((job.limitSeconds ?? Infinity) * 1000, timeLeft));
@@ -117,7 +126,9 @@ export async function runTick({
 }): Promise<TickSummary> {
   const jobsEnd = now() + JOBS_END;
   const tick = randomUUID();
-  const clean = (error: unknown) => redactText(String(error), secrets).slice(0, LONGEST_ERROR);
+  // Postgres refuses a NUL and half a character, which the cut can leave.
+  const clean = (error: unknown) =>
+    redactText(textOf(error), secrets).slice(0, LONGEST_ERROR).replaceAll("\0", "").toWellFormed();
   const log = (event: string, error: unknown, job?: string) =>
     console.error(JSON.stringify({ event, job, error: clean(error) }));
 

@@ -115,6 +115,63 @@ describe("the lease", () => {
   });
 });
 
+describe("a job whose error is odd", () => {
+  const throwing = {
+    get message(): string {
+      throw new Error("no message for you");
+    },
+    toString() {
+      return this.message;
+    },
+  };
+  it.each<[string, unknown]>([
+    ["has no text", Object.create(null)],
+    ["throws when it is read", throwing],
+    ["holds a NUL", new Error("a\0b")],
+    ["holds half an emoji", new Error("a\ud83db")],
+    // "Error: " and 492 letters, so the emoji is at characters 500 and 501.
+    ["has an emoji on the cut", new Error("x".repeat(492) + "\u{1f3ae} and more")],
+  ])("still gets written when it %s, and so does the good job beside it", async (_what, error) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { clock, store, tick } = setUp();
+    const [bad, good] = [countedJob("bad"), countedJob("good")];
+    bad.run.mockRejectedValueOnce(error);
+    const summary = await tick([bad.job, good.job]);
+    logged.mockRestore();
+
+    expect(summary).toMatchObject({ status: "done", jobs: [{ ok: false }, { ok: true }] });
+    expect(await state("good")).toMatchObject({ ok: seconds(NOON), error: null });
+    expect(await state("bad")).toMatchObject({ ok: null, error: expect.any(String) as unknown });
+    // The lease was given back.
+    clock.time += SECOND;
+    expect(await store.begin(randomUUID(), [good.job], signal)).not.toBeNull();
+  });
+});
+
+describe("a database clock that jumped an hour ahead and back", () => {
+  it("neither the lease nor the last run from the future stops the jobs", async () => {
+    const { clock, store, tick } = setUp();
+    const { job, run } = countedJob("live");
+    clock.time = NOON + 3600 * SECOND;
+    await store.begin(randomUUID(), [job], signal);
+    clock.time = NOON;
+    expect(await tick([job])).toMatchObject({ status: "done", jobs: [{ ok: true }] });
+    expect(await state("live")).toMatchObject({ run: seconds(NOON), ok: seconds(NOON) });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("a step back of a few milliseconds still lets no second tick in", async () => {
+    const { clock, store, tick } = setUp();
+    const { job } = countedJob("live");
+    const first = randomUUID();
+    await store.begin(first, [job], signal);
+    clock.time -= 5;
+    expect(await tick([job])).toEqual({ status: "busy" });
+    await store.finish(first, [], true, signal);
+    expect(await tick([job])).toEqual({ status: "done", jobs: [] });
+  });
+});
+
 describe("what is due", () => {
   it("allows for ticks that come a little early or late", async () => {
     const { clock, tick } = setUp();
@@ -226,6 +283,16 @@ describe("the post from Postgres", () => {
     },
   );
 
+  it("is not sent while an earlier one still waits, so the secret does not pile up", async () => {
+    await setVault({ app_url: "https://glitch.test", job_secret: "the-secret" });
+    expect(await send()).toBeDefined();
+    expect(await send()).toBeUndefined();
+    await db.admin("delete from net.http_request_queue");
+    // Somebody else's request is no reason to wait.
+    await db.admin("select net.http_post(url := 'https://other.test/hook')");
+    expect(await send()).toBeDefined();
+  });
+
   it.each([
     "http://glitch.test",
     "https://glitch.test/ar",
@@ -237,6 +304,24 @@ describe("the post from Postgres", () => {
     const refused = await db.admin("select private.send_tick()").catch((error: unknown) => error);
     expect(refused).toMatchObject({ message: expect.stringContaining("must be https") as string });
     expect(String(refused)).not.toContain(address);
+  });
+});
+
+// Real stack only: the stand-in's tables are ours, so their access rules prove nothing.
+describe.skipIf(!onRealStack)("the API roles", () => {
+  it.each([
+    "vault.decrypted_secrets",
+    "vault.secrets",
+    "cron.job",
+    "cron.job_run_details",
+    "net.http_request_queue",
+    "net._http_response",
+  ])("cannot read %s", async (table) => {
+    const person = await db.createPerson("owner");
+    for (const actor of ["anonymous", "server", person] as const) {
+      const read = db.as(actor, `select * from ${table}`);
+      await expect(read, JSON.stringify(actor)).rejects.toMatchObject({ code: "42501" });
+    }
   });
 });
 

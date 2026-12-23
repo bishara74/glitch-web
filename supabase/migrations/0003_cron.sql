@@ -34,7 +34,9 @@ begin
   select * into strict lease from private.tick_lease l where l.id = 1 for update;
   -- Read after the lock: waiting for it takes time.
   started_at := coalesce(p_at, clock_timestamp());
-  if lease.until > started_at then
+  -- A lease that ends later than any can comes from a clock that jumped ahead and back, and is
+  -- over. The extra second is for a clock that is set back a little while a tick runs.
+  if lease.until > started_at and lease.until <= started_at + interval '26 seconds' then
     return;
   end if;
   -- A tick takes 10 seconds at most and its host ends it at 15. A dead one's lease is over before
@@ -56,6 +58,8 @@ begin
     where s.last_run_at is null
        or s.last_run_at
           <= started_at - make_interval(secs => (p_jobs ->> s.job)::float8 - 15)
+       -- Left by a clock that jumped ahead.
+       or s.last_run_at > started_at + interval '1 second'
     returning s.job
   )
   select coalesce(array_agg(c.job order by c.job), '{}') into due from claimed c;
@@ -134,6 +138,11 @@ begin
   -- The secret travels there, so plain http is for the local stack only. The value is not repeated.
   if app_url !~ '^(https://[^/@?#\s]+|http://(host\.docker\.internal|localhost|127\.0\.0\.1)(:\d+)?)/?$' then
     raise exception 'app_url in Vault must be https:// and a host, with no path';
+  end if;
+  -- pg_net takes a request off this list when it sends it. If its worker stops, one waits here, and
+  -- not one more, with the secret inside, every 30 seconds.
+  if exists (select from net.http_request_queue q where q.url like '%/api/jobs/tick') then
+    return null;
   end if;
   return net.http_post(
     url := rtrim(app_url, '/') || '/api/jobs/tick',
