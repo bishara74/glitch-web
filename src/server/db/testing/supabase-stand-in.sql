@@ -41,3 +41,48 @@ $$;
 create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 $$;
+
+-- Imitations of pg_cron, pg_net and Vault, which PGlite has not got: tables that show what was
+-- asked for. Nothing runs on a clock and nothing is sent. `pnpm test:db` uses the real ones.
+create schema extensions;
+
+create schema cron;
+create table cron.job (
+  jobid bigint generated always as identity primary key,
+  schedule text not null, command text not null, jobname text unique, active boolean default true
+);
+create table cron.job_run_details (
+  runid bigint primary key, jobid bigint, status text, start_time timestamptz, end_time timestamptz
+);
+create function cron.schedule(job_name text, schedule text, command text)
+returns bigint language sql as $$
+  insert into cron.job as j (jobname, schedule, command) values ($1, $2, $3)
+  on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
+  returning j.jobid;
+$$;
+
+create schema net;
+create table net.http_request_queue (
+  id bigint generated always as identity primary key,
+  method text, url text, headers jsonb, timeout_milliseconds integer
+);
+create table net._http_response (
+  id bigint, status_code integer, content text, created timestamptz not null default now()
+);
+create function net.http_post(
+  url text, body jsonb default '{}', params jsonb default '{}',
+  headers jsonb default '{}', timeout_milliseconds integer default 2000
+)
+returns bigint language sql as $$
+  insert into net.http_request_queue as q (method, url, headers, timeout_milliseconds)
+  values ('POST', $1, $4, $5) returning q.id;
+$$;
+
+create schema vault;
+create table vault.decrypted_secrets (
+  id uuid primary key default gen_random_uuid(), name text unique, decrypted_secret text
+);
+create function vault.create_secret(new_secret text, new_name text)
+returns uuid language sql as $$
+  insert into vault.decrypted_secrets as s (name, decrypted_secret) values ($2, $1) returning s.id;
+$$;
