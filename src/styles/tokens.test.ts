@@ -141,6 +141,12 @@ describe("type styles equal docs/design/tokens.json", () => {
     expect(await typeStyle(`type-${role}`, "en")).toEqual(await typeStyle(`type-${role}-en`));
   });
 
+  it("never uses the font shorthand, which would beat a weight class beside it", () => {
+    const rules = readFileSync("src/styles/type.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rules).toContain("font-weight:");
+    expect(rules).not.toMatch(/(^|[\s;{])font\s*:/);
+  });
+
   it("lets a weight or leading class beside it win", async () => {
     const built = await cssFor(["type-note", "type-ui", "font-semibold", "leading-none"]);
     const place = (name: string) => built.indexOf(`.${name} {`);
