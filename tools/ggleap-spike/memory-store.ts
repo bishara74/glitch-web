@@ -3,6 +3,7 @@ import type { EndpointName } from "../../src/server/ggleap/schemas";
 import type { CallAnswer, GgleapStore, TokenAnswer } from "../../src/server/ggleap/store";
 
 const WINDOW = 62_000;
+const LONGEST_PAUSE = 600_000;
 const SIGN_IN: EndpointName = "authorization/public-api/auth";
 
 /** What must outlive one run: ggLeap still counts the calls of the run before. Never the token. */
@@ -43,7 +44,9 @@ export function memoryStore({ now, state, save }: Options) {
   function tidy(): void {
     const day = new Date(now()).toISOString().slice(0, 10);
     if (state.day !== day) Object.assign(state, { day, today: 0 });
-    state.calls = state.calls.filter(({ at }) => at > now() - WINDOW);
+    // A time in the future is left from before the clock was set back.
+    state.calls = state.calls.filter(({ at }) => at > now() - WINDOW && at <= now());
+    if (state.pausedUntil > now() + LONGEST_PAUSE) state.pausedUntil = 0;
   }
 
   function check(endpoint: EndpointName): CallAnswer {
@@ -86,7 +89,7 @@ export function memoryStore({ now, state, save }: Options) {
       return answer;
     },
     async pause(reason) {
-      const until = now() + (reason === "quota_exhausted" ? 600_000 : WINDOW);
+      const until = now() + (reason === "quota_exhausted" ? LONGEST_PAUSE : WINDOW);
       Object.assign(state, { pausedUntil: Math.max(state.pausedUntil, until), reason });
       save(state);
       return new Date(state.pausedUntil);

@@ -34,6 +34,7 @@ export function explain(error: GgleapError): string {
     return "ggLeap did not answer. Check the internet connection and try again.";
   }
   if (error.kind === "quota_exhausted") return "The calls for today are used up. Try tomorrow.";
+  if (error.kind === "rate_limited") return "Too many calls. Wait two minutes and try again.";
   return [error.message, ...(error.fields ?? [])].join(". ");
 }
 

@@ -107,7 +107,19 @@ describe("the limits without a database", () => {
     }
     const full = await make().takeCall("machines/get-all", "interactive");
     expect(full).toEqual({ verdict: "rate_limited", retry_at: new Date(time + 62_000) });
-    time += 62_000;
+    // The clock was wrong and is set back by an hour: nobody waits an hour for that.
+    const before = time;
+    time -= 3_600_000;
+    expect(
+      (
+        await memoryStore({
+          now: () => time,
+          state: structuredClone(state),
+          save: () => undefined,
+        }).limited.takeCall("machines/get-all", "interactive")
+      ).verdict,
+    ).toBe("ok");
+    time = before + 62_000;
     expect((await make().takeCall("machines/get-all", "interactive")).verdict).toBe("ok");
   });
 
