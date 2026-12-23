@@ -73,4 +73,41 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
     );
     expect(rows).toEqual([{ recent: true, last_error: null }]);
   });
+
+  // The secret passes through Vault and pg_net, whose tables some API roles may read (see
+  // tick.db.test.ts). Only the list of schemas the Data API serves stands in between.
+  describe.each(["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"])(
+    "the Data API with %s",
+    (key) => {
+      const ask = (path: string, schema: string, method = "GET") =>
+        fetch(`${parseLocalApiUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)}/rest/v1/${path}`, {
+          method,
+          headers: {
+            apikey: process.env[key] ?? "",
+            [method === "GET" ? "Accept-Profile" : "Content-Profile"]: schema,
+            "Content-Type": "application/json",
+          },
+          ...(method === "POST" && { body: "{}" }),
+        });
+
+      it("serves public", async () => {
+        expect((await ask("zones?select=id&limit=1", "public")).status).toBe(200);
+      });
+
+      it.each([
+        ["vault", "decrypted_secrets", "GET"],
+        ["vault", "secrets", "GET"],
+        ["net", "http_request_queue", "GET"],
+        ["net", "_http_response", "GET"],
+        ["net", "rpc/http_post", "POST"],
+        ["cron", "job", "GET"],
+        ["cron", "job_run_details", "GET"],
+        ["private", "tick_lease", "GET"],
+      ])("does not serve %s.%s", async (schema, path, method) => {
+        const answer = await ask(path, schema, method);
+        expect(answer.status).toBe(406);
+        expect(await answer.json()).toMatchObject({ code: "PGRST106" });
+      });
+    },
+  );
 });
