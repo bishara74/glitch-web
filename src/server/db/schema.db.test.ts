@@ -59,6 +59,7 @@ describe("every table and function", () => {
       "closures INSERT (date, reason)",
       "closures SELECT",
       "closures UPDATE (date, reason)",
+      "gg_sync_state SELECT",
       "opening_hours SELECT",
       "opening_hours UPDATE (closed, closes, opens)",
       "profiles SELECT",

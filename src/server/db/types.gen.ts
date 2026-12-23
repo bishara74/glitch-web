@@ -26,6 +26,37 @@ export type Database = {
         };
         Relationships: [];
       };
+      gg_sync_state: {
+        Row: {
+          calls_today: number;
+          created_at: string;
+          job: string;
+          last_error: string | null;
+          last_ok_at: string | null;
+          last_run_at: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          calls_today?: number;
+          created_at?: string;
+          job: string;
+          last_error?: string | null;
+          last_ok_at?: string | null;
+          last_run_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          calls_today?: number;
+          created_at?: string;
+          job?: string;
+          last_error?: string | null;
+          last_ok_at?: string | null;
+          last_run_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       opening_hours: {
         Row: {
           closed: boolean;
@@ -344,6 +375,32 @@ export type Database = {
       };
     };
     Functions: {
+      gg_acquire_token: {
+        Args: { p_at?: string; p_lease: string; p_rejected?: string };
+        Returns: {
+          failure: string;
+          jwt: string;
+          verdict: string;
+        }[];
+      };
+      gg_pause: { Args: { p_at?: string; p_reason: string }; Returns: string };
+      gg_release_token: {
+        Args: { p_at?: string; p_failure: string; p_lease: string };
+        Returns: undefined;
+      };
+      gg_save_token: { Args: { p_jwt: string; p_lease: string }; Returns: boolean };
+      gg_take_call: {
+        Args: { p_at?: string; p_endpoint: string; p_priority: string };
+        Returns: {
+          calls_today: number;
+          retry_at: string;
+          verdict: string;
+        }[];
+      };
+      hit_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window: string };
+        Returns: boolean;
+      };
       set_profile_role: {
         Args: { new_role: Database["public"]["Enums"]["user_role"]; profile_id: string };
         Returns: undefined;
