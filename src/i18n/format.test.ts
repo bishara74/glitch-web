@@ -29,6 +29,8 @@ describe("dates", () => {
 
   it("refuse what is not a day", () => {
     expect(() => format.formatDate("2026-13-40", "ar")).toThrow(RangeError);
+    expect(() => format.formatDate("2026-02-30", "ar")).toThrow(RangeError);
+    expect(() => format.addDays("2027-02-29", 1)).toThrow(RangeError);
   });
 });
 
@@ -112,7 +114,7 @@ describe("times, money and numbers", () => {
   it("use the 24-hour clock of Bethlehem", () => {
     const start = new Date("2026-11-19T18:00:00Z");
     const end = new Date("2026-11-19T22:00:00Z");
-    expect(format.formatTimeRange(start, end)).toBe("20:00–00:00");
+    expect(format.formatTimeRange(start, end)).toBe("\u206620:00–00:00\u2069");
     expect(format.formatTime(new Date("2026-11-19T07:05:00Z"))).toBe("09:05");
   });
 

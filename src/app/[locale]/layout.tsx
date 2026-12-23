@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { preload } from "react-dom";
 import { firstPaintFonts, fontVariables } from "@/fonts";
 import { directionOf, locales } from "@/i18n/locales";
+import { night } from "@/styles/night";
 import "../globals.css";
+
+export const viewport: Viewport = { themeColor: night };
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");

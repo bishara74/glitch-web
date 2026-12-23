@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { refuseSecretKeyInBrowser } from "./src/lib/supabase-key";
+
+// Next.js has read the .env files by now and is about to copy this value into the browser's code.
+refuseSecretKeyInBrowser(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
 const nextConfig: NextConfig = {
   /* config options here */

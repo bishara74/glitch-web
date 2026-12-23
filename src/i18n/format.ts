@@ -45,7 +45,9 @@ function toDay(date: Date): Day {
 /** A Day has no hour, so it is formatted in UTC, away from any clock change. */
 function noon(day: Day): Date {
   const date = new Date(`${day}T12:00:00Z`);
-  if (Number.isNaN(date.getTime())) throw new RangeError(`Not a day: ${day}`);
+  // JavaScript reads 30 February as 2 March, so the day has to come back unchanged.
+  if (Number.isNaN(date.getTime()) || toDay(date) !== day)
+    throw new RangeError(`Not a day: ${day}`);
   return date;
 }
 
@@ -58,9 +60,17 @@ export function formatTime(moment: Date): string {
   return clock.format(moment);
 }
 
-/** 20:00–22:00. Wrap it in <bdi>, or Arabic text turns it around. */
+/**
+ * Keeps a piece in left-to-right order inside an Arabic sentence, with invisible characters that
+ * also work where <bdi> cannot go: an aria-label, a page title, a message.
+ */
+export function leftToRight(text: string): string {
+  return `\u2066${text}\u2069`;
+}
+
+/** 20:00–22:00, safe inside an Arabic sentence. */
 export function formatTimeRange(start: Date, end: Date): string {
-  return `${formatTime(start)}–${formatTime(end)}`;
+  return leftToRight(`${formatTime(start)}–${formatTime(end)}`);
 }
 
 /** 19 تشرين الثاني · 19 November */

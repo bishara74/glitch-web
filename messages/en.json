@@ -139,6 +139,7 @@
     "pay": "Pay {price} per person at the counter when you arrive.",
     "late": "If you're more than 15 minutes late, the booking cancels itself.",
     "cancel": "You can cancel up to 45 minutes before it starts.",
+    "cancelClosed": "You can't cancel online in the last 45 minutes. Talk to us at the counter.",
     "myBookings": "My bookings",
     "newBooking": "New booking"
   }

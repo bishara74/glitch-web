@@ -29,13 +29,42 @@ describe("the language in the address", () => {
   });
 });
 
+describe("an address that cannot be decoded", () => {
+  const answer = (path: string, cookie = "") =>
+    proxy(new NextRequest(`http://glitch.test${path}`, { headers: { cookie } }));
+
+  it("goes to the 404 page in the reader's language", () => {
+    const page = (path: string, cookie?: string) => answer(path, cookie).headers.get("location");
+    expect(page("/ar/%E0%A4%A")).toBe("http://glitch.test/ar/not-found");
+    expect(page("/en/%zz", "NEXT_LOCALE=ar")).toBe("http://glitch.test/en/not-found");
+    expect(page("/%zz", "NEXT_LOCALE=en")).toBe("http://glitch.test/en/not-found");
+  });
+
+  it.each(["/api/%zz", "/b/%E0%A4%A", "/auth/%zz", "/ar/%zz.png"])("is a plain 404 at %s", (path) =>
+    expect(answer(path).status).toBe(404),
+  );
+
+  it("is not confused with one that can", () => {
+    expect(target("/%D8%B1")).toBe("/ar/%D8%B1");
+    expect(target("/api/a%20b")).toBeNull();
+    expect(target("/a%20b.png")).toBeNull();
+  });
+});
+
 describe("the proxy", () => {
   const matches = (url: string) => doesProxyMatch({ config, nextConfig: {}, url });
 
-  it.each(["/", "/ar", "/en/book", "/book", "/apis", "/authors", "/bookings"])(
-    "runs on %s",
-    (url) => expect(matches(url)).toBe(true),
-  );
+  it.each([
+    "/",
+    "/ar",
+    "/en/book",
+    "/book",
+    "/apis",
+    "/authors",
+    "/bookings",
+    "/ar/%zz",
+    "/api/%zz",
+  ])("runs on %s", (url) => expect(matches(url)).toBe(true));
 
   it.each([
     ...["/api/jobs/tick", "/api", "/auth/callback", "/b/G7K4QD", "/favicon.ico", "/sw.js"],

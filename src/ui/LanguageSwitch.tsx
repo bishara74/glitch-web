@@ -18,15 +18,20 @@ function QueryReader({ onRead }: { onRead: (query: string) => void }) {
   return null;
 }
 
-/** Opens the same page, query string included, in the other language, and remembers the choice. */
+/** Opens the same page, query string and #hash included, in the other language, and remembers the choice. */
 export function LanguageSwitch() {
   const { locale, label, name } = targets[useLocale()];
   const path = usePathname();
   const [query, setQuery] = useState("");
+  const [hash, setHash] = useState("");
+  // The server never sees the #hash, and the app can change it unannounced: read it before use.
+  const readHash = () => setHash(window.location.hash);
   return (
     <>
       <Link
-        href={query ? `${path}?${query}` : path}
+        href={`${path}${query && `?${query}`}${hash}`}
+        onPointerDown={readHash}
+        onFocus={readHash}
         locale={locale}
         lang={locale}
         aria-label={name}

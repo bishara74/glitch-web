@@ -36,12 +36,14 @@ for (const { locale, dir, other, home, missing } of languages) {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(home.title);
       await expect(page.getByText(home.soon)).toBeVisible();
       await expect(page).toHaveTitle(/GLITCH/);
+      const bars = page.locator('meta[name="theme-color"]');
+      await expect(bars).toHaveAttribute("content", "#0E1416");
       expect(await savedLanguage(page)).toBeUndefined();
     });
 
     test("the switch keeps the page and its query, and is remembered", async ({ page }) => {
       const rest = "/dev-switch/deep?seats=20,21&day=2&name=%D8%B1%D8%A7%D9%85%D9%8A";
-      for (const address of ["?seats=20,21&day=2", rest]) {
+      for (const address of ["?seats=20,21&day=2#map", rest]) {
         await page.context().clearCookies();
         await page.goto(`/${locale}${address}`);
         const before = new URL(page.url());
@@ -52,11 +54,23 @@ for (const { locale, dir, other, home, missing } of languages) {
         const after = new URL(page.url());
         expect(after.pathname).toBe(before.pathname.replace(`/${locale}`, `/${other.locale}`));
         expect([...after.searchParams]).toEqual([...before.searchParams]);
+        expect(after.hash).toBe(before.hash);
         await expectLanguage(page, other.locale, other.dir);
         expect(await savedLanguage(page)).toBe(other.locale);
       }
       await page.goto("/");
       await expect(page).toHaveURL(new RegExp(`/${other.locale}$`));
+    });
+
+    test("a broken address is a 404 in the same language", async ({ page }) => {
+      for (const broken of ["%zz", "%E0%A4%A"]) {
+        expect((await page.goto(`/${locale}/${broken}`))?.status()).toBe(404);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(missing.title);
+        await expectLanguage(page, locale, dir);
+        await page.getByRole("link", { name: other.name }).click();
+        await expect(page).toHaveURL(new RegExp(`/${other.locale}/`));
+        await expectLanguage(page, other.locale, other.dir);
+      }
     });
 
     test("the switch works from the keyboard", async ({ page }) => {
@@ -124,6 +138,12 @@ for (const { locale, dir, other, home, missing } of languages) {
     });
   });
 }
+
+test("a broken address outside the pages is a plain 404", async ({ request }) => {
+  for (const address of ["/api/%zz", "/b/%E0%A4%A", "/ar/%zz.png"]) {
+    expect((await request.get(address)).status()).toBe(404);
+  }
+});
 
 test("the phone's language is not used to guess", async ({ browser }) => {
   const context = await browser.newContext({ locale: "en-US" });

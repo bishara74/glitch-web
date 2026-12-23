@@ -3,16 +3,35 @@
  * left and right; and nothing may switch off the browser's zoom.
  */
 
-// Any variant in front (lg:, [&>a]:), then an optional "!" or "-", then the class itself.
-const SIDED =
-  "(?:^|\\s)(?:[^\\s]*:)?!?-?(?:(?:pl|pr|ml|mr|left|right)-(?:\\d|\\[|\\(|px|auto|full)|text-(?:left|right)(?![\\w-]))";
+const SIDED = [
+  // Any variant in front (lg:, [&>a]:), then an optional "!" or "-", then the class itself.
+  "(?:^|\\s)(?:[^\\s]*:)?!?-?(?:",
+  [
+    "(?:scroll-)?(?:pl|pr|ml|mr)-(?:\\d|\\[|\\(|px|auto|full)",
+    "(?:left|right)-(?:\\d|\\[|\\(|px|auto|full)",
+    "(?:text|float|clear)-(?:left|right)(?![\\w-])",
+    "border-[lr](?!\\w)",
+    "rounded-(?:l|r|tl|tr|bl|br)(?!\\w)",
+    "\\[(?:left|right|(?:scroll-)?(?:margin|padding)-(?:left|right)|border-(?:left|right))",
+  ].join("|"),
+  ")",
+].join("");
 
-const sided = [`Literal[value=/${SIDED}/]`, `TemplateElement[value.raw=/${SIDED}/]`].map(
-  (selector) => ({
-    selector,
-    message: "Use ps-, pe-, ms-, me-, start-, end-, text-start or text-end: Arabic is mirrored.",
-  }),
-);
+// marginLeft, borderTopRightRadius and the like, only inside style={{ … }}.
+const STYLE = "JSXAttribute[name.name='style'] Property";
+const SIDED_STYLE =
+  "^(?:left|right|(?:scroll)?(?:[mM]argin|[pP]adding)(?:Left|Right)|border(?:Left|Right|(?:Top|Bottom)(?:Left|Right)).*)$";
+
+const sided = [
+  `Literal[value=/${SIDED}/]`,
+  `TemplateElement[value.raw=/${SIDED}/]`,
+  `${STYLE}[key.name=/${SIDED_STYLE}/]`,
+  `${STYLE}[key.name=/^(?:textAlign|float|clear)$/][value.value=/^(?:left|right)$/]`,
+].map((selector) => ({
+  selector,
+  message:
+    "Say start and end, not left and right: Arabic is mirrored. For example ps-, me-, start-, border-s, marginInlineStart.",
+}));
 
 const zoom = [
   "Property[key.name='maximumScale']",

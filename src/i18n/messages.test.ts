@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { createTranslator, type useTranslations } from "next-intl";
 import { describe, expect, it } from "vitest";
 import ar from "../../messages/ar.json";
@@ -41,6 +42,7 @@ describe("the two message files", () => {
     const all = Object.values({ ...arabic, ...flat({ en }) }).join("\n");
     expect(all).not.toMatch(/facebook|estimate|whole room|تقدير|الغرفة كلها/i);
     expect(all).not.toMatch(/[٠-٩]/);
+    expect(readFileSync("docs/OWNER-DECISIONS.md", "utf8")).toContain(ar.confirmed.cancelClosed);
   });
 
   it("have typed keys", () => {
