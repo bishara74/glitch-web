@@ -9,7 +9,7 @@ export function OfflineBar({ offline, children }: { offline: boolean; children: 
   return (
     <div role="status">
       {offline && (
-        <p className="type-note flex items-center gap-3 bg-surface-raised px-4 py-2.5 font-medium lg:px-8">
+        <p className="type-note-strong flex items-center gap-3 bg-surface-raised px-4 py-2.5 lg:px-8">
           <OfflineIcon size={20} />
           <span className="min-w-0">{children}</span>
         </p>

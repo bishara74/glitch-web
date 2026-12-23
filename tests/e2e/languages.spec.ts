@@ -75,9 +75,10 @@ for (const { locale, dir, other, home, missing } of languages) {
 
     test("the switch works from the keyboard", async ({ page }) => {
       await page.goto(`/${locale}`);
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
       const link = page.getByRole("link", { name: other.name });
+      // After the logo, and on a desktop also after the pages.
+      const stops = (page.viewportSize()?.width ?? 0) >= 1024 ? 5 : 2;
+      for (let stop = 0; stop < stops; stop++) await page.keyboard.press("Tab");
       await expect(link).toBeFocused();
       await expect(link).toHaveCSS("outline", "2px solid rgb(253, 173, 7)");
       const box = await link.boundingBox();

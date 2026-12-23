@@ -12,10 +12,10 @@ import { cut } from "./cut";
 export type ButtonKind = "main" | "secondary" | "quiet" | "danger";
 
 const shape: Record<ButtonKind, string> = {
-  main: `type-action edge min-h-13 px-6 py-3 ${cut("md")}`,
-  secondary: "type-ui edge min-h-13 px-5 py-3 font-semibold",
-  danger: "type-ui edge min-h-13 px-5 py-3 font-semibold",
-  quiet: "type-body min-h-11 px-1 font-medium underline underline-offset-4",
+  main: `type-action edge min-h-13 px-5.5 py-3 lg:type-action-lg lg:min-h-14 ${cut("md")}`,
+  secondary: "type-text-strong edge min-h-13 px-5 py-3",
+  danger: "type-text-strong edge min-h-13 px-5 py-3",
+  quiet: "type-link min-h-11 px-1 underline underline-offset-4",
 };
 
 const paint: Record<ButtonKind, string> = {

@@ -100,10 +100,16 @@ for (const { locale, dir, title, fonts } of pages) {
     });
 
     test("a weight class beside a type style wins", async ({ page }) => {
-      await page.goto(`/${locale}/dev/ui`);
-      const label = page.locator("label.type-note.font-semibold").first();
-      await expect(label).toHaveCSS("font-size", "14px");
-      await expect(label).toHaveCSS("font-weight", "600");
+      await page.goto(`/${locale}/dev/tokens`);
+      await page.evaluate(() => {
+        const line = document.createElement("p");
+        line.id = "heavier";
+        line.className = "type-note font-semibold";
+        document.body.append(line);
+      });
+      const line = page.locator("#heavier");
+      await expect(line).toHaveCSS("font-size", "14px");
+      await expect(line).toHaveCSS("font-weight", "600");
     });
 
     test("preloads its first-paint fonts under 160 KB and fetches no font twice", async ({

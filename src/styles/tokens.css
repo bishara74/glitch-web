@@ -93,42 +93,101 @@
 }
 
 /*
- * From the canvas: text sizes the approved screens use and tokens.json does not list.
+ * From the canvas: the text sizes of the approved screens. Each `font:` value there has its own
+ * pair, never shared with a near twin.
  */
 :root {
   --type-hero: 2.5rem;
   --type-hero-leading: 1.5;
   --type-hero-leading-en: 1;
+  --type-confirmation: 2.125rem;
+  --type-confirmation-leading: 3.25rem;
   --type-headline: 1.75rem;
   --type-headline-leading: 2.75rem;
   --type-sheet-title: 1.375rem;
   --type-sheet-title-leading: 2.125rem;
-  --type-panel-title: 1.375rem;
-  --type-panel-title-leading: 1.75rem;
   --type-subheading: 1.125rem;
   --type-subheading-leading: 1.875rem;
+  --type-panel-title: 1.375rem;
+  --type-panel-title-leading: 1.75rem;
   --type-lead: 1.0625rem;
   --type-lead-leading: 1.75rem;
-  --type-action: 1.0625rem;
-  --type-action-leading: 1.5rem;
+  --type-text: 1rem;
+  --type-text-leading: 1.5rem;
+  --type-text-strong: 1rem;
+  --type-text-strong-leading: 1.5rem;
   --type-body: 0.9375rem;
   --type-body-leading: 1.5rem;
+  --type-empty: 0.9375rem;
+  --type-empty-leading: 1.375rem;
+  --type-date-line: 0.9375rem;
+  --type-date-line-leading: 1.375rem;
   --type-note: 0.875rem;
   --type-note-leading: 1.375rem;
+  --type-note-strong: 0.875rem;
+  --type-note-strong-leading: 1.375rem;
+  --type-detail: 0.875rem;
+  --type-detail-leading: 1.25rem;
+  --type-helper: 0.8125rem;
+  --type-helper-leading: 1.25rem;
+  --type-error: 0.8125rem;
+  --type-error-leading: 1.25rem;
+  --type-picks: 0.8125rem;
+  --type-picks-leading: 1.25rem;
   --type-legend: 0.75rem;
   --type-legend-leading: 1.125rem;
-  --type-zone: 0.75rem;
-  --type-zone-leading: 1rem;
   --type-price: 1.5rem;
   --type-price-leading: 2rem;
   --type-price-lg: 1.625rem;
   --type-price-lg-leading: 2rem;
+  --type-action: 1.0625rem;
+  --type-action-leading: 1.5rem;
+  --type-action-lg: 1.125rem;
+  --type-action-lg-leading: 1.5rem;
+  --type-choice: 1rem;
+  --type-choice-leading: 1;
+  --type-choice-lg: 1rem;
+  --type-choice-lg-leading: 1;
+  --type-step: 1.375rem;
+  --type-step-leading: 1;
+  --type-step-lg: 1.375rem;
+  --type-step-lg-leading: 1;
+  --type-option: 0.9375rem;
+  --type-option-leading: 1.25rem;
+  --type-option-lg: 1rem;
+  --type-option-lg-leading: 1.375rem;
+  --type-provider: 0.9375rem;
+  --type-provider-leading: 1.25rem;
+  --type-switch: 0.9375rem;
+  --type-switch-leading: 1;
+  --type-day: 0.875rem;
+  --type-day-leading: 1.125rem;
+  --type-tab: 0.8125rem;
+  --type-tab-leading: 1.125rem;
+  --type-link: 0.9375rem;
+  --type-link-leading: 1;
+  --type-link-sm: 0.875rem;
+  --type-link-sm-leading: 1;
+  --type-label: 0.875rem;
+  --type-label-leading: 1.25rem;
+  --type-input: 1rem;
+  --type-input-leading: 1.5rem;
+  --type-floor: 0.8125rem;
+  --type-floor-leading: 1.25rem;
+  --type-zone: 0.75rem;
+  --type-zone-leading: 1rem;
+  --type-status: 0.75rem;
+  --type-status-leading: 1rem;
+  --type-number-map: 0.8125rem;
+  --type-number-map-leading: 1rem;
+  --type-number-map-lg: 0.875rem;
+  --type-number-map-lg-leading: 1rem;
   --type-number-chip: 1.125rem;
   --type-number-chip-leading: 1;
   --type-number-chip-lg: 1.25rem;
   --type-number-chip-lg-leading: 1;
-  --type-number-map: 0.8125rem;
-  --type-number-map-leading: 1rem;
+  --type-number-tile: 2.5rem;
+  --type-number-tile-leading: 1;
 }
 
 [data-theme="day"] {

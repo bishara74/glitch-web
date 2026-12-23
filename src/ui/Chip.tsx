@@ -20,7 +20,7 @@ export function Chip({ pressed, taken = false, className = "", ...rest }: ChipPr
       {...rest}
       aria-pressed={pressed}
       disabled={taken}
-      className={`type-ui selectable edge grid min-h-12 min-w-11 place-items-center px-1 py-1.5 font-semibold ${
+      className={`type-choice selectable edge grid min-h-12 min-w-11 place-items-center px-1 py-1.5 lg:type-choice-lg ${
         taken ? unavailable : pressed ? chosen : free
       } ${className}`}
     />
@@ -28,9 +28,9 @@ export function Chip({ pressed, taken = false, className = "", ...rest }: ChipPr
 }
 
 const station =
-  "type-number-chip edge grid min-h-12 min-w-12 place-items-center rounded-1 bg-amber px-2 text-on-amber lg:type-number-chip-lg lg:min-h-13 lg:min-w-13";
+  "type-number-chip edge grid min-h-12 min-w-12 place-items-center rounded-1 bg-amber px-2 text-on-amber lg:type-number-chip-lg lg:min-h-13 lg:min-w-13 lg:px-2.5";
 
-/** A picked station, in amber. */
+/** A picked station, in amber. Chakra Petch on a phone, the language's text font on a desktop. */
 export function StationChip({ number }: { number: string }) {
   return <span className={station}>{number}</span>;
 }

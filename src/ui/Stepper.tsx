@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { MinusIcon, PlusIcon } from "./icons";
 
 interface StepperProps {
   /** Names the pair of buttons: "How long". */
@@ -35,7 +34,7 @@ function StepButton({ label, atLimit, onPress, children }: StepButtonProps) {
       onClick={() => {
         if (!atLimit) onPress();
       }}
-      className={`edge grid size-11 flex-none place-items-center ${
+      className={`type-step edge grid size-11 flex-none place-items-center lg:type-step-lg ${
         atLimit
           ? "bg-transparent text-line"
           : "press cursor-pointer bg-surface text-ink hover:bg-line-quiet"
@@ -61,9 +60,9 @@ export function Stepper(props: StepperProps) {
         atLimit={value <= min}
         onPress={() => change(value - step)}
       >
-        <MinusIcon size={20} />
+        −
       </StepButton>
-      <span aria-live="polite" className="type-ui min-w-19 px-1 text-center font-semibold">
+      <span aria-live="polite" className="type-text-strong min-w-19 px-1 text-center">
         {valueText}
       </span>
       <StepButton
@@ -71,7 +70,7 @@ export function Stepper(props: StepperProps) {
         atLimit={value >= max}
         onPress={() => change(value + step)}
       >
-        <PlusIcon size={20} />
+        +
       </StepButton>
     </div>
   );

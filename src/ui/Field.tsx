@@ -10,6 +10,8 @@ interface FieldProps extends Omit<ComponentProps<"input">, "aria-invalid" | "ari
   error?: string;
   /** Phone numbers, usernames, passwords: written left to right, on the side the page starts. */
   leftToRight?: boolean;
+  /** Set in Chakra Petch, as the canvas does for the PC username. Other fields use IBM Plex. */
+  brandFont?: boolean;
 }
 
 export function Field({
@@ -17,6 +19,7 @@ export function Field({
   hint,
   error,
   leftToRight = false,
+  brandFont = false,
   className = "",
   ...input
 }: FieldProps) {
@@ -25,7 +28,7 @@ export function Field({
   const described = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
   return (
     <div className={`grid min-w-0 gap-1.5 ${className}`}>
-      <label htmlFor={id} className="type-note font-semibold">
+      <label htmlFor={id} className="type-label">
         {label}
       </label>
       <input
@@ -35,24 +38,21 @@ export function Field({
         dir={leftToRight ? "ltr" : input.dir}
         aria-invalid={error ? true : undefined}
         aria-describedby={described || undefined}
-        className={`type-ui edge block min-h-13 w-full bg-surface px-3.5 font-medium placeholder:text-ink-muted in-data-surface:bg-bg ${
+        className={`type-input edge block min-h-13 w-full bg-surface px-3.5 placeholder:text-ink-muted in-data-surface:bg-bg ${
           error ? "inset-ring-2 inset-ring-danger" : "inset-ring inset-ring-line"
-        } ${leftToRight ? "rtl:text-end" : ""}`}
+        } ${leftToRight ? "rtl:text-end" : ""} ${brandFont ? "font-ui" : ""}`}
       />
       {/* Red words on charcoal are 4.49:1, too little: there the red edge says it and the words are
           white. The region is always there, so a screen reader is already listening when an error arrives. */}
       <div aria-live="polite" className="-mt-1.5 not-empty:mt-0">
         {error && (
-          <p
-            id={`${id}-error`}
-            className="type-small font-medium text-danger in-data-surface:text-ink"
-          >
+          <p id={`${id}-error`} className="type-error text-danger in-data-surface:text-ink">
             {error}
           </p>
         )}
       </div>
       {hint && (
-        <p id={`${id}-hint`} className="type-small text-ink-muted">
+        <p id={`${id}-hint`} className="type-helper text-ink-muted">
           {hint}
         </p>
       )}
