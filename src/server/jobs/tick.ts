@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { redact } from "@/server/ggleap/redact";
+import { redactText } from "@/server/ggleap/redact";
 
 export type JobContext = {
   /** When this tick began, by the database's clock. */
@@ -117,7 +117,7 @@ export async function runTick({
 }): Promise<TickSummary> {
   const jobsEnd = now() + JOBS_END;
   const tick = randomUUID();
-  const clean = (error: unknown) => String(redact(String(error), secrets)).slice(0, LONGEST_ERROR);
+  const clean = (error: unknown) => redactText(String(error), secrets).slice(0, LONGEST_ERROR);
   const log = (event: string, error: unknown, job?: string) =>
     console.error(JSON.stringify({ event, job, error: clean(error) }));
 

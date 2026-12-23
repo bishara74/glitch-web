@@ -12,7 +12,7 @@ describe("errorFromAnswer", () => {
     [415, "validation"],
     [429, "rate_limited"],
   ] as const)("a write refused with %i is `%s`, and nothing changed", (status, kind) => {
-    const error = errorFromAnswer("bookings/create", "write", status, {});
+    const error = errorFromAnswer("bookings/create", status, {});
     expect(error).toEqual({ kind, status, message: `ggLeap answered ${status}` });
   });
 
@@ -22,20 +22,20 @@ describe("errorFromAnswer", () => {
     [500, "server"],
     [503, "server"],
   ] as const)("after a %i a write may have been carried out", (status, kind) => {
-    const error = errorFromAnswer("bookings/create", "write", status, "<html>");
+    const error = errorFromAnswer("bookings/create", status, "<html>");
     expect(error).toMatchObject({ kind, outcome: "unknown" });
-    expect(errorFromAnswer("machines/get-all", "read", status, "")).not.toHaveProperty("outcome");
+    expect(errorFromAnswer("machines/get-all", status, "")).not.toHaveProperty("outcome");
   });
 
   it("a 409 on money may be a repeat of a top-up that worked", () => {
-    const error = errorFromAnswer("users/add-balance", "write", 409, {});
+    const error = errorFromAnswer("users/add-balance", 409, {});
     expect(error).toMatchObject({ kind: "conflict", outcome: "unknown" });
   });
 
   it("tells the daily quota from the minute, and names the bad fields", () => {
     const daily = { ErrorCode: "QuotaExceeded" };
-    expect(errorFromAnswer("machines/get-all", "read", 429, daily).kind).toBe("quota_exhausted");
+    expect(errorFromAnswer("machines/get-all", 429, daily).kind).toBe("quota_exhausted");
     const bad = { ValidationFailures: [{ PropertyName: "Start", Message: "in the past" }] };
-    expect(errorFromAnswer("bookings/create", "write", 400, bad).fields).toEqual(["Start"]);
+    expect(errorFromAnswer("bookings/create", 400, bad).fields).toEqual(["Start"]);
   });
 });

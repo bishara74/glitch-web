@@ -1,10 +1,9 @@
 import { ok } from "@/lib/result";
 import type { GgleapDeps } from "./deps";
-import { refuse, type GgleapResult } from "./errors";
-import type { Send } from "./send";
+import { refusedByUs, refuse, type GgleapResult } from "./errors";
+import { SIGN_IN, type Send } from "./send";
 import type { Priority } from "./store";
 
-const SIGN_IN = "authorization/public-api/auth";
 /** Shorter than the lease in 0002_gg_private.sql, so a slow sign-in ends before it is given away. */
 const SIGN_IN_TIMEOUT = 8000;
 const ASK_AGAIN = 250;
@@ -30,10 +29,11 @@ export function createGetToken(deps: GgleapDeps, send: Send): GetToken {
       signIn = await send(
         SIGN_IN,
         { AuthToken: authToken },
-        { priority, kind: "read", timeoutMs: SIGN_IN_TIMEOUT },
+        { priority, timeoutMs: SIGN_IN_TIMEOUT },
       );
     } catch (cause) {
-      await store.releaseToken(lease, "server").catch(() => undefined);
+      // Nothing was sent, so the next caller may try at once.
+      await store.releaseToken(lease, null).catch(() => undefined);
       throw cause;
     }
     if (signIn.ok) {
@@ -41,7 +41,8 @@ export function createGetToken(deps: GgleapDeps, send: Send): GetToken {
       await store.saveToken(lease, signIn.data.Jwt).catch(() => undefined);
       return ok(signIn.data.Jwt);
     }
-    await store.releaseToken(lease, signIn.error.kind);
+    // Our own limiter may refuse a job and still have room for a person, so then nobody waits.
+    await store.releaseToken(lease, refusedByUs(signIn.error) ? null : signIn.error.kind);
     return oldToken ? ok(oldToken) : signIn;
   }
 
@@ -53,7 +54,9 @@ export function createGetToken(deps: GgleapDeps, send: Send): GetToken {
       if (answer.verdict === "use") return ok(answer.jwt);
       if (answer.verdict === "renew") return renew(lease, priority, answer.jwt);
       if (answer.verdict === "failed") {
-        return refuse(answer.failure, "Not sent: the ggLeap sign-in has just failed");
+        return refuse(answer.failure, "Not sent: the ggLeap sign-in has just failed", {
+          retryAt: answer.retry_at,
+        });
       }
       if (deps.now() >= giveUpAt) {
         return refuse("timeout", "Not sent: waited too long for a ggLeap token");

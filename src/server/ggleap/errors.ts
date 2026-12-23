@@ -1,6 +1,8 @@
 import type { Result } from "@/lib/result";
+import { redactText } from "./redact";
 import {
   correlationIdEndpoints,
+  endpoints,
   errorResponseSchema,
   type EndpointName,
   type GgLeapErrorResponse,
@@ -32,7 +34,7 @@ export type GgleapError = {
   status?: number;
   /** `rate_limited` and `quota_exhausted`: when it is worth trying again. */
   retryAt?: Date;
-  /** `validation`: the fields ggLeap named. */
+  /** `validation`: the fields ggLeap named, or its reasons. Private values are hidden. */
   fields?: string[];
 };
 
@@ -61,9 +63,9 @@ function kindOf(status: number, body: GgLeapErrorResponse): GgleapErrorKind {
 /** Turns an answer that is not a 2xx into an error. */
 export function errorFromAnswer(
   endpoint: EndpointName,
-  kind: "read" | "write",
   status: number,
   rawBody: unknown,
+  hide: readonly string[] = [],
 ): GgleapError {
   const parsed = errorResponseSchema.safeParse(rawBody);
   const body = parsed.success ? parsed.data : {};
@@ -71,7 +73,9 @@ export function errorFromAnswer(
   // A 409 here may mean "I have seen this X-Correlation-Id", so the first try may have worked.
   const mayBeRepeat = status === 409 && correlationIdEndpoints.some((name) => name === endpoint);
   const unclear = errorKind === "server" || errorKind === "timeout" || mayBeRepeat;
-  const fields = body.ValidationFailures?.map((failure) => failure.PropertyName);
+  const { kind } = endpoints[endpoint];
+  const names = body.ValidationFailures?.map((failure) => failure.PropertyName);
+  const fields = names?.slice(0, 10).map((name) => redactText(name, hide));
   return {
     kind: errorKind,
     message: `ggLeap answered ${status}`,
@@ -80,3 +84,7 @@ export function errorFromAnswer(
     ...(fields?.length && { fields }),
   };
 }
+
+/** Our own limiter said no, so nothing was sent. ggLeap's own 429 has a status. */
+export const refusedByUs = ({ kind, status }: GgleapError) =>
+  (kind === "rate_limited" || kind === "quota_exhausted") && status === undefined;

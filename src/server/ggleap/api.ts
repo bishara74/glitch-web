@@ -2,6 +2,7 @@ import { ok } from "@/lib/result";
 import type { Call } from "./client";
 import { refuse, type GgleapResult } from "./errors";
 import { findBookingByCode } from "./find-booking";
+import { privateValues, redactText } from "./redact";
 import type { GgLeapRequest } from "./schemas";
 import type { Priority } from "./store";
 
@@ -58,7 +59,9 @@ export function createApi(call: Call) {
       const { UserUuid, Errors } = answer.data;
       if (UserUuid !== "" && Errors.length === 0) return ok({ UserUuid });
       if (UserUuid === "" && Errors.length > 0) {
-        return refuse("validation", "ggLeap refused the sign-up", { fields: Errors });
+        const hide = privateValues(input);
+        const fields = Errors.slice(0, 10).map((reason) => redactText(reason, hide));
+        return refuse("validation", "ggLeap refused the sign-up", { fields });
       }
       return refuse("server", "ggLeap's sign-up answer is unclear", { outcome: "unknown" });
     },
