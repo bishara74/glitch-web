@@ -1,7 +1,12 @@
 import { z } from "zod";
-import type { BookingRules } from "@/features/booking/rules";
+import type { DeviceBookingRules } from "@/features/booking/rules";
 import type { Day, Schedule } from "@/lib/time";
 import { stations, zones, type StationId, type ZoneId } from "./geometry";
+
+// R1 exists in the database before T-015 draws it. The map server and feed already know its ids.
+export type MapStationId = StationId | "race-1";
+export type MapZoneId = ZoneId | "racing";
+export type ZonePrice = { ils: number; unit: "person-hour" | "seat-half-hour" };
 
 /** Everything the map needs, as of one moment. All times are ISO texts in UTC. */
 export type MapSnapshot = {
@@ -11,15 +16,15 @@ export type MapSnapshot = {
   liveAt: string | null;
   /** A station that was never synced has no entry. */
   live: Partial<
-    Record<StationId, { state: "free" | "playing" | "offline"; busyUntil: string | null }>
+    Record<MapStationId, { state: "free" | "playing" | "offline"; busyUntil: string | null }>
   >;
   /** What has not ended yet, the earliest first. */
-  busy: { id: string; stationId: StationId; from: string; to: string }[];
+  busy: { id: string; stationId: MapStationId; from: string; to: string }[];
   /** Inactive, or not linked to a ggLeap device. */
-  closedStations: StationId[];
-  /** The price per person per hour. */
-  hourlyIls: Record<ZoneId, number>;
-  rules: BookingRules;
+  closedStations: MapStationId[];
+  /** The price and billing unit for each zone. R1 is priced per seat per half hour. */
+  prices: Record<MapZoneId, ZonePrice>;
+  rules: DeviceBookingRules;
   schedule: Schedule;
 };
 
@@ -29,8 +34,8 @@ export const snapshotMaxAgeSeconds = 5;
 const idsOf = <Id extends string>(list: readonly { id: Id }[]) =>
   z.enum(Object.fromEntries(list.map(({ id }) => [id, id])) as { [Key in Id]: Key });
 
-export const stationId = idsOf<StationId>(stations);
-const zoneId = idsOf<ZoneId>(zones);
+export const stationId = idsOf<MapStationId>([...stations, { id: "race-1" }]);
+const zoneId = idsOf<MapZoneId>([...zones, { id: "racing" }]);
 
 /** Postgres writes "+00:00" and microseconds. All ours look alike, so they can be compared as text. */
 export const isoTime = z.iso
@@ -57,11 +62,17 @@ export const mapSnapshot = z.object({
   live: z.partialRecord(stationId, liveState),
   busy: z.array(busyRange),
   closedStations: z.array(stationId),
-  hourlyIls: z.record(zoneId, z.number().nonnegative()),
+  prices: z.record(
+    zoneId,
+    z.object({ ils: z.number().nonnegative(), unit: z.enum(["person-hour", "seat-half-hour"]) }),
+  ),
   rules: z.object({
     minMinutes: count,
     maxMinutes: count,
     stepMinutes: count,
+    raceMinMinutes: z.int().positive(),
+    raceMaxMinutes: z.int().positive(),
+    raceStepMinutes: z.int().positive(),
     horizonDays: count,
     leadMinutes: count,
     walkinBufferMinutes: count,

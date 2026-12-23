@@ -1,6 +1,6 @@
 # The fake ggLeap
 
-A small server that behaves like the ggLeap public API for the endpoints GLITCH uses. The state lives in memory and holds 34 PCs, 7 PS5s, 5 levels and 6 invented customers, one of them `glitch_test`. Fixed ids are in `seed.ts` (`fakeIds`).
+A small server that behaves like the ggLeap public API for the endpoints GLITCH uses. The state lives in memory and holds 34 PCs, 7 PS5s, R1 on a PS4, 5 levels and 6 invented customers, one of them `glitch_test`. Fixed ids are in `seed.ts` (`fakeIds`).
 
 ```bash
 pnpm fake:ggleap                        # http://localhost:4010

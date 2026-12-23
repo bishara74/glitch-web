@@ -7,7 +7,8 @@ insert into public.zones (id, device, tier, floor, name_ar, name_en, whole_room)
   ('pc-vip-2',    'pc',  'vip',     0, 'غرفة VIP 2',     'VIP room 2',    true),
   ('ps5-regular', 'ps5', 'regular', 0, 'PS5 عادي',       'PS5',           false),
   ('ps5-vip-1',   'ps5', 'vip',     1, 'غرفة PS5 VIP 1', 'VIP PS5 room 1', false),
-  ('ps5-vip-2',   'ps5', 'vip',     1, 'غرفة PS5 VIP 2', 'VIP PS5 room 2', false)
+  ('ps5-vip-2',   'ps5', 'vip',     1, 'غرفة PS5 VIP 2', 'VIP PS5 room 2', false),
+  ('racing',      'race', 'regular', 0, 'سباق', 'Steering wheel (racing)', false)
 on conflict (id) do nothing;
 
 -- PCs: 01 to 14 regular, 15 to 24 in VIP room 1, 25 to 34 in VIP room 2.
@@ -28,6 +29,11 @@ select
   case when n <= 5 then 'ps5-regular' when n = 6 then 'ps5-vip-1' else 'ps5-vip-2' end,
   'ps5'
 from generate_series(1, 7) as n
+on conflict (id) do nothing;
+
+-- R1 is a single steering-wheel station, linked to a PS4 console.
+insert into public.stations (id, label, zone_id, device)
+values ('race-1', 'R1', 'racing', 'race')
 on conflict (id) do nothing;
 
 -- Every rule starts at its column's default.

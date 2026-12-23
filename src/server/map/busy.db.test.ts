@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { stationStates } from "@/features/booking/availability";
 import { mapSnapshot } from "@/features/map/snapshot";
 import { setUpTestDatabase } from "@/server/db/testing/database";
-import { hourlyIls } from "./prices";
+import { prices } from "./prices";
 
 const db = setUpTestDatabase();
 
@@ -173,7 +173,7 @@ describe("map_snapshot", () => {
       "server",
       "select public.map_snapshot() as data",
     );
-    return mapSnapshot.parse({ ...rows[0]?.data, hourlyIls });
+    return mapSnapshot.parse({ ...rows[0]?.data, prices });
   }
 
   it("holds everything the map needs, under the names of MapSnapshot", async () => {
@@ -187,11 +187,12 @@ describe("map_snapshot", () => {
       insert into public.closures (date, reason)
         values ('${dayFromToday(2)}', 'Holiday'), ('${dayFromToday(-1)}', null),
           ('${dayFromToday(-5)}', null);
-      -- Eight different numbers, so that no two rules can be mixed up.
+      -- Distinct values, so that the normal and racing rules cannot be mixed up.
       update public.settings set min_booking_minutes = 61, max_booking_minutes = 362,
         slot_step_minutes = 63, booking_horizon_days = 4, lead_time_minutes = 15,
         walkin_buffer_minutes = 66, max_stations_per_booking = 7, booking_enabled = false,
-        utc_offset_override_minutes = 120;`);
+        utc_offset_override_minutes = 120, race_min_booking_minutes = 31,
+        race_max_booking_minutes = 181, race_slot_step_minutes = 32;`);
     const id = await block("pc-05", hours(20, 22));
 
     const snapshot = await read();
@@ -211,11 +212,14 @@ describe("map_snapshot", () => {
         },
       ],
       closedStations: ["pc-03", "ps-7"],
-      hourlyIls,
+      prices,
       rules: {
         minMinutes: 61,
         maxMinutes: 362,
         stepMinutes: 63,
+        raceMinMinutes: 31,
+        raceMaxMinutes: 181,
+        raceStepMinutes: 32,
         horizonDays: 4,
         leadMinutes: 15,
         walkinBufferMinutes: 66,
@@ -272,6 +276,26 @@ describe("map_snapshot", () => {
     await db.admin("update public.map_status set live_at = null");
     const snapshot = await read();
     expect(snapshot).toMatchObject({ liveAt: null, live: {}, busy: [] });
-    expect(snapshot.closedStations).toHaveLength(41);
+    expect(snapshot.closedStations).toHaveLength(42);
+    expect(snapshot.closedStations).toContain("race-1");
+  });
+
+  it("reads R1's live state, busy range, rules and price with the same snapshot", async () => {
+    await db.admin(`
+      update public.stations set ggleap_device_uuid = gen_random_uuid() where id = 'race-1';
+      insert into public.station_live (station_id, state) values ('race-1', 'playing');`);
+    const id = await block("race-1", hours(20, 22));
+    const snapshot = await read();
+    expect(snapshot.closedStations).not.toContain("race-1");
+    expect(snapshot.live["race-1"]).toEqual({ state: "playing", busyUntil: null });
+    expect(snapshot.busy).toEqual([
+      { id, stationId: "race-1", from: "2030-01-01T20:00:00.000Z", to: "2030-01-01T22:00:00.000Z" },
+    ]);
+    expect(snapshot.rules).toMatchObject({
+      raceMinMinutes: 30,
+      raceMaxMinutes: 180,
+      raceStepMinutes: 30,
+    });
+    expect(snapshot.prices.racing).toEqual({ ils: 10, unit: "seat-half-hour" });
   });
 });

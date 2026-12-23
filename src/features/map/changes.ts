@@ -1,11 +1,17 @@
 import { z } from "zod";
-import type { StationId } from "./geometry";
-import { busyRange, isoTime, liveState, stationId, type MapSnapshot } from "./snapshot";
+import {
+  busyRange,
+  isoTime,
+  liveState,
+  stationId,
+  type MapSnapshot,
+  type MapStationId,
+} from "./snapshot";
 
 /** The tables an open map listens to, on one channel and without a filter. Nothing else is sent. */
 export const mapTables = ["station_live", "station_busy"] as const;
 
-type Live = NonNullable<MapSnapshot["live"][StationId]>;
+type Live = NonNullable<MapSnapshot["live"][MapStationId]>;
 type Busy = MapSnapshot["busy"][number];
 
 /**
@@ -13,7 +19,7 @@ type Busy = MapSnapshot["busy"][number];
  * is the whole new entry, or null when it is gone.
  */
 export type MapChange =
-  | { table: "station_live"; at: string; stationId: StationId; live: Live | null }
+  | { table: "station_live"; at: string; stationId: MapStationId; live: Live | null }
   | { table: "station_busy"; at: string; id: string; busy: Busy | null };
 
 const written = z.enum(["INSERT", "UPDATE"]);

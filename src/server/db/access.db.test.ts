@@ -52,8 +52,8 @@ const ownerOnly = (rows: number) => ({ anonymous: refused, customer: 0, staff: 0
 
 describe("zones, stations, opening hours and closures", () => {
   it.each([
-    ["zones", 6],
-    ["stations", 41],
+    ["zones", 7],
+    ["stations", 42],
     ["opening_hours", 7],
   ])("everyone reads %s", async (table, rows) => {
     expect(await reachOfEach(`select * from public.${table}`)).toEqual(everyone(rows));
@@ -134,6 +134,9 @@ describe("settings", () => {
       "max_stations_per_booking",
       "min_booking_minutes",
       "no_show_minutes",
+      "race_max_booking_minutes",
+      "race_min_booking_minutes",
+      "race_slot_step_minutes",
       "show_price_estimate",
       "slot_step_minutes",
       "utc_offset_override_minutes",
@@ -145,6 +148,15 @@ describe("settings", () => {
     const sql = "update public.settings set cancel_cutoff_minutes = 30";
     expect(await reachOfEach(sql)).toEqual(ownerOnly(1));
     expect(await reachOfEach("delete from public.settings")).toEqual(everyone(refused));
+  });
+
+  it("only an owner changes the racing rules, and everyone sees the public values", async () => {
+    const sql = "update public.settings set race_max_booking_minutes = 120";
+    expect(await reachOfEach(sql)).toEqual(ownerOnly(1));
+    expect(
+      (await db.as("anonymous", "select race_max_booking_minutes from public.settings_public"))
+        .rows,
+    ).toEqual([{ race_max_booking_minutes: 120 }]);
   });
 });
 

@@ -47,8 +47,14 @@ describe.skipIf(!onRealStack)("on a real Supabase stack", () => {
       });
     const zones = await visit("zones?select=id");
     expect(zones.status).toBe(200);
-    expect(await zones.json()).toHaveLength(6);
-    expect((await visit("settings_public")).status).toBe(200);
+    const publicZones = await zones.json();
+    expect(publicZones).toHaveLength(7);
+    expect(publicZones).toContainEqual({ id: "racing" });
+    const settings = await visit("settings_public");
+    expect(settings.status).toBe(200);
+    expect(await settings.json()).toMatchObject([
+      { race_min_booking_minutes: 30, race_max_booking_minutes: 180, race_slot_step_minutes: 30 },
+    ]);
     for (const table of ["profiles", "settings"]) {
       const answer = await visit(table);
       expect(answer.status).toBe(401);
