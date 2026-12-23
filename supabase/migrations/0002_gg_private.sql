@@ -60,7 +60,9 @@ begin
     return query select 'use'::text, auth.jwt, null::text, null::timestamptz;
   elsif auth.lease_until > now_at then
     return query select case when auth.lease_id is null then 'failed' else 'wait' end, null::text,
-      auth.failure, auth.lease_until;
+      auth.failure,
+      -- After a 429 the pause of the limiter is the longer wait.
+      greatest(auth.lease_until, (select l.paused_until from private.gg_limiter l where l.id = 1));
   else
     -- Longer than a sign-in may take (8 seconds), and short enough if its holder dies.
     update private.gg_auth a
@@ -312,7 +314,7 @@ grant execute on function
 to service_role;
 
 -- ---------------------------------------------------------------------------
--- How each background job is doing. The jobs write it, staff read it.
+-- How each background job is doing. Staff read it. Only the functions of the clock write it.
 -- ---------------------------------------------------------------------------
 create table public.gg_sync_state (
   job          text primary key check (job <> ''),
@@ -333,4 +335,4 @@ create policy "Staff read" on public.gg_sync_state for select to authenticated
   using ((select private.is_staff()));
 
 grant select on public.gg_sync_state to authenticated;
-grant select, insert, update, delete on public.gg_sync_state to service_role;
+grant select on public.gg_sync_state to service_role;

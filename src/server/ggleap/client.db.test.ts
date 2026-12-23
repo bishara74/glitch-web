@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { setUpTestDatabase } from "@/server/db/testing/database";
+import { runTick, type Job } from "@/server/jobs/tick";
 import { fakeIds } from "../../../tools/fake-ggleap/seed";
 import { AUTH_TOKEN, createWorld, NOON } from "./testing/world";
 
@@ -101,6 +102,22 @@ describe("the token", () => {
     expect(world.clock.waits).toEqual([]);
   });
 
+  it("gives the lease back at once when the sign-in could not even be counted", async () => {
+    const { store } = createWorld(db);
+    let isDown = true;
+    const world = createWorld(db, {
+      store: {
+        ...store,
+        takeCall: (...args) =>
+          isDown ? Promise.reject(new Error("no database")) : store.takeCall(...args),
+      },
+    });
+    expect(await world.api.getMachines(person)).toMatchObject({ error: { kind: "server" } });
+    isDown = false;
+    expect((await world.api.getMachines(person)).ok).toBe(true);
+    expect(world.clock.waits).toEqual([]);
+  });
+
   it("works when the new token cannot be saved", async () => {
     const { store } = createWorld(db);
     const saveToken = () => Promise.reject(new Error("no database"));
@@ -111,7 +128,7 @@ describe("the token", () => {
   it("gives up on a sign-in after 8 seconds, well before its lease ends", async () => {
     const world = createWorld(db);
     await world.control("latency", { ms: 8000, count: 1, endpoint: AUTH });
-    expect(await world.api.getMachines(job)).toMatchObject({ error: { kind: "timeout" } });
+    expect(await world.api.getMachines(person)).toMatchObject({ error: { kind: "timeout" } });
   });
 });
 
@@ -200,7 +217,7 @@ describe("the limits", () => {
 describe("trouble on the way", () => {
   it.each([
     [person, 8000],
-    [job, 15_000],
+    [job, 6000],
   ])("%j waits at most %i ms", async (options, limit) => {
     const world = createWorld(db);
     await world.control("latency", { ms: limit - 1, count: 1, endpoint: "machines/get-all" });
@@ -488,6 +505,88 @@ describe("a write that went out is never called `not sent`", () => {
   });
 });
 
+describe("a job that is stopped", () => {
+  function stoppable() {
+    const world = createWorld(db);
+    const stop = new AbortController();
+    return { world, stop, options: { ...job, signal: stop.signal } };
+  }
+
+  it("before the call sends nothing", async () => {
+    const { world, stop, options } = stoppable();
+    stop.abort();
+    const answer = await world.api.createBooking(newBooking("GL-1"), options);
+    expect(answer).toMatchObject({ ok: false, error: { kind: "timeout" } });
+    expect(answer).not.toHaveProperty("error.outcome");
+    expect(world.sent).toEqual([]);
+  });
+
+  it.each([
+    ["createBooking", "unknown"],
+    ["getMachines", undefined],
+  ] as const)("while %s is out ends it at once", async (name, outcome) => {
+    const { world, stop, options } = stoppable();
+    await world.api.getMachines(person);
+    world.clock.startTimer(1000, () => stop.abort());
+    const endpoint = name === "getMachines" ? "machines/get-all" : "bookings/create";
+    await world.control("latency", { ms: 2000, count: 1, endpoint });
+    const answer = await (name === "getMachines"
+      ? world.api.getMachines(options)
+      : world.api.createBooking(newBooking("GL-1"), options));
+    expect(answer).toMatchObject({ ok: false, error: { kind: "timeout" } });
+    expect(answer.ok ? undefined : answer.error.outcome).toBe(outcome);
+    expect(world.clock.waits).toEqual([]);
+  });
+
+  it("by the tick hears it as unclear, with the job's own signal passed on", async () => {
+    const world = createWorld(db, {
+      fetch: (request) =>
+        request.url.endsWith("/auth")
+          ? Promise.resolve(Response.json({ Jwt: "a-jwt" }))
+          : new Promise((_, reject) => {
+              const stop = () => reject(new DOMException("", "AbortError"));
+              request.signal.addEventListener("abort", stop);
+            }),
+    });
+    const heard: unknown[] = [];
+    const jobs: Job[] = [
+      {
+        name: "live",
+        everySeconds: 30,
+        limitSeconds: 0.3,
+        async run({ signal }) {
+          heard.push(await world.api.createBooking(newBooking("GL-1"), { ...job, signal }));
+        },
+      },
+    ];
+    const store = {
+      begin: async () => ({ at: new Date(), due: ["live"] }),
+      finish: async () => true,
+    };
+    const silent = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await runTick({ jobs, store, now: Date.now });
+    silent.mockRestore();
+    expect(heard).toMatchObject([{ error: { kind: "timeout", outcome: "unknown" } }]);
+  });
+
+  it("between two tries does not try again", async () => {
+    const { world, stop, options } = stoppable();
+    await world.control("fail", { status: 503, count: 9, endpoint: "machines/get-all" });
+    world.clock.startTimer(100, () => stop.abort());
+    expect(await world.api.getMachines(options)).toMatchObject({ error: { kind: "server" } });
+    expect(world.count("machines/get-all")).toBe(1);
+  });
+
+  it("during the sign-in does not hold up a person", async () => {
+    const { world, stop, options } = stoppable();
+    world.clock.startTimer(1000, () => stop.abort());
+    await world.control("latency", { ms: 2000, count: 1, endpoint: AUTH });
+    expect(await world.api.getMachines(options)).toMatchObject({ error: { kind: "timeout" } });
+    expect((await world.api.getMachines(person)).ok).toBe(true);
+    expect(world.clock.waits).toEqual([]);
+  });
+});
+
 describe("what goes out", () => {
   it.each(["", "two words", "line\nbreak", "كود", "x".repeat(129)])(
     "nothing with the correlation id %j",
@@ -500,6 +599,25 @@ describe("what goes out", () => {
       expect(world.sent).toEqual([]);
     },
   );
+
+  it("nothing without a correlation id where one is needed, whatever the types say", async () => {
+    const world = createWorld(db);
+    const options = person as typeof form;
+    const refused = { ok: false, error: { kind: "validation", fields: ["correlationId"] } };
+    expect(await world.api.addBalance(topUp, options)).toMatchObject(refused);
+    const User = { Username: "lina", Password: "pw" };
+    expect(await world.api.createUser({ User }, options)).toMatchObject(refused);
+    expect(world.sent).toEqual([]);
+  });
+
+  it("no sign-up with a text too long to clean out of a log", async () => {
+    const world = createWorld(db);
+    for (const long of [{ Notes: "é".repeat(1001) }, { Password: "é".repeat(129) }]) {
+      const answer = await world.api.createUser({ User: { Username: "lina", ...long } }, form);
+      expect(answer).toMatchObject({ ok: false, error: { kind: "validation" } });
+    }
+    expect(world.sent).toEqual([]);
+  });
 
   it("nothing to the address of a redirect", async () => {
     const reached: string[] = [];

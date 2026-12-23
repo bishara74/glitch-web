@@ -6,7 +6,7 @@ import { privateValues, redactText } from "./redact";
 import type { GgLeapRequest } from "./schemas";
 import type { Priority } from "./store";
 
-type Options = { priority: Priority };
+type Options = { priority: Priority; signal?: AbortSignal };
 /** One id per submitted form, used again only for the same form. */
 type FormOptions = Options & { correlationId: string };
 
@@ -25,6 +25,8 @@ export function createApi(call: Call) {
     // Bookings
     getBookings: (input: GgLeapRequest<"bookings/get-bookings">, options: Options) =>
       call("bookings/get-bookings", input, read(options)),
+    getBooking: (input: GgLeapRequest<"bookings/get-booking">, options: Options) =>
+      call("bookings/get-booking", input, read(options)),
     findBookingByCode: (code: string, window: { from: Date; to: Date }, options: Options) =>
       findBookingByCode(call, code, window, options),
     createBooking: (input: GgLeapRequest<"bookings/create">, options: Options) =>
@@ -86,12 +88,23 @@ export function createApi(call: Call) {
     getUserSummaries: (input: GgLeapRequest<"users/summaries">, options: Options) =>
       call("users/summaries", input, read(options)),
 
+    /** Only a soft delete: ggLeap keeps the customer as deleted. */
+    deleteUser: (input: GgLeapRequest<"users/delete">, options: Options) =>
+      call("users/delete", input, write(options)),
+
     // Money and history
     /** On `outcome: "unknown"` staff check ggLeap by hand. Never send it again by itself. */
     addBalance: (input: GgLeapRequest<"users/add-balance">, options: FormOptions) =>
       call("users/add-balance", input, write(options)),
     getTransactions: (input: GgLeapRequest<"transactions/history">, options: Options) =>
       call("transactions/history", input, read(options)),
+    searchTransactions: (input: GgLeapRequest<"transactions/search">, options: Options) =>
+      call("transactions/search", input, read(options)),
+    /** On `outcome: "unknown"` staff check ggLeap by hand, as for a top-up. */
+    refundTransaction: (input: GgLeapRequest<"transactions/refund">, options: FormOptions) =>
+      call("transactions/refund", input, write(options)),
+    searchActivityLogs: (input: GgLeapRequest<"activity-logs/search">, options: Options) =>
+      call("activity-logs/search", input, read(options)),
     getUserSessions: (input: GgLeapRequest<"sessions/get-user-sessions">, options: Options) =>
       call("sessions/get-user-sessions", input, read(options)),
 
@@ -99,6 +112,8 @@ export function createApi(call: Call) {
     getAllCoinBalances: (options: Options) => call("coins/all-balances", {}, read(options)),
     getCoinBalances: (input: GgLeapRequest<"coins/balance">, options: Options) =>
       call("coins/balance", input, read(options)),
+    getCoinsLeaderboard: (input: GgLeapRequest<"leaderboards/coins">, options: Options) =>
+      call("leaderboards/coins", input, read(options)),
     getUserGroups: (options: Options) => call("user-groups/list_v2", {}, read(options)),
     applyFreeGroup: (input: GgLeapRequest<"user-groups/apply-free-group">, options: Options) =>
       call("user-groups/apply-free-group", input, write(options)),

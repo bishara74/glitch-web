@@ -1,5 +1,5 @@
 import { toUtcText } from "../center-time";
-import { invalid } from "../errors";
+import { invalid, notFound } from "../errors";
 import { page } from "../page";
 import { fakeIds, type User } from "../seed";
 import type { State } from "../state";
@@ -12,7 +12,7 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b) && a?.toLowerCase() === b?.toLowerCase();
 
 export const findUser = (state: State, uuid: string | null | undefined): User | undefined =>
-  state.users.find((user) => user.uuid === uuid);
+  state.users.find((user) => user.uuid === uuid && !user.deleted);
 
 const describeUser = (user: User) => ({
   Uuid: user.uuid,
@@ -78,14 +78,26 @@ export const customerEndpoints = {
       TimeRemaining: 0,
       RegisteredAt: toUtcText(user.registeredAt),
       LastSeen: null,
-      Deleted: false,
+      Deleted: user.deleted ?? false,
     };
     const synced = { FirstName: false, LastName: false, PhoneNumber: false, DateOfBirth: false };
     return { User: alsoInSpec(answer, { GgIdentitySyncedFields: synced }) };
   }),
 
+  // GUESS (S9): a deleted customer keeps the username and still shows in user-details.
+  ...define("users/delete", ({ Uuid }, { state }) => {
+    const user = findUser(state, Uuid);
+    if (!user) throw notFound("The user");
+    user.deleted = true;
+    return undefined;
+  }),
+
   ...define("users/summaries", ({ PaginationToken }, { state }) => {
-    const { items, next } = page(state.users, SUMMARIES_PER_PAGE, PaginationToken);
+    const { items, next } = page(
+      state.users.filter(({ deleted }) => !deleted),
+      SUMMARIES_PER_PAGE,
+      PaginationToken,
+    );
     return { Users: items.map(describeUser), PaginationToken: next };
   }),
 

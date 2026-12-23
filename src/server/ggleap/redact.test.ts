@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { describeBody, privateValues, redactText } from "./redact";
+import { describeBody, privateValues, redactText, safePath } from "./redact";
 
 describe("redactText", () => {
   it("hides tokens and email addresses", () => {
@@ -17,6 +17,8 @@ describe("redactText", () => {
     "1202/555/0123",
     "1202\u2013555\u20130123",
     "\u2066+1202\u2069 555 0123",
+    "%2B1%20202%20555%200123",
+    "%2B1+202+555+0123",
   ])("leaves three digits of the phone %s", (phone) => {
     const text = redactText(`call ${phone} now, or x${phone}`);
     expect(text).toContain("...123 now");
@@ -26,6 +28,14 @@ describe("redactText", () => {
   it("does the same with Arabic and Persian digits", () => {
     expect(redactText("رقم ٠١٢٠٢٥٥٥٠١٢٣ مستعمل")).toBe("رقم ...١٢٣ مستعمل");
     expect(redactText("۰۱۲۰۲۵۵۵۰۱۲۳")).toBe("...۱۲۳");
+  });
+
+  it("hides a URL-encoded email address", () => {
+    expect(redactText("?Email=lina.k%40example.test&x=1")).toBe("[hidden]");
+  });
+
+  it("hides everything when the values to hide are too long for a pattern", () => {
+    expect(redactText("Notes: private", ["é".repeat(2_000_000)])).toBe("[hidden]");
   });
 
   it("hides a known value raw, JSON-escaped, as .NET escapes it, and URL-encoded", () => {
@@ -83,6 +93,41 @@ describe("redactText", () => {
 });
 
 describe("describeBody", () => {
+  it("shows a key only when it is a field, not when it may be data", () => {
+    expect(describeBody({ "Omar Zed": 5, Omar: 5 })).toEqual({
+      "<key 1>": "<number>",
+      "<key 2>": "<number>",
+    });
+    const id = "8d3f2a10-1111-4222-8333-944455556666";
+    expect(describeBody({ Balances: { [id]: 5, omar: 5 }, NewField: 1, "omar zed": 1 })).toEqual({
+      Balances: { [id]: "<number>", "<key 2>": "<number>" },
+      NewField: "<number>",
+      "<key 3>": "<number>",
+    });
+    expect(safePath(["Balances", "Omar", 3])).toBe("Balances.<key>.3");
+  });
+
+  it("shows an id only when it is one", () => {
+    expect(describeBody({ UserUuid: "omar", MachineUuids: ["omar"] })).toEqual({
+      UserUuid: "<text>",
+      MachineUuids: ["<text>"],
+    });
+  });
+
+  it("is quick with a wide and deep answer", () => {
+    let wide: unknown = "Omar";
+    for (let level = 0; level < 5; level++) {
+      const inner = wide;
+      wide = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Message${i || ""}`, inner]));
+    }
+    const hide = Array.from({ length: 50 }, (_, i) => `private value ${i}`);
+    const start = performance.now();
+    const text = JSON.stringify(describeBody(wide, hide));
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(text).toContain("<more>");
+    expect(text.length).toBeLessThan(20_000);
+  });
+
   it("shows the values of harmless fields and only the type of the rest", () => {
     const id = "8d3f2a10-1111-4222-8333-944455556666";
     const body = {
@@ -107,10 +152,15 @@ describe("describeBody", () => {
     ...["Name", "Customer", "Surname", "Guests", "Address", "Pin", "Pass", "Credential"],
     ...["SessionId", "Phone", "Email", "Password", "Jwt", "Value"],
   ])("never shows the value of %s", (key) => {
-    const text = JSON.stringify(describeBody({ [key]: "private", list: [{ [key]: ["private"] }] }));
+    const text = JSON.stringify(
+      describeBody({ [key]: "private", State: "Off", Items: [{ [key]: ["private"], State: "" }] }),
+    );
     expect(text).toContain(key);
     expect(text).not.toContain("private");
-    expect(describeBody({ [key]: 4321 })).toEqual({ [key]: "<number>" });
+    expect(describeBody({ [key]: 4321, State: "Off" })).toEqual({
+      [key]: "<number>",
+      State: "Off",
+    });
   });
 
   it("shows nothing of an answer that is one text", () => {

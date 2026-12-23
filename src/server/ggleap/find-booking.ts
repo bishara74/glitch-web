@@ -40,7 +40,7 @@ export async function findBookingByCode(
   call: Call,
   code: string,
   window: { from: Date; to: Date },
-  { priority }: { priority: Priority },
+  options: { priority: Priority; signal?: AbortSignal },
 ): Promise<GgleapResult<GgLeapBooking | null>> {
   const dates = datesIn(window);
   if (code.trim() === "" || dates.length === 0 || dates.length > MOST_DAYS + 2) {
@@ -51,7 +51,7 @@ export async function findBookingByCode(
   for (let day = 0; day < dates.length; day += 2) {
     // Two days are the most ggLeap gives in one call.
     const input = { Date: dates[day], Days: Math.min(2, dates.length - day) };
-    const answer = await call("bookings/get-bookings", input, { priority, kind: "read" });
+    const answer = await call("bookings/get-bookings", input, { ...options, kind: "read" });
     if (!answer.ok) return answer;
     bookings.push(...answer.data.Bookings);
   }

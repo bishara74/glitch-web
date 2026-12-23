@@ -51,6 +51,7 @@ export type User = {
   coins: number;
   groupUuid: string;
   registeredAt: number;
+  deleted?: boolean;
 };
 export type UserGroup = {
   uuid: string;

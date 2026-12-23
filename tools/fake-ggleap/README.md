@@ -25,14 +25,14 @@ fake.reset();
 - `POST /authorization/public-api/auth` returns a JWT that is valid for 10 minutes. Send it as `Authorization: Bearer <jwt>`. Anything else is a 401.
 - 20 calls in any 60 seconds and 10,000 a day (UTC), sign-in included, and 5 sign-ins a minute. Over a limit is a 429 with `RateLimitExceeded` or `QuotaExceeded`. Refused calls count too, so a client that keeps trying stays shut out.
 - A PC cannot be booked twice for overlapping times (409). Consoles can.
-- `/users/create` and `/users/add-balance` need an `X-Correlation-Id`.
+- `/users/create`, `/users/add-balance` and `/transactions/refund` need an `X-Correlation-Id`.
   - **Sign-up:** the same id with the same body gets the first answer and changes nothing. With another body it is a 409. This holds for a refused sign-up too: repeating it gets the same `Errors`, even if the username is free by then. Use a new id for every changed form.
   - **Top-up:** the id is ignored at the start, so a blind retry pays twice and a test can see it. `replay` below turns the sign-up rules on.
 - Bookings start between now and a year from now. A sign-up needs a password of 2 characters or more, and a top-up has at most two decimals.
 - A `POST` must be `application/json` (415).
 - A field that is not in the spec is a 400.
 
-Field names come from the ggLeap spec. Error codes, error bodies and other details the spec leaves out are guesses, marked `GUESS (Sx)` in the code and in `src/server/ggleap/schemas.ts` with the spike that settles each one. Endpoints outside section 4.7 of the plan are not here and answer 404.
+Field names come from the ggLeap spec. Error codes, error bodies and other details the spec leaves out are guesses, marked `GUESS (Sx)` in the code and in `src/server/ggleap/schemas.ts` with the spike that settles each one. Endpoints outside section 4.7 of the plan answer 404, except the six that the spikes need: `/bookings/get-booking`, `/users/delete`, `/transactions/search`, `/transactions/refund`, `/activity-logs/search` and `/leaderboards/coins`.
 
 ## Control routes
 
@@ -54,5 +54,5 @@ control() { curl -s -X POST "http://localhost:4010/__control/$1" -d "$2"; }
 | `coins`         | Adds coins to a customer, by `username` or `userUuid`. A minus takes coins away                                                                                                                                                 | `control coins '{"username":"glitch_test","amount":60}'`                                                                                            |
 | `booking`       | Makes a booking as staff do in the ggLeap admin. `booking` has the fields of `/bookings/create`. `allowOverlap` books over another booking                                                                                      | `control booking '{"booking":{"Name":"Walk-in","Start":"2026-12-24T18:00:00Z","Duration":60,"Machines":["00000000-0000-4000-8001-000000000001"]}}'` |
 | `limits`        | Changes `perMinute`, `perDay` or `authPerMinute`                                                                                                                                                                                | `control limits '{"perMinute":50,"perDay":30000}'`                                                                                                  |
-| `replay`        | Sets whether a repeated `X-Correlation-Id` gets the first answer, for `users/create` (on at the start) or `users/add-balance` (off)                                                                                             | `control replay '{"endpoint":"users/add-balance","on":true}'`                                                                                       |
+| `replay`        | Sets whether a repeated `X-Correlation-Id` gets the first answer, for `users/create` and `transactions/refund` (on at the start) or `users/add-balance` (off)                                                                   | `control replay '{"endpoint":"users/add-balance","on":true}'`                                                                                       |
 | `metadata`      | Shows or hides `Metadata` in booking answers. Hidden at the start, because the spec's answer does not have it                                                                                                                   | `control metadata '{"returned":true}'`                                                                                                              |

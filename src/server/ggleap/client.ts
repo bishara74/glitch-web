@@ -1,8 +1,9 @@
-import type { GgleapDeps } from "./deps";
-import { refuse, type GgleapResult } from "./errors";
+import { sleepUntil, type GgleapDeps } from "./deps";
+import { refuse, stoppedEarly, type GgleapResult } from "./errors";
 import { report } from "./log";
 import { redactText } from "./redact";
 import {
+  correlationIdEndpoints,
   endpoints,
   type CorrelationIdEndpoint,
   type EndpointName,
@@ -21,6 +22,8 @@ export type CallOptions<N extends CallableEndpoint> = {
   priority: Priority;
   /** Fixed for each endpoint, so that a write can never be repeated as if it were a read. */
   kind: (typeof endpoints)[N]["kind"];
+  /** Stops the call. A write that was already out has `outcome: "unknown"`. */
+  signal?: AbortSignal;
 } & (N extends CorrelationIdEndpoint
   ? {
       /** One per submitted form. Use it again only for the same form. */
@@ -37,7 +40,8 @@ export type Call = <N extends CallableEndpoint>(
 /** What a header can carry. */
 const usableId = /^[\x21-\x7e]{1,128}$/;
 
-const TIMEOUTS: Record<Priority, number> = { interactive: 8000, background: 15_000 };
+/** A tick gives its jobs about 8 seconds, so a background call must end sooner. */
+const TIMEOUTS: Record<Priority, number> = { interactive: 8000, background: 6000 };
 /** The waits before a read is tried again, each up to a quarter shorter or longer. */
 const RETRY_WAITS = [500, 1500, 4000];
 
@@ -52,7 +56,7 @@ export function createCall(deps: GgleapDeps): Call {
   async function run<N extends CallableEndpoint>(
     endpoint: N,
     input: GgLeapRequest<N>,
-    { priority, correlationId }: CallOptions<N>,
+    { priority, correlationId, signal }: CallOptions<N>,
   ): Promise<GgleapResult<GgLeapResponse<N>>> {
     const checked = endpoints[endpoint].request.safeParse(input);
     if (!checked.success) {
@@ -60,25 +64,30 @@ export function createCall(deps: GgleapDeps): Call {
       return refuse("validation", "Not sent: the request does not fit its schema", { fields });
     }
 
-    if (correlationId !== undefined && !usableId.test(correlationId)) {
+    // Checked here too: a caller can get past the types, and without an id a top-up is not safe.
+    const needsId = correlationIdEndpoints.some((name) => name === endpoint);
+    if (correlationId === undefined ? needsId : !usableId.test(correlationId)) {
       const fields = ["correlationId"];
-      return refuse("validation", "Not sent: the correlation id cannot be a header", { fields });
+      return refuse("validation", "Not sent: the correlation id is missing or cannot be a header", {
+        fields,
+      });
     }
 
     const { kind } = endpoints[endpoint];
-    let token = await getToken(priority);
+    if (signal?.aborted) return stoppedEarly();
+    let token = await getToken(priority, undefined, signal);
     const waits = kind === "read" ? [...RETRY_WAITS] : [];
     let renewed = false;
     for (;;) {
       if (!token.ok) return token;
-      const options = { priority, correlationId, timeoutMs: TIMEOUTS[priority] };
+      const options = { priority, correlationId, timeoutMs: TIMEOUTS[priority], signal };
       const answer = await send(endpoint, input, { ...options, jwt: token.data });
       if (answer.ok) return answer;
 
       const { kind: problem, status, outcome } = answer.error;
       if (status === 401 && !renewed && !outcome) {
         renewed = true;
-        token = await getToken(priority, token.data);
+        token = await getToken(priority, token.data, signal);
         continue;
       }
       // The device may be taken by our own first try, if that 401 came after all.
@@ -86,9 +95,11 @@ export function createCall(deps: GgleapDeps): Call {
         return { ok: false, error: { ...answer.error, outcome: "unknown" } };
       }
       // A timeout is not tried again: whoever is waiting has already waited 8 seconds.
+      if (signal?.aborted) return answer;
       const wait = problem === "network" || problem === "server" ? waits.shift() : undefined;
       if (wait === undefined) return answer;
-      await deps.sleep(wait * (0.75 + deps.random() / 2));
+      await sleepUntil(deps, wait * (0.75 + deps.random() / 2), signal);
+      if (signal?.aborted) return answer;
     }
   }
 

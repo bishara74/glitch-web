@@ -16,6 +16,8 @@
     "db:types": "vitest run src/server/db/types.db.test.ts --update",
     "test:e2e": "playwright test",
     "fake:ggleap": "tsx tools/fake-ggleap/server.ts",
+    "spike": "node --env-file-if-exists=.env.local --import tsx tools/ggleap-spike/cli.ts",
+    "gg:contract": "node --env-file-if-exists=.env.local --import tsx tools/ggleap-spike/cli.ts contract",
     "check": "pnpm run --workspace-concurrency=4 --aggregate-output --reporter=append-only \"/^(lint|typecheck|format:check|test)$/\""
   },
   "dependencies": {

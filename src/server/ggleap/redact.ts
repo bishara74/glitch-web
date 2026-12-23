@@ -1,3 +1,4 @@
+import { isUuid, shownKeys } from "./field-names";
 import type { LogDetail } from "./log";
 
 const HIDDEN = "[hidden]";
@@ -6,25 +7,30 @@ const LONGEST_TEXT = 1000;
 const DEEPEST = 6;
 const MOST_ITEMS = 3;
 const MOST_KEYS = 30;
+/** In one answer altogether, so that a wide and deep one cannot hold up the server. */
+const MOST_VALUES = 300;
 
 /** Fields whose value may be logged, after `redactText`. Of all others only the type is. */
 const safeKey =
-  /^(\w*Uuids?|ErrorCode|Message|PropertyName|State|Status|Type|Action|Start|StartLocal|EndLocal|End|Duration|StartDateTime|LastUpdate|UpdatedAt|FinishedAt|Deleted|Ended|Exists)$/;
+  /^(ErrorCode|Message|PropertyName|State|Status|Type|Action|Start|StartLocal|EndLocal|End|Duration|StartDateTime|LastUpdate|UpdatedAt|FinishedAt|Deleted|Ended|Exists)$/;
+const idKey = /Uuids?$/;
 /** Our own fields that say nothing about a person. The other values of a request are hidden. */
 const harmlessInput =
   /^(\w*Uuids?(\[\])?|Machines|SelectedMachines|Start|StartLocal|End|Date|Action|Reason|PaymentMethod|Color|Metadata|PaginationToken)$/;
-const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const patterns: [RegExp, string | ((found: string) => string)][] = [
   [/eyJ[\w-]{1,2000}\.[\w-]{1,2000}(?:\.[\w-]{0,2000})?/g, HIDDEN],
   [/bearer\s{1,5}[^\s"',]{1,2000}/gi, HIDDEN],
-  [/[^\s@"'<>]{1,64}@[^\s@"'<>]{1,255}/g, HIDDEN],
+  [/[^\s@"'<>]{1,64}(?:@|%40)[^\s@"'<>]{1,255}/gi, HIDDEN],
   // Nine digits or more, in any script, with whatever people put between them.
-  [/[+(]{0,2}\p{Nd}(?:[\s().,/_\p{Pd}\p{Cf}]{0,3}\p{Nd}){8,}/gu, lastThree],
+  [
+    /(?:[+(]|%2B|%28){0,2}\p{Nd}(?:(?:[\s().,/_+\p{Pd}\p{Cf}]|%[0-9A-F]{2}){0,3}\p{Nd}){8,}/giu,
+    lastThree,
+  ],
 ];
 
 function lastThree(phone: string): string {
-  return `...${(phone.match(/\p{Nd}/gu) ?? []).slice(-3).join("")}`;
+  return `...${(phone.replace(/%[0-9A-F]{2}/gi, "").match(/\p{Nd}/gu) ?? []).slice(-3).join("")}`;
 }
 
 function urlEncoded(text: string): string[] {
@@ -49,24 +55,31 @@ function spellings(value: string): string[] {
   return [value, json, dotNet, ...urlEncoded(value)];
 }
 
+type Matcher = { pattern: RegExp; longest: number } | null;
+const matchers = new WeakMap<readonly string[], Matcher>();
+
 /** The values to hide wherever they turn up. Longest first, so none leaves a rest behind. */
-function matcher(hide: readonly string[]): RegExp | undefined {
+function matcherFor(hide: readonly string[]): Matcher {
+  const known = matchers.get(hide);
+  if (known !== undefined) return known;
   const all = [...new Set(hide.filter(Boolean).flatMap(spellings))];
-  if (all.length === 0) return undefined;
-  const escaped = all
-    .sort((a, b) => b.length - a.length)
-    .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return new RegExp(escaped.join("|"), "gi");
+  all.sort((a, b) => b.length - a.length);
+  const escaped = all.map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const matcher =
+    all.length === 0
+      ? null
+      : { pattern: new RegExp(escaped.join("|"), "gi"), longest: all[0]?.length ?? 0 };
+  matchers.set(hide, matcher);
+  return matcher;
 }
 
 /** Hides `hide` in the first LONGEST_TEXT characters. A value across the cut goes completely. */
 function hideAndCut(text: string, hide: readonly string[]): string {
-  const known = matcher(hide);
+  const known = matcherFor(hide);
   if (!known) return text.slice(0, LONGEST_TEXT);
-  const longest = Math.max(...hide.flatMap(spellings).map((value) => value.length));
   let safe = "";
   let from = 0;
-  for (const found of text.slice(0, LONGEST_TEXT + longest).matchAll(known)) {
+  for (const found of text.slice(0, LONGEST_TEXT + known.longest).matchAll(known.pattern)) {
     if (found.index >= LONGEST_TEXT) break;
     safe += text.slice(from, found.index) + HIDDEN;
     from = found.index + found[0].length;
@@ -82,45 +95,69 @@ function withoutBrokenEnd(text: string): string {
   return `${text.slice(0, end)} [cut]`;
 }
 
-/** Text that is safe to log or to show staff. `hide` comes from `privateValues`. */
+/**
+ * Text that is safe to log or to show staff. `hide` comes from `privateValues`. Pass the same
+ * array for all texts of one answer, so that its pattern is made once.
+ */
 export function redactText(text: string, hide: readonly string[] = []): string {
-  const start = hideAndCut(text, hide);
-  const whole = text.length > LONGEST_TEXT ? withoutBrokenEnd(start) : start;
-  return patterns.reduce(
-    (left, [pattern, by]) =>
-      typeof by === "string" ? left.replace(pattern, by) : left.replace(pattern, by),
-    whole,
-  );
+  try {
+    const start = hideAndCut(text, hide);
+    const whole = text.length > LONGEST_TEXT ? withoutBrokenEnd(start) : start;
+    return patterns.reduce(
+      (left, [pattern, by]) =>
+        typeof by === "string" ? left.replace(pattern, by) : left.replace(pattern, by),
+      whole,
+    );
+  } catch {
+    return HIDDEN; // The values to hide are too long for one pattern.
+  }
 }
+
+/** Where in an answer something is wrong. A key that may be data is left out. */
+export const safePath = (path: readonly PropertyKey[]): string =>
+  path
+    .map((part) => (typeof part === "string" && !shownKeys([])(part) ? "<key>" : String(part)))
+    .join(".");
 
 /**
  * What a log may show of an answer: its shape, and the values of a few harmless fields. ggLeap can
  * add a field at any time, so a field we do not know counts as private.
  */
 export function describeBody(value: unknown, hide: readonly string[] = []): LogDetail {
-  function describe(item: unknown, isSafe: boolean, depth: number): LogDetail {
+  let left = MOST_VALUES;
+
+  function describeText(text: string, key: string): string {
+    if (idKey.test(key)) return isUuid(text) ? text : "<text>";
+    return safeKey.test(key) ? redactText(text, hide) : "<text>";
+  }
+
+  function describe(item: unknown, key: string, depth: number): LogDetail {
+    left -= 1;
+    if (left < 0) return "<more>";
     if (item === null || item === undefined) return null;
-    if (typeof item === "string") {
-      if (!isSafe) return "<text>";
-      return uuid.test(item) ? item : redactText(item, hide);
-    }
-    if (typeof item === "boolean") return isSafe ? item : "<boolean>";
-    if (typeof item === "number") return isSafe ? redactText(String(item), hide) : "<number>";
-    if (depth >= DEEPEST) return "<deeper>";
-    if (Array.isArray(item)) {
-      const items = item.slice(0, MOST_ITEMS).map((one) => describe(one, isSafe, depth + 1));
-      return item.length > MOST_ITEMS ? [...items, `and ${item.length - MOST_ITEMS} more`] : items;
+    if (typeof item === "string") return describeText(item, key);
+    if (typeof item === "boolean") return safeKey.test(key) ? item : "<boolean>";
+    if (typeof item === "number") {
+      return safeKey.test(key) ? redactText(String(item), hide) : "<number>";
     }
     if (typeof item !== "object") return `<${typeof item}>`;
-    const entries = Object.entries(item).slice(0, MOST_KEYS);
+    if (depth >= DEEPEST) return "<deeper>";
+    if (Array.isArray(item)) {
+      const items = item.slice(0, MOST_ITEMS).map((one) => describe(one, key, depth + 1));
+      return item.length > MOST_ITEMS ? [...items, `and ${item.length - MOST_ITEMS} more`] : items;
+    }
+    const keys = Object.keys(item);
+    const isShown = shownKeys(keys);
     return Object.fromEntries(
-      entries.map(([key, one]: [string, unknown]) => [
-        uuid.test(key) ? key : redactText(key, hide),
-        describe(one, safeKey.test(key), depth + 1),
-      ]),
+      keys
+        .slice(0, MOST_KEYS)
+        .map((name, index) => [
+          isUuid(name) ? name : isShown(name) ? redactText(name, hide) : `<key ${index + 1}>`,
+          describe((item as Record<string, unknown>)[name], name, depth + 1),
+        ]),
     );
   }
-  return describe(value, false, 0);
+  return describe(value, "", 0);
 }
 
 /**

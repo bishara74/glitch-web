@@ -146,13 +146,15 @@ const routes: Record<string, (rawBody: unknown, controls: Controls) => unknown> 
       username: z.string().optional(),
       amount: z.int(),
     }),
-    ({ userUuid, username, amount }, { state }) => {
+    ({ userUuid, username, amount }, { state, clock }) => {
       const user = state.users.find((item) =>
         userUuid ? item.uuid === userUuid : item.username === username,
       );
       if (!user) throw notFound("The user");
       if (user.coins + amount < 0) throw invalid("amount", "The balance would be below zero");
       user.coins += amount;
+      const change = { uuid: crypto.randomUUID(), at: clock.now(), userUuid: user.uuid, amount };
+      state.coinChanges.push(change);
       return { coins: user.coins };
     },
   ),

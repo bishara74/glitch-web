@@ -25,6 +25,7 @@ const samples: {
     Action: "Login",
   }),
   "bookings/get-bookings": () => ({ Date: "2026-12-23", Days: 2, ExpandMachines: true }),
+  "bookings/get-booking": ({ call }) => call("bookings/create", { Booking: booking }),
   "bookings/create": () => ({ Booking: booking }),
   "bookings/update": async ({ call }) => ({
     ...(await call("bookings/create", { Booking: booking })),
@@ -45,9 +46,20 @@ const samples: {
   "users/create": () => ({ User: { Username: "new_player", Password: "made-up" } }),
   "users/reset-password": () => ({ Uuid: fakeIds.testUser, TemporaryPassword: "made-up" }),
   "users/user-details": () => ({ Uuid: fakeIds.testUser }),
+  "users/delete": () => ({ Uuid: fakeIds.testUser }),
   "users/summaries": () => ({}),
   "users/add-balance": () => ({ Uuid: fakeIds.testUser, Amount: 1, PaymentMethod: "Cash" }),
   "transactions/history": () => ({ Limit: 10 }),
+  "transactions/search": () => ({ TimeFrameType: "Today" }),
+  "transactions/refund": async ({ call }) => {
+    const topUp = { Uuid: fakeIds.testUser, Amount: 1, PaymentMethod: "Cash" } as const;
+    await call("users/add-balance", topUp);
+    const { Transactions } = await call("transactions/history", { Limit: 1 });
+    const TransactionUuid = Transactions[0]?.TransactionUuid ?? "";
+    return { TransactionUuid, Cart: { balance: 1 }, PartialRefundAmounts: {} };
+  },
+  "activity-logs/search": () => ({ "Actions[]": ["AdjustCoins"], "UserUuids[]": ["u"] }),
+  "leaderboards/coins": () => ({ PageSize: 10, PeriodOffset: -1 }),
   "sessions/get-user-sessions": () => ({ UserUuid: fakeIds.testUser }),
   "coins/all-balances": () => ({}),
   "coins/balance": () => ({ "UserUuids[]": [fakeIds.testUser] }),

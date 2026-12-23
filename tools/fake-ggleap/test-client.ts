@@ -15,11 +15,12 @@ type SendOptions = { jwt?: string | null; correlationId?: string | null };
 
 function toRequest(name: EndpointName, input: object, headers: Headers): Request {
   const url = new URL(`http://fake.test/${name}`);
-  if (endpoints[name].method === "GET") {
+  const { method } = endpoints[name];
+  if (method !== "POST") {
     for (const [key, value] of Object.entries(input)) {
       for (const item of [value].flat()) url.searchParams.append(key, String(item));
     }
-    return new Request(url, { headers });
+    return new Request(url, { method, headers });
   }
   headers.set("content-type", "application/json");
   return new Request(url, { method: "POST", headers, body: JSON.stringify(input) });

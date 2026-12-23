@@ -45,7 +45,10 @@ export type TopUp = {
   amount: number;
   employeeUuid: string;
   user: User;
+  refundedAt: number | null;
 };
+/** Coins that came or went, as the activity log shows them. */
+export type CoinChange = { uuid: string; at: number; userUuid: string; amount: number };
 
 /** Everything the fake center holds. A reset throws it away and makes a new one. */
 export type State = {
@@ -56,6 +59,7 @@ export type State = {
   bookings: Booking[];
   sessions: Session[];
   topUps: TopUp[];
+  coinChanges: CoinChange[];
   /** Answers already given, by endpoint and X-Correlation-Id, with the input they were for. */
   answered: Map<string, { input: string; answer: unknown }>;
   /** Whether a repeated X-Correlation-Id gets the first answer, instead of running again. */
@@ -72,9 +76,10 @@ export const newState = (now: number): State => ({
   bookings: [],
   sessions: [],
   topUps: [],
+  coinChanges: [],
   answered: new Map(),
   // Top-ups start without it, so that a blind retry pays twice and a test can see it.
-  replay: { "users/create": true, "users/add-balance": false },
+  replay: { "users/create": true, "users/add-balance": false, "transactions/refund": true },
   returnMetadata: false,
 });
 

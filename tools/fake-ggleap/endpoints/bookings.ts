@@ -69,7 +69,6 @@ function describeBooking(state: State, booking: Booking, expand: Expand = {}) {
     Color: booking.color,
     Otp: booking.otp,
     Paid: false,
-    WithCoupons: false,
   });
 }
 
@@ -94,7 +93,18 @@ export const bookingEndpoints = {
         (input.OnlyStartedSinceDate ? booking.start >= from : endOf(booking) >= from),
     );
     found.sort((a, b) => a.start - b.start);
-    return { Bookings: found.map((booking) => describeBooking(state, booking, input)) };
+    return {
+      Bookings: found.map((booking) =>
+        alsoInSpec(describeBooking(state, booking, input), { WithCoupons: false }),
+      ),
+    };
+  }),
+
+  // GUESS (S1): unlike the other calls, it also finds a deleted booking.
+  ...define("bookings/get-booking", (input, { state }) => {
+    const booking = state.bookings.find(({ uuid }) => uuid === input.BookingUuid);
+    if (!booking) throw notFound("The booking");
+    return { Booking: describeBooking(state, booking, input) };
   }),
 
   ...define("bookings/create", ({ Booking }, { state, now }) => {
