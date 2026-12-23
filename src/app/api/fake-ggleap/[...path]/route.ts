@@ -26,7 +26,7 @@ async function handle(request: Request): Promise<Response> {
     );
   } catch (error) {
     if (!(error instanceof DroppedResponseError)) throw error;
-    // A route handler cannot cut the connection, so the body breaks off instead.
+    // A body that fails at once makes Next.js cut the connection. It also logs the error.
     return new Response(new ReadableStream({ start: (body) => body.error(error) }));
   }
 }
