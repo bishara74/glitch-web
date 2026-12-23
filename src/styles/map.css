@@ -107,6 +107,11 @@
     opacity: var(--dimmed);
   }
 
+  /* Dimmed, the ring would fade with the zone, below 3:1. */
+  .map-zone:focus-visible {
+    opacity: 1;
+  }
+
   .map-zone:is([data-look="lit"], [data-look="spotlit"]) {
     color: var(--color-amber);
   }

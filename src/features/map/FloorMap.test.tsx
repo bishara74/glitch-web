@@ -95,10 +95,10 @@ describe("the tag of an occupied room", () => {
       "عم يلعب حدا · بتفضى 21:00",
       "Playing · free at 21:00",
     ],
-    [{ kind: "playing", until: null }, "عم يلعب حدا", "playing now"],
+    [{ kind: "playing", until: null }, "عم يلعب حدا", "Playing"],
     [{ kind: "booked", from, to }, "محجوزة 20:00–22:00", "Booked 20:00–22:00"],
-    [{ kind: "booked", from, to: null }, "محجوزة", "booked"],
-    [{ kind: "booked", from: null, to: null }, "محجوزة", "booked"],
+    [{ kind: "booked", from, to: null }, "محجوزة", "Booked"],
+    [{ kind: "booked", from: null, to: null }, "محجوزة", "Booked"],
   ])("%j", (state, arabic, english) => {
     for (const [locale, text] of [
       ["ar", arabic],
@@ -107,7 +107,7 @@ describe("the tag of an occupied room", () => {
       const states = { ...sampleStates(0), "ps-7": state };
       const { container, unmount } = show(locale, { states });
       const tags = [...container.querySelectorAll(".map-tag")];
-      expect(tags[1]?.textContent?.toLowerCase()).toBe(text.toLowerCase());
+      expect(tags[1]?.textContent).toBe(text);
       unmount();
     }
   });

@@ -71,7 +71,9 @@
     "stateBookedAt": "محجوزة {range}",
     "statePlaying": "عم يلعب حدا",
     "statePlayingUntil": "عم يلعب حدا · بتفضى {time}",
-    "statePicked": "اخترتها"
+    "statePicked": "اخترتها",
+    "tagBooked": "محجوزة",
+    "tagPlaying": "عم يلعب حدا"
   },
   "book": {
     "title": "اختار محطتك",

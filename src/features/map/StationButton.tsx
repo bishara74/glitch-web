@@ -84,5 +84,5 @@ function useTag(state: StationState): string {
     const [from, to] = [state.from, state.to].map((time) => formatTime(new Date(time)));
     return t("stateBookedAt", { range: `${from}–${to}` });
   }
-  return t(stateKeys[state.kind]);
+  return t(state.kind === "playing" ? "tagPlaying" : "tagBooked");
 }

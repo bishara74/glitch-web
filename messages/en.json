@@ -71,7 +71,9 @@
     "stateBookedAt": "Booked {range}",
     "statePlaying": "playing now",
     "statePlayingUntil": "Playing · free at {time}",
-    "statePicked": "selected"
+    "statePicked": "selected",
+    "tagBooked": "Booked",
+    "tagPlaying": "Playing"
   },
   "book": {
     "title": "Pick your station.",
