@@ -106,5 +106,6 @@ One or two lines each, newest last.
 - 2026-12-23 · T-013: `gg_consoles.guests` is a number, because ggLeap sends the guests' names. An id of a person that is not a UUID is left out, as it could be a name. `raw` holds a chosen list of fields.
 - 2026-12-23 · T-013: a device that ggLeap drops, or a console it marks as deleted, leaves the cache. `synced_at` moves at every sync, so those two tables must never go on Realtime; `station_live` is written only for a station that changed.
 - 2026-12-23 · T-013: nobody writes the four live tables directly, not even an owner or our server: only `save_live_sync` does. The plan's access table lets owners write `station_live`, but a hand-made row would be gone 30 seconds later.
+- 2026-12-23 · Design comparison (`pnpm design:compare`, `tests/design/`): a tool for looking and measuring, not a CI check, because fonts are drawn differently on each system. `sharp` reads and writes the pictures; Next already brought the same version.
 - 2026-12-23 · T-014: the short zone names on the map ("VIP 1", "PC عادي") are in the message files, `map.zoneNames`, by zone id. The longer names for sentences still come from the `zones` table.
 - 2026-12-23 · T-014: `geometry.source.test.ts` runs the script in `docs/design/Map.dc.html` and compares every number of the map with it. A change to either one alone fails the test.
