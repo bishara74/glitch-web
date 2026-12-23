@@ -51,7 +51,7 @@ it.each(["https://evil.example", "//evil.example", "/\\evil.example", "/%2F/evil
   "never leaves the site for next=%s",
   async (next) => {
     expect(await visit({ code: "abc", next })).toBe("http://localhost:3000/en");
-    expect(await visit({ next })).toBe("http://localhost:3000/?sign_in=failed");
+    expect(await visit({ next })).toBe("http://localhost:3000/ar?sign_in=failed");
   },
 );
 
@@ -64,6 +64,6 @@ it("says the sign-in failed when the person cancelled at Google", async () => {
 
 it("says so when Supabase refuses the code, and makes nobody an owner", async () => {
   exchange.mockResolvedValue({ data: { user: null }, error: new Error("bad code") });
-  expect(await visit({ code: "abc" })).toBe("http://localhost:3000/?sign_in=failed");
+  expect(await visit({ code: "abc" })).toBe("http://localhost:3000/ar?sign_in=failed");
   expect(promote).not.toHaveBeenCalled();
 });

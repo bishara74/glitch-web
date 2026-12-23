@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { defaultLocale } from "@/i18n/locales";
 import { serverEnv } from "@/lib/env";
 import { safePath } from "@/lib/safe-path";
 import { promoteListedOwner } from "@/server/db/owners";
@@ -13,7 +14,7 @@ function redirectTo(path: string): NextResponse {
 
 /** Back to where the person was, with `?sign_in=failed` for that page to explain. */
 function failed(next: string | undefined): NextResponse {
-  const url = new URL(next ?? "/", serverEnv().NEXT_PUBLIC_SITE_URL);
+  const url = new URL(next ?? `/${defaultLocale}`, serverEnv().NEXT_PUBLIC_SITE_URL);
   url.searchParams.set("sign_in", "failed");
   return redirectTo(url.pathname + url.search + url.hash);
 }
@@ -32,5 +33,5 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (error) return failed(next);
 
   await promoteListedOwner(data.user);
-  return redirectTo(next ?? `/${(await currentUser())?.locale ?? "ar"}`);
+  return redirectTo(next ?? `/${(await currentUser())?.locale ?? defaultLocale}`);
 }

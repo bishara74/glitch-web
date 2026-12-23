@@ -12,8 +12,8 @@ import {
 
 test.describe("the sign-in callback", () => {
   test("without a code it says the sign-in failed", async ({ page, baseURL }) => {
-    await page.goto("/auth/callback?error=access_denied&next=%2F%3Fday%3D1");
-    expect(page.url()).toBe(`${baseURL}/?day=1&sign_in=failed`);
+    await page.goto("/auth/callback?error=access_denied&next=%2Fen%3Fday%3D1");
+    expect(page.url()).toBe(`${baseURL}/en?day=1&sign_in=failed`);
   });
 
   for (const next of [
@@ -25,7 +25,7 @@ test.describe("the sign-in callback", () => {
     test(`never leaves the site for next=${next}`, async ({ request, baseURL }) => {
       const response = await request.get("/auth/callback", { params: { next }, maxRedirects: 0 });
       expect(response.status()).toBe(307);
-      expect(response.headers().location).toBe(`${baseURL}/?sign_in=failed`);
+      expect(response.headers().location).toBe(`${baseURL}/ar?sign_in=failed`);
     });
   }
 });
@@ -64,8 +64,8 @@ test.describe("signing in", { tag: "@supabase" }, () => {
   test.afterEach(async () => deleteTestUser(user));
 
   test("gives a profile and a session that survives a reload", async ({ page }) => {
-    await signIn(page, user, "/?from=callback");
-    expect(page.url()).toBe(`${siteAddress()}/?from=callback`);
+    await signIn(page, user, "/en?from=callback");
+    expect(page.url()).toBe(`${siteAddress()}/en?from=callback`);
 
     const profiles = await queryStack(
       "select full_name, role::text from public.profiles where id = $1",
@@ -109,7 +109,7 @@ test.describe("signing in", { tag: "@supabase" }, () => {
     const stranger = await browser.newContext();
     const strangerPage = await stranger.newPage();
     await strangerPage.goto(`${siteAddress()}/auth/callback?code=${code}`);
-    expect(strangerPage.url()).toBe(`${siteAddress()}/?sign_in=failed`);
+    expect(strangerPage.url()).toBe(`${siteAddress()}/ar?sign_in=failed`);
     expect(await savedSession(stranger)).toBeUndefined();
     await stranger.close();
   });

@@ -15,6 +15,7 @@
     "test:db": "vitest run --config vitest.db.config.ts",
     "db:types": "vitest run src/server/db/types.db.test.ts --update",
     "test:e2e": "playwright test",
+    "fake:ggleap": "tsx tools/fake-ggleap/server.ts",
     "check": "pnpm run --workspace-concurrency=4 --aggregate-output --reporter=append-only \"/^(lint|typecheck|format:check|test)$/\""
   },
   "dependencies": {
@@ -45,6 +46,7 @@
     "pg": "8.23.1",
     "prettier": "3.10.3",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.16",
     "typescript": "^5",
     "vitest": "5.1.2"
   },

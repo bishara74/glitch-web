@@ -92,7 +92,7 @@ export async function codeFromGoogle(context: BrowserContext, user: TestUser): P
 }
 
 /** Signs in through the app's own callback and ends on `next`. */
-export async function signIn(page: Page, user: TestUser, next = "/"): Promise<void> {
+export async function signIn(page: Page, user: TestUser, next = "/ar"): Promise<void> {
   const code = await codeFromGoogle(page.context(), user);
   await page.goto(`/auth/callback?${new URLSearchParams({ code, next })}`);
 }
