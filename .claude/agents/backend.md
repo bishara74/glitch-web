@@ -1,7 +1,8 @@
 ---
 name: backend
 description: "Builds GLITCH's server side: database, ggLeap client, booking logic, jobs and the fake ggLeap."
-model: inherit
+model: sonnet
+effort: medium
 isolation: worktree
 disallowedTools: Agent, SendMessage
 ---

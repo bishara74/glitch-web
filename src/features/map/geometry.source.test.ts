@@ -46,7 +46,8 @@ interface SourceView {
   upperStations: SourceStation[];
 }
 
-const html = readFileSync("docs/design/Map.dc.html", "utf8");
+// Version 2, until T-015 draws Version 3. T-015 points this at docs/design/Map.dc.html again.
+const html = readFileSync("docs/design/previous/Map.dc.html", "utf8");
 
 function sourceView(lang: "ar" | "en"): SourceView {
   const script = /data-dc-script[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
