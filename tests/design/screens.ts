@@ -23,7 +23,7 @@ export interface Screen {
   element?: string;
 }
 
-/** The floor map alone. On the phone the design's floor and date buttons lie over its foot. */
+/** The floor map. On the phone the floor buttons lie over its foot, and in the design a date button. */
 function map(picture: Screen["picture"], address: string): Screen {
   const isPhone = picture.startsWith("phone");
   const size = isPhone ? { w: 358, h: 498 } : { w: 680, h: 540 };
@@ -41,9 +41,41 @@ function map(picture: Screen["picture"], address: string): Screen {
 function floor(picture: "ground-floor" | "first-floor", number: 0 | 1): Screen {
   return {
     picture,
-    path: `/dev/map?w=459&h=940&floor=${number}`,
+    path: `/dev/map?w=459&h=940&bare=1&floor=${number}`,
     crop: { x: 6, y: 29, w: 447, h: 849 },
     element: `[data-map] .map-plate >> nth=${number}`,
+  };
+}
+
+/** The filter bar of a phone: all three devices and both zone types. */
+function phoneFilters(picture: Screen["picture"], address: string): Screen {
+  return {
+    picture,
+    part: "filters",
+    path: `/dev/map?${address}`,
+    crop: { x: 16, y: 162, w: 358, h: 52 },
+    element: "[data-filters]",
+  };
+}
+
+/** The desktop's filter bar, without the day button that follows it. */
+function desktopFilters(picture: Screen["picture"], address: string): Screen {
+  return {
+    picture,
+    part: "filters",
+    path: `/dev/map?w=680&h=540&${address}`,
+    crop: { ar: { x: 912, y: 216, w: 456, h: 52 }, en: { x: 72, y: 196, w: 462, h: 52 } },
+    element: "[data-filters]",
+  };
+}
+
+function floorButtons(picture: Screen["picture"], address: string): Screen {
+  return {
+    picture,
+    part: "floors",
+    path: `/dev/map?${address}`,
+    crop: { ar: { x: 204, y: 660, w: 170, h: 44 }, en: { x: 16, y: 660, w: 228, h: 44 } },
+    element: "[data-floors]",
   };
 }
 
@@ -85,12 +117,12 @@ export const screens: Screen[] = [
     path: "/",
     crop: { x: 0, y: 0, w: 1440, h: 80 },
   },
-  {
-    picture: "phone-*-08-pc-vip-lit",
-    part: "filters",
-    path: "/dev/ui",
-    steps: (page) => page.locator('[data-piece="segmented"]').getByText("VIP").click(),
-    crop: { x: 16, y: 162, w: 358, h: 52 },
-    element: '[data-piece="segmented"] > div',
-  },
+  phoneFilters("phone-*-01-map-whole-center", ""),
+  phoneFilters("phone-*-07-pc-regular-picked", "d=pc&t=regular&s=01,02"),
+  phoneFilters("phone-*-21-racing-lit", "d=race"),
+  desktopFilters("desktop-*-05-nothing-picked", "d=ps5&t=vip"),
+  desktopFilters("desktop-*-08-racing-picked", "d=race&s=R1"),
+  floorButtons("phone-*-01-map-whole-center", ""),
+  floorButtons("phone-*-02-map-ground-floor", "floor=0"),
+  floorButtons("phone-*-03-map-first-floor", "floor=1"),
 ];

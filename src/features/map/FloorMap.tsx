@@ -1,5 +1,9 @@
+"use client";
+
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { cameraFor, roomyWidth, type MapView, type Size } from "./camera";
-import { world, zones, type StationId } from "./geometry";
+import { defaultMaxStations } from "./choices";
+import { world, zones, type StationId, type Zone } from "./geometry";
 import { isLit, type MapFilter } from "./looks";
 import { Plate } from "./Plate";
 import type { StationStates } from "./stationState";
@@ -12,15 +16,23 @@ export interface FloorMapProps {
   view: MapView;
   /** The window onto the map, in pixels. */
   size: Size;
+  /** How many stations one booking may hold. */
+  maxStations?: number;
+  onStation?: (id: StationId) => void;
+  onZone?: (zone: Zone) => void;
 }
 
 /** Always left to right, like the building. Its labels follow the language. */
-export function FloorMap({ states, picked, filter, view, size }: FloorMapProps) {
+export function FloorMap({ view, size, ...map }: FloorMapProps) {
+  const { filter, maxStations = defaultMaxStations } = map;
   const lit = zones.filter((zone) => isLit(zone, filter));
   const { x, y, scale } = cameraFor(view, lit, size);
   const isOnLitZones = view === "lit" && lit.length > 0;
+  const root = useRef<HTMLDivElement>(null);
+  useFocusOnStations(root, isOnLitZones);
   return (
     <div
+      ref={root}
       dir="ltr"
       className="floor-map"
       data-tier={filter.tier ?? undefined}
@@ -39,9 +51,8 @@ export function FloorMap({ states, picked, filter, view, size }: FloorMapProps) 
           <Plate
             key={floor}
             floor={floor}
-            states={states}
-            picked={picked}
-            filter={filter}
+            {...map}
+            maxStations={maxStations}
             canPickZones={!isOnLitZones}
             canPickStations={isOnLitZones || size.w >= roomyWidth}
           />
@@ -49,6 +60,20 @@ export function FloorMap({ states, picked, filter, view, size }: FloorMapProps) 
       </div>
     </div>
   );
+}
+
+/**
+ * A pressed zone switches itself off when the camera moves in. A keyboard that was on it goes to
+ * the zone's first station, not back to the top of the page.
+ */
+function useFocusOnStations(root: RefObject<HTMLElement | null>, isOnLitZones: boolean) {
+  useLayoutEffect(() => {
+    const held = document.activeElement;
+    if (!isOnLitZones || !held?.matches(".map-zone:disabled") || !root.current?.contains(held)) {
+      return;
+    }
+    root.current.querySelector<HTMLElement>(".map-station:enabled")?.focus({ preventScroll: true });
+  }, [root, isOnLitZones]);
 }
 
 /** The stripes of a booked seat. */

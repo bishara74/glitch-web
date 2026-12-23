@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { getLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import type { ReactNode } from "react";
 import { CutCard } from "@/ui/CutCard";
 import { PageFrame } from "@/ui/PageFrame";
@@ -45,6 +46,7 @@ function LoadingBooking() {
 export default async function PiecesPage() {
   closedOnLiveSite();
   const text = copy[await getLocale()];
+  const { map } = await getMessages();
   return (
     <PageFrame>
       <main className="pt-4 pb-12">
@@ -56,7 +58,9 @@ export default async function PiecesPage() {
           </Section>
           <div className="grid min-w-0 gap-14">
             <Section id="segmented" title={text.sections.segmented}>
-              <Filters text={text.segmented} />
+              <NextIntlClientProvider messages={{ map }}>
+                <Filters />
+              </NextIntlClientProvider>
             </Section>
             <Section id="stepper" title={text.sections.stepper}>
               <Duration text={text.stepper} />

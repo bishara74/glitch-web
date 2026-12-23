@@ -1,4 +1,6 @@
+import type { Floor } from "./choices";
 import { plates, world, type Zone } from "./geometry";
+import type { MapFilter } from "./looks";
 
 /** The whole center, one floor, or the zones that the filters light. */
 export type MapView = "center" | "lit" | Zone["floor"];
@@ -21,6 +23,13 @@ export const roomyWidth = 600;
 const buttonRoom = 56;
 const roundLitZones = 10;
 const largestScale = 1.7;
+
+/** Where the camera goes. A desktop shows the whole center always: there is room to press. */
+export function viewFor({ device, tier }: MapFilter, floor: Floor, size: Size): MapView {
+  if (size.w >= roomyWidth || floor === "all") return "center";
+  if (floor !== null) return floor;
+  return device === null && tier === null ? "center" : "lit";
+}
 
 export function cameraFor(view: MapView, lit: readonly Zone[], size: Size): Camera {
   if (view === "lit" && lit.length > 0) {

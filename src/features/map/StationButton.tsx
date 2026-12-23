@@ -1,7 +1,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { formatTime } from "@/i18n/format";
 import { directionOf } from "@/i18n/locales";
-import type { Station } from "./geometry";
+import type { Station, StationId } from "./geometry";
 import type { Paint, StationLook } from "./looks";
 import { StationDrawing } from "./StationDrawing";
 import type { StationState } from "./stationState";
@@ -12,6 +12,9 @@ interface StationButtonProps {
   look: StationLook;
   /** In a lit zone, and large enough on the screen to press. */
   isReachable: boolean;
+  /** A free one may join the selection. A picked one can always leave it. */
+  canAdd: boolean;
+  onPick?: (id: StationId) => void;
 }
 
 const stateKeys = {
@@ -21,18 +24,20 @@ const stateKeys = {
   picked: "statePicked",
 } as const satisfies Record<Paint, string>;
 
-export function StationButton({ station, state, look, isReachable }: StationButtonProps) {
+export function StationButton(props: StationButtonProps) {
+  const { station, state, look, isReachable, canAdd, onPick } = props;
   const t = useTranslations("map");
   const direction = directionOf(useLocale());
   const tag = useTag(state);
   const { label, zone, x, y, glyph } = station;
   const { paint } = look;
-  const canPick = isReachable && (paint === "free" || paint === "picked");
+  const canPick = isReachable && (paint === "picked" || (paint === "free" && canAdd));
   return (
     <>
       <button
         type="button"
         disabled={!canPick}
+        onClick={onPick && (() => onPick(station.id))}
         aria-pressed={paint === "picked"}
         aria-label={t("station", {
           number: label,

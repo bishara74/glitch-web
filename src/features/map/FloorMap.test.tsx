@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ar from "../../../messages/ar.json";
 import en from "../../../messages/en.json";
 import { FloorMap, type FloorMapProps } from "./FloorMap";
@@ -98,6 +98,33 @@ describe("the map", () => {
     show("en", { filter, size: phone, view: "lit" });
     expect(screen.getByRole("button", { name: /^Station 15/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Show VIP 1" })).toBeDisabled();
+  });
+});
+
+describe("presses", () => {
+  const filter = { device: null, tier: "regular" } as const;
+  const station = (name: RegExp) => screen.getByRole("button", { name });
+
+  it("are told to whoever uses the map", () => {
+    const onStation = vi.fn();
+    const onZone = vi.fn();
+    show("en", { filter, onStation, onZone });
+    station(/^Station 01/).click();
+    station(/^Station R1/).click();
+    screen.getByRole("button", { name: "Show VIP 1" }).click();
+    expect(onStation.mock.calls).toEqual([["pc-01"], ["race-1"]]);
+    expect(onZone).toHaveBeenCalledWith(zones.find(({ id }) => id === "pc-vip-1"));
+  });
+
+  it("add no second device type, and no more stations than a booking holds", () => {
+    const { unmount } = show("en", { filter, picked: ["pc-01"] });
+    expect(station(/^Station 02/)).toBeEnabled();
+    expect(station(/^Station P1/)).toBeDisabled();
+    expect(station(/^Station R1/)).toBeEnabled();
+    unmount();
+    show("en", { filter, picked: ["pc-01"], maxStations: 1 });
+    expect(station(/^Station 02/)).toBeDisabled();
+    expect(station(/^Station 01/)).toBeEnabled();
   });
 });
 

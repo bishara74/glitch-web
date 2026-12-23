@@ -2,42 +2,25 @@
 
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { MapFilters } from "@/features/map/MapFilters";
+import type { MapFilter } from "@/features/map/looks";
 import { Chip, RemovableStationChip, StationChip } from "@/ui/Chip";
-import { Segmented } from "@/ui/Segmented";
 import { Stepper } from "@/ui/Stepper";
 import type { Copy } from "./copy";
 
 const times = ["16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"];
 const taken = ["18:00", "19:00"];
 
-export function Filters({ text }: { text: Copy["segmented"] }) {
-  const [device, setDevice] = useState<"pc" | "ps5" | null>("pc");
-  const [zone, setZone] = useState<"regular" | "vip" | null>(null);
+/** The booking page's filters. */
+export function Filters() {
+  const [{ device, tier }, setFilter] = useState<MapFilter>({ device: "pc", tier: null });
   return (
-    <div className="flex max-w-90 flex-wrap gap-2">
-      <Segmented
-        label={text.device}
-        options={[
-          { value: "pc", label: "PC" },
-          { value: "ps5", label: "PS5" },
-        ]}
-        value={device}
-        onChange={setDevice}
-        clearable
-        clearHint={text.clearHint}
-        className="flex-[1_1_8.5rem]"
-      />
-      <Segmented
-        label={text.zone}
-        options={[
-          { value: "regular", label: text.regular },
-          { value: "vip", label: "VIP" },
-        ]}
-        value={zone}
-        onChange={setZone}
-        clearable
-        clearHint={text.clearHint}
-        className="flex-[1_1_8.5rem]"
+    <div className="max-w-90">
+      <MapFilters
+        device={device}
+        tier={tier}
+        onDevice={(next) => setFilter({ device: next, tier: next === "race" ? null : tier })}
+        onTier={(next) => setFilter({ device, tier: next })}
       />
     </div>
   );

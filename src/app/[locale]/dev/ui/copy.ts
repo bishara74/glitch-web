@@ -30,12 +30,6 @@ const ar = {
     back: "رجوع",
     account: "حسابي",
   },
-  segmented: {
-    device: "نوع الجهاز",
-    zone: "نوع المكان",
-    regular: "عادي",
-    clearHint: "اضغط كمان مرة لتشيل الاختيار",
-  },
   chip: {
     taken: "، محجوز",
     remove: "شيل المحطة",
@@ -126,12 +120,6 @@ const en: Copy = {
     link: "Home page",
     back: "Back",
     account: "My account",
-  },
-  segmented: {
-    device: "Device",
-    zone: "Zone",
-    regular: "Regular",
-    clearHint: "Press again to clear",
   },
   chip: { taken: ", taken", remove: "Remove station", picked: "Your stations", times: "Starts at" },
   stepper: {

@@ -44,6 +44,7 @@
     "device": "Device",
     "zone": "Zone",
     "regular": "Regular",
+    "clearHint": "Press again to clear",
     "wholeCenter": "Whole center",
     "floors": "Show floors",
     "floorGroundShort": "Floor 0",
