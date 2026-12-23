@@ -46,27 +46,7 @@ const cutSample: Record<string, string> = {
   "cut-lg": `bg-surface w-full min-h-32 px-4 ${cut("lg")}`,
 };
 
-function Field({ text }: { text: Copy }) {
-  return (
-    <li>
-      <label className="type-note grid gap-2 font-semibold">
-        {text.name}
-        <span
-          data-cut-field
-          className={`block bg-surface inset-ring inset-ring-line ${cut("md", { ring: "within" })}`}
-        >
-          <input
-            type="text"
-            placeholder={text.nameExample}
-            className="type-ui min-h-13 w-full px-3.5 placeholder:text-ink-muted"
-          />
-        </span>
-      </label>
-    </li>
-  );
-}
-
-/** Links and a field, so the focus ring can be tried with the keyboard. */
+/** Links, so the focus ring can be tried with the keyboard. */
 export function Cuts({ text }: { text: Copy }) {
   const label: Record<string, string> = {
     "cut-sm": "PC",
@@ -83,7 +63,6 @@ export function Cuts({ text }: { text: Copy }) {
           <Label name={name} value={value} text={text} />
         </li>
       ))}
-      <Field text={text} />
     </ul>
   );
 }

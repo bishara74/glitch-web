@@ -76,3 +76,12 @@ One or two lines each, newest last.
 - 2026-12-23 · T-008: S3 logs `glitch_test` in to the test console by the API, because a console has no login of its own. S9 makes its own customer and deletes it, so `glitch_test` stays.
 - 2026-12-23 · T-008: background calls end after 6 seconds, not 15, and stop when the job's signal does. `transactions/refund` needs an `X-Correlation-Id` too. Only the functions of the clock write `gg_sync_state`.
 - 2026-12-23 · T-008: request limits of ours on a sign-up: password 128 characters, phone 32, notes 1000. A log shows an unknown field name only beside known ones, and an id only when it is a UUID.
+- 2026-12-23 · T-005: Sheet and Dialog are native `<dialog>` elements; `useModal` adds only what the browser leaves out (Tab goes round inside, a press beside it closes). The drag from the plan is left out until a screen needs it.
+- 2026-12-23 · T-005: a button that cannot be used yet is `aria-disabled` and stays focusable, with the reason as its label. Stepper buttons at their limit work the same way. Taken times are really disabled.
+- 2026-12-23 · T-005: Segmented uses radio inputs. With `clearable`, pressing the chosen one again (tap or Space) clears it, as on the canvas.
+- 2026-12-23 · T-005: Button has a `danger` kind for the staff screens: a red 2px edge with white words, because `danger` on `surface` is 4.49:1. Field errors inside a card or sheet are white with a red edge for the same reason, and red on night.
+- 2026-12-23 · T-005: `@testing-library/user-event` added for component tests. jsdom has no `showModal`, so Sheet and Dialog are tested in a real browser (`tests/e2e/pieces.spec.ts`).
+- 2026-12-23 · T-005: the viewport covers the phone's whole screen (`viewportFit: "cover"`) and Android shrinks it for the keyboard; `.page-room` and the Sheet keep text out of the notch and home bar.
+- 2026-12-23 · T-005: inputs are plain rectangles, as the canvas draws them. The plan and `tokens.json` list inputs under the 10px cut; the drawing wins.
+- 2026-12-23 · T-005: `danger` is for errors and for the outline of destructive buttons.
+- 2026-12-23 · T-005: when the button that opened a Sheet or Dialog is gone, focus goes to its `returnTo`. Every dev page calls `closedOnLiveSite()` itself: a check in the layout alone leaves the page's words in the 404's source.
