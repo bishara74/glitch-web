@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { Client } from "pg";
 import { parseLocalDatabaseUrl } from "./local-address";
 
@@ -43,7 +44,7 @@ export function withoutSupabaseExtensions(sql: string): string {
 /** A new in-process Postgres with the stand-in, every migration and the seed. */
 export async function openPglite(): Promise<Driver> {
   // A migration that needs an extension: add it here, from "@electric-sql/pglite/contrib/...".
-  const db = await PGlite.create();
+  const db = await PGlite.create({ extensions: { btree_gist } });
   const standIn = join(process.cwd(), "src/server/db/testing/supabase-stand-in.sql");
   await db.exec(await readFile(standIn, "utf8"));
   for (const migration of await readMigrations()) {
