@@ -8,7 +8,7 @@ Replace the parts in [brackets]. Start a new session for each phase or new topic
 
 ## A screen that has to look right
 
-> /orchestrator Build [the booking sheet] to match `docs/design/[Main-phone.dc.html]`. Make visuals look better. Be ambitious: loading, empty, error and offline states, both languages, 320 px to desktop, keyboard and reduced motion. Take screenshots next to the design, list every difference, and fix them. Two rounds at most, then show me.
+> /orchestrator Build [the booking sheet] so it looks exactly like `docs/design/screens/[phone-ar-14-booking-sheet.png]`. Don't restyle or improve it. Be ambitious: loading, empty, error and offline states, both languages, 320 px to desktop, keyboard and reduced motion. Take screenshots next to the design, list every difference, and fix them. Two rounds at most, then show me.
 
 ## A bug
 

@@ -43,7 +43,7 @@ Name one to three skills in each brief, the ones this task really needs. Don't p
 | A bug nobody understands | `debugging-and-error-recovery` |
 | CI, hosting, going live | `ci-cd-and-automation`, `shipping-and-launch`, `deploy-to-vercel` |
 
-The design files in `docs/design/` win over any skill.
+The design in `docs/design/` wins over any skill, and the app must match it exactly. In every brief for a screen, name the pictures in `docs/design/screens/` it has to match, for the author and for `qa`. Before you merge a screen, look at design and app side by side yourself. Show the developer both pictures, and get a yes for any difference `docs/design/README.md` does not allow.
 
 ## Rules
 

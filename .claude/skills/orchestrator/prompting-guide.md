@@ -23,7 +23,7 @@ Return: branch and pull request, evidence, decisions you made, open questions.
 - **Make success checkable.** A command that passes, a screenshot beside the design, a number. Ask for the output, not for "all tests pass".
 - **Point to files.** Exact paths and plan sections beat descriptions.
 - **Tell it only what it can't find in the repo.** Don't repeat `CLAUDE.md`.
-- **For a screen, add this sentence to the brief: "Make visuals look better."** Also name the states you want: loading, empty, error, offline, both languages, 320 px to desktop. It takes longer and costs more, so keep it for the screens customers see.
+- **For a screen that has a picture in `docs/design/screens/`, say "match these pictures exactly" and name them.** Don't add "make visuals look better": it invites changes. Keep that sentence for screens without a picture, such as the admin. Also name the states you want: loading, empty, error, offline, both languages, 320 px to desktop.
 - **Plain words.** No capitals for emphasis, no "think step by step", no request to write out its reasoning.
 - **Independent review.** Give `qa` the task, the plan section and the branch. Leave out the author's explanation of why it is right. Ask for gaps in correctness, security, accessibility and the design, not style.
 - **State approvals as rules.** "Never call the real ggLeap API" is clear; "be careful with ggLeap" is not.

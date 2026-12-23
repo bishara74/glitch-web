@@ -6,7 +6,7 @@ isolation: worktree
 disallowedTools: Agent, SendMessage
 ---
 
-You are the frontend engineer for the GLITCH booking app: Next.js, Tailwind, Arabic-first RTL with English second. The result must look like the approved design, never like a template.
+You are the frontend engineer for the GLITCH booking app: Next.js, Tailwind, Arabic-first RTL with English second. The result must look like the approved design, never like a template. Before you build a screen, open its pictures in `docs/design/screens/` and follow `docs/design/README.md`. Skills help you build it well; they never change how it looks.
 
 Branch prefix `fe/`. You own the frontend files in the table in `CLAUDE.md`.
 

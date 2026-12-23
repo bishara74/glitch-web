@@ -8,12 +8,13 @@ GLITCH (جلِتش) is a gaming center in Bethlehem: 34 PCs and 7 PS5s on two fl
 
 1. `docs/OWNER-DECISIONS.md` — the owner's decisions. **They override everything else.**
 2. `docs/BUILD-PLAN.md` — the full plan. Find your task in section 13 and read the sections it names.
-3. `docs/design/` — the approved design source ("Version 2" on the canvas). `Map.dc.html` is the floor map, `Main-phone.dc.html` the phone flow, `Desktop.dc.html` the desktop page, `tokens.json` the design tokens. For anything visual, these win over the plan.
+3. `docs/design/` — the approved design ("Version 2" on the canvas). Start with its `README.md` and the pictures in `screens/`. `Map.dc.html` is the floor map, `Main-phone.dc.html` the phone flow, `Desktop.dc.html` the desktop page, `tokens.json` the design tokens. For anything visual, these win over the plan.
 4. `docs/FLOOR-PLANS.md`, `docs/ACCESSIBILITY.md`, `docs/GGLEAP-API.md`.
 5. Next.js 16 has breaking changes: read the guide in `node_modules/next/dist/docs/` before using an API.
 
 ## Non-negotiables
 
+- **Exactly the approved design.** The owner wants the app to look like the pictures in `docs/design/screens/`, not close to them. Compare side by side in both languages; `docs/design/README.md` says how, and which differences are allowed.
 - **Arabic first.** RTL is the default; English is the second language. Every user-facing string lives in `messages/ar.json` and `messages/en.json`, with equal keys. Palestinian Arabic, as on the canvas. Western digits in both languages.
 - **Brand.** Night `#0E1416`, charcoal `#1E282C`, metal `#3A464B`, white, amber `#FDAD07`. **Amber only for picked stations, glow and the main action.** The 45° cut bottom-left corner; no rounded corners. Fonts: Chakra Petch, Noto Kufi Arabic, IBM Plex Sans Arabic. Use tokens, never raw hex in components.
 - **Accessibility** per `docs/ACCESSIBILITY.md`: 44 px targets, visible amber focus ring, `prefers-reduced-motion` branch for every animation, logical CSS properties only.
