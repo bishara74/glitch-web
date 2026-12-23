@@ -23,7 +23,7 @@ function ExampleSheet({ text, open, close }: { text: Copy; open: boolean; close:
       footer={
         <>
           <div className="flex flex-wrap items-end justify-between gap-x-3">
-            <p className="type-ui font-semibold">{sheet.price}</p>
+            <p className="type-text-strong">{sheet.price}</p>
             <p className="type-price">{sheet.perPerson}</p>
           </div>
           <Button onClick={close}>{sheet.book}</Button>
@@ -31,7 +31,7 @@ function ExampleSheet({ text, open, close }: { text: Copy; open: boolean; close:
       }
     >
       <div className="grid gap-2.5">
-        <p className="type-note font-medium text-ink-muted">
+        <p className="type-note-strong text-ink-muted">
           {sheet.zone}
           <span className="text-ink"> · {sheet.hourly}</span>
         </p>
@@ -42,16 +42,16 @@ function ExampleSheet({ text, open, close }: { text: Copy; open: boolean; close:
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 bg-surface-raised px-3.5 py-3">
-        <p className="type-ui font-semibold">{sheet.day}</p>
-        <Button kind="quiet" onClick={close}>
+        <p className="type-text-strong">{sheet.day}</p>
+        <Button kind="quiet" onClick={close} className="type-link-sm">
           {sheet.changeDay}
         </Button>
       </div>
       <Times text={text.chip} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="type-ui font-semibold">{text.stepper.label}</p>
-          <p className="type-small text-ink-muted">{leftToRight("20:00–22:00")}</p>
+          <p className="type-text-strong">{text.stepper.label}</p>
+          <p className="type-helper text-ink-muted">{leftToRight("20:00–22:00")}</p>
         </div>
         <Duration text={text.stepper} />
       </div>

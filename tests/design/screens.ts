@@ -19,6 +19,9 @@ export interface Screen {
 }
 
 export const screens: Screen[] = [
+  // The site header.
+  { picture: "phone-*-01-map-whole-center", path: "/", crop: { x: 0, y: 0, w: 390, h: 60 } },
+  { picture: "desktop-*-01-pc-vip-picked", path: "/", crop: { x: 0, y: 0, w: 1440, h: 80 } },
   {
     picture: "phone-*-08-pc-vip-lit",
     path: "/dev/ui",

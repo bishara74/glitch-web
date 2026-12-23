@@ -20,7 +20,8 @@ const ar = {
   word: "محطة",
   bookButton: "احجز 3 محطات",
   canvasType: "مقاسات الشاشات",
-  canvasNote: "مقاسات زيادة من التصميم المعتمد. نفس المقاس باللغتين، والخط بيتغيّر مع اللغة.",
+  canvasNote:
+    "كل قيمة خط بالتصميم المعتمد إلها ستايل لحالها، بمقاسها ووزنها وخطها المظبوط. اللي بآخرها lg للكمبيوتر.",
   zone: "غرفة VIP 1",
   sheetTitle: "تفاصيل الحجز",
   states: { free: "فاضية", booked: "محجوزة", playing: "عم يلعب حدا", picked: "اخترتها" },
@@ -86,7 +87,7 @@ const en: Copy = {
   bookButton: "Book 3 stations",
   canvasType: "Sizes from the screens",
   canvasNote:
-    "Extra sizes the approved screens use. The size is the same in both languages; the typeface follows.",
+    "Each font value of the approved screens has its own style, with its exact size, line height, weight and typeface. -lg is for desktop.",
   zone: "VIP room 1",
   sheetTitle: "Booking details",
   states: { free: "Free", booked: "Booked", playing: "Someone's playing", picked: "Your pick" },

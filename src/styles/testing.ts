@@ -17,3 +17,21 @@ export async function cssFor(classes: string[]): Promise<string> {
   });
   return build(classes);
 }
+
+/**
+ * Every `font:` value of a design source, also the ones its script puts together, as
+ * "600 17px/24px {{F.b}}".
+ */
+export function fontsIn(source: string): string[] {
+  const whole = source
+    .replaceAll("\\'", "'")
+    // The phone's day list writes F.b out instead of naming it.
+    .replaceAll(
+      `(AR ? "'IBM Plex Sans Arabic', 'Chakra Petch', sans-serif" : "'Chakra Petch', sans-serif")`,
+      "F.b",
+    )
+    .replace(/' \+ (F\.\w+) \+ '/g, "{{$1}}");
+  return [...whole.matchAll(/(?<![\w-])font:\s*((?:\{\{[^}]*\}\}|[^;"{}])+)/g)]
+    .map(([, value = ""]) => value.trim())
+    .filter((value) => value !== "inherit");
+}

@@ -119,190 +119,378 @@
   }
 }
 
-/* From the canvas. One size for both languages; the typeface follows the language. */
+/*
+ * From the canvas: every `font:` in docs/design has its own style here, with its exact size, line
+ * height, weight and typeface, even where two are close. The token page says which is which.
+ *
+ * -lg is the desktop's version of a phone style: "type-action lg:type-action-lg".
+ */
 
-@utility type-hero {
+/* The four typefaces of the canvas, for the styles below only. */
+
+/* F.h: Noto Kufi, or slanted Chakra Petch in English. */
+@utility face-headline {
   font-family: var(--font-ar-display);
-  font-size: var(--type-hero);
-  line-height: var(--type-hero-leading);
   font-style: normal;
-  font-weight: 700;
   letter-spacing: normal;
   &:where(:lang(en)) {
     font-family: var(--font-display);
     font-style: italic;
-    line-height: var(--type-hero-leading-en);
-    letter-spacing: -0.01em;
   }
+}
+
+/* F.b and F.sw: IBM Plex, or Chakra Petch where the words are English. */
+@utility face-text {
+  font-family: var(--font-ar-text);
+  font-style: normal;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+/* Chakra Petch in both languages. */
+@utility face-brand {
+  font-family: var(--font-ui);
+  font-style: normal;
+  letter-spacing: normal;
+}
+
+/* IBM Plex in both languages. */
+@utility face-plain {
+  font-family: var(--font-ar-text);
+  font-style: normal;
+  letter-spacing: normal;
+}
+
+/* Headlines */
+
+@utility type-hero {
+  @apply face-headline;
+  font-size: var(--type-hero);
+  line-height: var(--type-hero-leading);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  &:where(:lang(en)) {
+    line-height: var(--type-hero-leading-en);
+  }
+}
+
+@utility type-confirmation {
+  @apply face-headline;
+  font-size: var(--type-confirmation);
+  line-height: var(--type-confirmation-leading);
+  font-weight: 700;
 }
 
 @utility type-headline {
-  font-family: var(--font-ar-display);
+  @apply face-headline;
   font-size: var(--type-headline);
   line-height: var(--type-headline-leading);
-  font-style: normal;
   font-weight: 700;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-display);
-    font-style: italic;
-  }
 }
 
 @utility type-sheet-title {
-  font-family: var(--font-ar-display);
+  @apply face-headline;
   font-size: var(--type-sheet-title);
   line-height: var(--type-sheet-title-leading);
-  font-style: normal;
   font-weight: 700;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-display);
-    font-style: italic;
-  }
-}
-
-@utility type-panel-title {
-  font-family: var(--font-ar-text);
-  font-size: var(--type-panel-title);
-  line-height: var(--type-panel-title-leading);
-  font-style: normal;
-  font-weight: 700;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
 }
 
 @utility type-subheading {
-  font-family: var(--font-ar-display);
+  @apply face-headline;
   font-size: var(--type-subheading);
   line-height: var(--type-subheading-leading);
-  font-style: normal;
   font-weight: 700;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-display);
-    font-style: italic;
-  }
 }
+
+@utility type-panel-title {
+  @apply face-text;
+  font-size: var(--type-panel-title);
+  line-height: var(--type-panel-title-leading);
+  font-weight: 700;
+}
+
+/* Text */
 
 @utility type-lead {
-  font-family: var(--font-ar-text);
+  @apply face-text;
   font-size: var(--type-lead);
   line-height: var(--type-lead-leading);
-  font-style: normal;
   font-weight: 500;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
 }
 
-@utility type-action {
-  font-family: var(--font-ar-text);
-  font-size: var(--type-action);
-  line-height: var(--type-action-leading);
-  font-style: normal;
+@utility type-text {
+  @apply face-text;
+  font-size: var(--type-text);
+  line-height: var(--type-text-leading);
+  font-weight: 500;
+}
+
+@utility type-text-strong {
+  @apply face-text;
+  font-size: var(--type-text-strong);
+  line-height: var(--type-text-strong-leading);
   font-weight: 600;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
 }
 
 @utility type-body {
-  font-family: var(--font-ar-text);
+  @apply face-text;
   font-size: var(--type-body);
   line-height: var(--type-body-leading);
-  font-style: normal;
   font-weight: 400;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
+}
+
+@utility type-empty {
+  @apply face-text;
+  font-size: var(--type-empty);
+  line-height: var(--type-empty-leading);
+  font-weight: 500;
+}
+
+@utility type-date-line {
+  @apply face-text;
+  font-size: var(--type-date-line);
+  line-height: var(--type-date-line-leading);
+  font-weight: 600;
 }
 
 @utility type-note {
-  font-family: var(--font-ar-text);
+  @apply face-text;
   font-size: var(--type-note);
   line-height: var(--type-note-leading);
-  font-style: normal;
   font-weight: 400;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
+}
+
+@utility type-note-strong {
+  @apply face-text;
+  font-size: var(--type-note-strong);
+  line-height: var(--type-note-strong-leading);
+  font-weight: 500;
+}
+
+@utility type-detail {
+  @apply face-text;
+  font-size: var(--type-detail);
+  line-height: var(--type-detail-leading);
+  font-weight: 500;
+}
+
+@utility type-helper {
+  @apply face-text;
+  font-size: var(--type-helper);
+  line-height: var(--type-helper-leading);
+  font-weight: 400;
+}
+
+@utility type-error {
+  @apply face-text;
+  font-size: var(--type-error);
+  line-height: var(--type-error-leading);
+  font-weight: 500;
+}
+
+@utility type-picks {
+  @apply face-brand;
+  font-size: var(--type-picks);
+  line-height: var(--type-picks-leading);
+  font-weight: 500;
 }
 
 @utility type-legend {
-  font-family: var(--font-ar-text);
+  @apply face-text;
   font-size: var(--type-legend);
   line-height: var(--type-legend-leading);
-  font-style: normal;
   font-weight: 500;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
 }
 
-@utility type-zone {
-  font-family: var(--font-ui);
-  font-size: var(--type-zone);
-  line-height: var(--type-zone-leading);
-  font-style: normal;
-  font-weight: 600;
-  letter-spacing: normal;
-}
+/* Prices */
 
 @utility type-price {
-  font-family: var(--font-ar-text);
+  @apply face-text;
   font-size: var(--type-price);
   line-height: var(--type-price-leading);
-  font-style: normal;
   font-weight: 700;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
 }
 
 @utility type-price-lg {
-  font-family: var(--font-ar-text);
+  @apply face-text;
   font-size: var(--type-price-lg);
   line-height: var(--type-price-lg-leading);
-  font-style: normal;
   font-weight: 700;
-  letter-spacing: normal;
-  &:where(:lang(en)) {
-    font-family: var(--font-ui);
-  }
 }
 
-@utility type-number-chip {
-  font-family: var(--font-ui);
-  font-size: var(--type-number-chip);
-  line-height: var(--type-number-chip-leading);
-  font-style: normal;
-  font-weight: 700;
-  letter-spacing: normal;
+/* Buttons, links and choices */
+
+@utility type-action {
+  @apply face-text;
+  font-size: var(--type-action);
+  line-height: var(--type-action-leading);
+  font-weight: 600;
 }
 
-@utility type-number-chip-lg {
-  font-family: var(--font-ui);
-  font-size: var(--type-number-chip-lg);
-  line-height: var(--type-number-chip-lg-leading);
-  font-style: normal;
-  font-weight: 700;
-  letter-spacing: normal;
+@utility type-action-lg {
+  @apply face-text;
+  font-size: var(--type-action-lg);
+  line-height: var(--type-action-lg-leading);
+  font-weight: 600;
+}
+
+@utility type-choice {
+  @apply face-brand;
+  font-size: var(--type-choice);
+  line-height: var(--type-choice-leading);
+  font-weight: 600;
+}
+
+@utility type-choice-lg {
+  @apply face-text;
+  font-size: var(--type-choice-lg);
+  line-height: var(--type-choice-lg-leading);
+  font-weight: 600;
+}
+
+@utility type-step {
+  @apply face-brand;
+  font-size: var(--type-step);
+  line-height: var(--type-step-leading);
+  font-weight: 600;
+}
+
+@utility type-step-lg {
+  @apply face-text;
+  font-size: var(--type-step-lg);
+  line-height: var(--type-step-lg-leading);
+  font-weight: 600;
+}
+
+@utility type-option {
+  @apply face-text;
+  font-size: var(--type-option);
+  line-height: var(--type-option-leading);
+  font-weight: 600;
+}
+
+@utility type-option-lg {
+  @apply face-text;
+  font-size: var(--type-option-lg);
+  line-height: var(--type-option-lg-leading);
+  font-weight: 600;
+}
+
+@utility type-provider {
+  @apply face-brand;
+  font-size: var(--type-provider);
+  line-height: var(--type-provider-leading);
+  font-weight: 600;
+}
+
+@utility type-switch {
+  @apply face-text;
+  font-size: var(--type-switch);
+  line-height: var(--type-switch-leading);
+  font-weight: 600;
+}
+
+@utility type-day {
+  @apply face-text;
+  font-size: var(--type-day);
+  line-height: var(--type-day-leading);
+  font-weight: 600;
+}
+
+@utility type-tab {
+  @apply face-text;
+  font-size: var(--type-tab);
+  line-height: var(--type-tab-leading);
+  font-weight: 500;
+}
+
+@utility type-link {
+  @apply face-text;
+  font-size: var(--type-link);
+  line-height: var(--type-link-leading);
+  font-weight: 500;
+}
+
+@utility type-link-sm {
+  @apply face-text;
+  font-size: var(--type-link-sm);
+  line-height: var(--type-link-sm-leading);
+  font-weight: 500;
+}
+
+/* Forms */
+
+@utility type-label {
+  @apply face-text;
+  font-size: var(--type-label);
+  line-height: var(--type-label-leading);
+  font-weight: 600;
+}
+
+@utility type-input {
+  @apply face-plain;
+  font-size: var(--type-input);
+  line-height: var(--type-input-leading);
+  font-weight: 500;
+}
+
+/* The map and station numbers */
+
+@utility type-floor {
+  @apply face-plain;
+  font-size: var(--type-floor);
+  line-height: var(--type-floor-leading);
+  font-weight: 500;
+}
+
+@utility type-zone {
+  @apply face-brand;
+  font-size: var(--type-zone);
+  line-height: var(--type-zone-leading);
+  font-weight: 600;
+}
+
+@utility type-status {
+  @apply face-plain;
+  font-size: var(--type-status);
+  line-height: var(--type-status-leading);
+  font-weight: 600;
 }
 
 @utility type-number-map {
-  font-family: var(--font-ui);
+  @apply face-brand;
   font-size: var(--type-number-map);
   line-height: var(--type-number-map-leading);
-  font-style: normal;
   font-weight: 700;
-  letter-spacing: normal;
+}
+
+@utility type-number-map-lg {
+  @apply face-brand;
+  font-size: var(--type-number-map-lg);
+  line-height: var(--type-number-map-lg-leading);
+  font-weight: 700;
+}
+
+@utility type-number-chip {
+  @apply face-brand;
+  font-size: var(--type-number-chip);
+  line-height: var(--type-number-chip-leading);
+  font-weight: 700;
+}
+
+@utility type-number-chip-lg {
+  @apply face-text;
+  font-size: var(--type-number-chip-lg);
+  line-height: var(--type-number-chip-lg-leading);
+  font-weight: 700;
+}
+
+@utility type-number-tile {
+  @apply face-brand;
+  font-size: var(--type-number-tile);
+  line-height: var(--type-number-tile-leading);
+  font-weight: 700;
+  font-style: italic;
 }
