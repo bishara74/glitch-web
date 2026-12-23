@@ -377,7 +377,7 @@ describe("the word done", () => {
       return "done";
     };
     expect(await runCleanUp(world)).toBe(false);
-    expect(test.read("state")).toContain('"kind": "top-up"');
+    expect(test.read("state").match(/"kind": "top-up"/g)).toHaveLength(2);
   });
 });
 
