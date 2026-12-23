@@ -143,6 +143,20 @@ describe("the offset override", () => {
   });
 });
 
+describe("the offset override near midnight", () => {
+  it("decides the calendar day when nothing is open", () => {
+    // 23:30 by the time zone data, 00:30 by the override, and closed since midnight in both.
+    const hours = schedule({ utcOffsetMinutes: 180 }, { closes: "00:00" });
+    expect(businessDay(at("2026-11-19T21:30:00Z"), hours)).toBe("2026-11-20");
+  });
+
+  it("decides which periods can hold the moment", () => {
+    // 23:05 by the override: the period of the day before still has 10 minutes to go.
+    const hours = schedule({ utcOffsetMinutes: 120 }, { opens: "23:30", closes: "23:15" });
+    expect(isOpen(at("2026-07-15T21:05:00Z"), hours)).toBe(true);
+  });
+});
+
 describe("the business day", () => {
   it.each([
     ["2026-11-19T10:00:00Z", "2026-11-19", "opening"],

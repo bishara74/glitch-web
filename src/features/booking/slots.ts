@@ -30,14 +30,12 @@ export function startTimes(day: Day, context: SlotContext): { start: Date; open:
   const latest = period.closes.getTime() - rules.minMinutes * minute;
 
   const starts: { start: Date; open: boolean }[] = [];
-  // In autumn an hour comes twice. Only its first time is offered: two buttons that both say 01:00
-  // would leave the customer and the counter guessing which one was booked.
-  const shown = new Set<string>();
   for (let time = period.opens.getTime(); time <= latest; time += rules.stepMinutes * minute) {
     const start = new Date(time);
-    const label = clockTime(start, schedule);
-    if (shown.has(label)) continue;
-    shown.add(label);
+    // In autumn an hour comes twice, and only its first coming is offered. A time the clock already
+    // showed an hour ago would leave the customer and the counter guessing which one was booked.
+    const anHourAgo = new Date(time - 60 * minute);
+    if (clockTime(start, schedule) === clockTime(anHourAgo, schedule)) continue;
     starts.push({ start, open: bookable && time >= earliest });
   }
   return starts;

@@ -73,6 +73,12 @@ describe("the days", () => {
     expect(startTimes("2026-11-21", slots)).toEqual([]);
   });
 
+  it("start with the day that the offset override says it is", () => {
+    // 01:30 by the time zone data, but 02:30 and closed by the override.
+    const slots = context("2026-11-19T23:30:00Z", { schedule: { utcOffsetMinutes: 180 } });
+    expect(bookableDays(slots)[0]).toBe("2026-11-20");
+  });
+
   it("cross a clock change without losing or repeating one", () => {
     expect(bookableDays(context("2026-10-22T10:00:00Z")).slice(0, 4)).toEqual([
       ...["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"],
@@ -149,6 +155,17 @@ describe("the start times", () => {
     expect(new Set(shown).size).toBe(shown.length);
   });
 
+  it("never offer the second coming of a time, also when the steps miss the first", () => {
+    // In steps of 2 hours the autumn night has 00:00, then only the second 01:00.
+    const slots = context("2026-10-23T07:00:00Z", { rules: { stepMinutes: 120 } });
+    expect(clocks("2026-10-23", slots).slice(-2)).toEqual(["22:00", "00:00"]);
+  });
+
+  it("are all there on the autumn night when the override says that nothing comes twice", () => {
+    const slots = context("2026-10-23T07:00:00Z", { schedule: { utcOffsetMinutes: 120 } });
+    expect(clocks("2026-10-23", slots)).toEqual(evening);
+  });
+
   it("follow the offset override", () => {
     const slots = context(morning, { schedule: { utcOffsetMinutes: 180 } });
     expect(clocks("2026-11-19", slots)).toEqual(evening);
@@ -161,6 +178,13 @@ describe("the default window", () => {
     expect(defaultWindow(context("2026-11-19T17:20:00Z"))).toEqual({
       start: at("2026-11-19T18:00:00Z"),
       end: at("2026-11-19T19:00:00Z"),
+    });
+  });
+
+  it("lasts the shortest booking, not one step", () => {
+    expect(defaultWindow(context("2026-11-19T17:20:00Z", { rules: { stepMinutes: 30 } }))).toEqual({
+      start: at("2026-11-19T17:30:00Z"),
+      end: at("2026-11-19T18:30:00Z"),
     });
   });
 
