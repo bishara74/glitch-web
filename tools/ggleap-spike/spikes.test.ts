@@ -164,6 +164,17 @@ describe("a lost answer", () => {
   });
 });
 
+it("refunds both top-ups when ggLeap goes on calling a refunded sale paid", async () => {
+  const test = create({ answers: yes() });
+  test.onAnswer((path, body) => {
+    if (path !== "transactions/history") return body;
+    const { Transactions } = body as { Transactions: object[] };
+    return { Transactions: Transactions.map((sale) => ({ ...sale, Status: "Paid" })) };
+  });
+  expect(await runSpike(test.world, spike("S10"), options)).toBe(true);
+  expect(await leftovers(test)).toEqual(nothing);
+});
+
 it("says what a person has to do when the clean-up fails, and can try again", async () => {
   const test = create({ answers: yes() });
   await test.control("fail", { endpoint: "bookings/delete", status: 503, count: 50 });
