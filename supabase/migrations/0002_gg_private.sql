@@ -60,7 +60,9 @@ begin
     return query select 'use'::text, auth.jwt, null::text, null::timestamptz;
   elsif auth.lease_until > now_at then
     return query select case when auth.lease_id is null then 'failed' else 'wait' end, null::text,
-      auth.failure, auth.lease_until;
+      auth.failure,
+      -- After a 429 the pause of the limiter is the longer wait.
+      greatest(auth.lease_until, (select l.paused_until from private.gg_limiter l where l.id = 1));
   else
     -- Longer than a sign-in may take (8 seconds), and short enough if its holder dies.
     update private.gg_auth a

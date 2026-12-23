@@ -101,6 +101,22 @@ describe("the token", () => {
     expect(world.clock.waits).toEqual([]);
   });
 
+  it("gives the lease back at once when the sign-in could not even be counted", async () => {
+    const { store } = createWorld(db);
+    let isDown = true;
+    const world = createWorld(db, {
+      store: {
+        ...store,
+        takeCall: (...args) =>
+          isDown ? Promise.reject(new Error("no database")) : store.takeCall(...args),
+      },
+    });
+    expect(await world.api.getMachines(person)).toMatchObject({ error: { kind: "server" } });
+    isDown = false;
+    expect((await world.api.getMachines(person)).ok).toBe(true);
+    expect(world.clock.waits).toEqual([]);
+  });
+
   it("works when the new token cannot be saved", async () => {
     const { store } = createWorld(db);
     const saveToken = () => Promise.reject(new Error("no database"));
@@ -500,6 +516,25 @@ describe("what goes out", () => {
       expect(world.sent).toEqual([]);
     },
   );
+
+  it("nothing without a correlation id where one is needed, whatever the types say", async () => {
+    const world = createWorld(db);
+    const options = person as typeof form;
+    const refused = { ok: false, error: { kind: "validation", fields: ["correlationId"] } };
+    expect(await world.api.addBalance(topUp, options)).toMatchObject(refused);
+    const User = { Username: "lina", Password: "pw" };
+    expect(await world.api.createUser({ User }, options)).toMatchObject(refused);
+    expect(world.sent).toEqual([]);
+  });
+
+  it("no sign-up with a text too long to clean out of a log", async () => {
+    const world = createWorld(db);
+    for (const long of [{ Notes: "é".repeat(1001) }, { Password: "é".repeat(129) }]) {
+      const answer = await world.api.createUser({ User: { Username: "lina", ...long } }, form);
+      expect(answer).toMatchObject({ ok: false, error: { kind: "validation" } });
+    }
+    expect(world.sent).toEqual([]);
+  });
 
   it("nothing to the address of a redirect", async () => {
     const reached: string[] = [];

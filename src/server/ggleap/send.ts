@@ -4,7 +4,7 @@ import type { GgleapDeps } from "./deps";
 import { errorFromAnswer, refuse, type GgleapError, type GgleapResult } from "./errors";
 import { report } from "./log";
 import { readText } from "./read-text";
-import { describeBody, privateValues, redactText } from "./redact";
+import { describeBody, privateValues, redactText, safePath } from "./redact";
 import { endpoints, type EndpointName, type GgLeapRequest, type GgLeapResponse } from "./schemas";
 import type { Priority } from "./store";
 
@@ -141,7 +141,7 @@ export function createSend(deps: GgleapDeps): Send {
           size,
           problems: (parsed.error?.issues ?? [])
             .slice(0, 10)
-            .map((issue) => redactText(`${issue.path.join(".")}: ${issue.message}`, hide)),
+            .map((issue) => redactText(`${safePath(issue.path)}: ${issue.message}`, hide)),
           body: describe(body.value),
         },
       }));

@@ -142,6 +142,17 @@ describe("giving the lease back", () => {
   });
 });
 
+it("after a 429 on the sign-in, later callers hear of the whole pause", async () => {
+  const { store } = setUp();
+  const lease = randomUUID();
+  await store.acquireToken(lease);
+  const retry_at = await store.pause("rate_limited");
+  await store.releaseToken(lease, "rate_limited");
+  expect(retry_at).toEqual(new Date(NOON + 62 * SECOND));
+  const failed = { verdict: "failed", failure: "rate_limited", retry_at };
+  expect(await store.acquireToken(randomUUID())).toEqual(failed);
+});
+
 describe("the call limiter", () => {
   const live = "machines/get-all";
   const auth = "authorization/public-api/auth";

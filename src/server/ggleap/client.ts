@@ -3,6 +3,7 @@ import { refuse, type GgleapResult } from "./errors";
 import { report } from "./log";
 import { redactText } from "./redact";
 import {
+  correlationIdEndpoints,
   endpoints,
   type CorrelationIdEndpoint,
   type EndpointName,
@@ -60,9 +61,13 @@ export function createCall(deps: GgleapDeps): Call {
       return refuse("validation", "Not sent: the request does not fit its schema", { fields });
     }
 
-    if (correlationId !== undefined && !usableId.test(correlationId)) {
+    // Checked here too: a caller can get past the types, and without an id a top-up is not safe.
+    const needsId = correlationIdEndpoints.some((name) => name === endpoint);
+    if (correlationId === undefined ? needsId : !usableId.test(correlationId)) {
       const fields = ["correlationId"];
-      return refuse("validation", "Not sent: the correlation id cannot be a header", { fields });
+      return refuse("validation", "Not sent: the correlation id is missing or cannot be a header", {
+        fields,
+      });
     }
 
     const { kind } = endpoints[endpoint];

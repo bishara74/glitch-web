@@ -334,11 +334,12 @@ const createUserRequest = z.strictObject({
     Username: z.string().min(1).max(30),
     FirstName: z.string().max(30).nullish(),
     LastName: z.string().max(30).nullish(),
-    Password: z.string().nullish(),
-    Phone: z.string().nullish(),
+    // The bounds are ours: long enough for anyone, short enough to clean out of a log.
+    Password: z.string().max(128).nullish(),
+    Phone: z.string().max(32).nullish(),
     Email: z.email().optional(),
     Birthdate: utcDateTime.nullish(),
-    Notes: z.string().nullish(),
+    Notes: z.string().max(1000).nullish(),
   }),
 });
 /**
@@ -356,7 +357,7 @@ const resetPasswordRequest = z.strictObject({
   Uuid: id,
   /** 5 minutes to 7 days; 60 when left out. */
   ExpiresInMinutes: z.int().nullish(),
-  TemporaryPassword: z.string().min(1),
+  TemporaryPassword: z.string().min(1).max(128),
 });
 /** A failure arrives here, with status 200 (GUESS S9). */
 const resetPasswordResponse = z.object({
