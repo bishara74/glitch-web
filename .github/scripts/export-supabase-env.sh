@@ -3,7 +3,11 @@
 # Every value is masked in the log before it is used.
 set -euo pipefail
 
-status=$(supabase status --output json 2> /dev/null)
+# Its own error text is dropped, because it could hold a key.
+status=$(supabase status --output json 2> /dev/null) || {
+  echo "::error::supabase status failed, so later steps would have no address or keys. Is the stack running?"
+  exit 1
+}
 
 export_value() {
   local name=$1 field=$2 value

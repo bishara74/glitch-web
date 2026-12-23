@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { isSupabaseSecret } from "./supabase-key";
 
 export { publicEnv } from "./env.public";
 
@@ -25,19 +26,6 @@ const ggLeapUrl = url(
     protocol === "https:" ||
     (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname)),
 );
-
-/** True for `sb_secret_…` keys and for old-style keys: JWTs with the role `service_role`. */
-function isSupabaseSecret(key: string): boolean {
-  if (key.startsWith("sb_secret_")) return true;
-  try {
-    const payload: unknown = JSON.parse(
-      Buffer.from(key.split(".")[1] ?? "", "base64url").toString("utf8"),
-    );
-    return z.object({ role: z.literal("service_role") }).safeParse(payload).success;
-  } catch {
-    return false; // Not a JWT.
-  }
-}
 
 const emailList = z
   .string()

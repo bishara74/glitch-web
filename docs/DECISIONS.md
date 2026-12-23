@@ -46,3 +46,5 @@ One or two lines each, newest last.
 - 2026-12-23 · The fake's control routes are open on Preview: it holds only invented data, and `FAKE_GGLEAP=1` is refused in production.
 - 2026-12-23 · The fake ignores `X-Correlation-Id` on `/users/add-balance` until a control call turns replay on. A blind retry then pays twice, so tests can prove that we never do one. S10 shows what ggLeap really does.
 - 2026-12-23 · T-011: customers in the fake have `+1 202 555 01xx` numbers, which are reserved for fiction, because every +970 mobile form may belong to someone.
+- 2026-12-23 · `.gitleaks.toml` adds two rules to gitleaks' own: Supabase `sb_secret_` keys, and Postgres addresses with a password unless they point at localhost, 127.0.0.1 or [::1]. Also let through: a password that is a `${VARIABLE}`, and the made-up addresses in `local-address.test.ts`.
+- 2026-12-23 · `next.config.ts` refuses a secret key in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` whenever it loads, so `next dev` and `next start` stop too, not just the build. The rule lives in `src/lib/supabase-key.ts`, because `env.ts` is server-only.
