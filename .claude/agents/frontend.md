@@ -1,7 +1,8 @@
 ---
 name: frontend
 description: "Builds GLITCH's screens, UI pieces, fonts, tokens and both languages. Use for anything the customer or staff sees."
-model: inherit
+model: sonnet
+effort: medium
 isolation: worktree
 disallowedTools: Agent, SendMessage
 ---

@@ -21,9 +21,9 @@ describe("the map equals the approved design", () => {
   it("in the world, the plates and the floor labels", () => {
     const { u } = english;
     expect(world).toEqual({ w: english.W, h: english.H });
-    expect(plates[0]).toMatchObject({ x: 0, y: 28, w: 358, h: 600, label: { x: 0, y: 0 } });
+    expect(plates[0]).toMatchObject({ x: 0, y: 28, w: 358, h: 680, label: { x: 0, y: 0 } });
     expect(plates[1]).toMatchObject({ x: u.x, y: u.y, label: { x: u.lx, y: u.ly } });
-    expect(html.match(/width: 358px; height: 600px; background/g)).toHaveLength(2);
+    expect(html.match(/width: 358px; height: 680px; background/g)).toHaveLength(2);
   });
 
   it("in every zone, its bracket and its name", () => {
@@ -53,6 +53,7 @@ describe("the map equals the approved design", () => {
       const powerOrder = seen.get(zone) ?? 0;
       seen.set(zone, powerOrder + 1);
       const { w, h, tv, desk, back, armA, armB, seat, beam, nx, ny } = station;
+      const { wheel, couch, seams, bean, beanFold } = station;
       expect(station.vb).toBe(`0 0 ${w} ${h}`);
       return {
         label: station.num,
@@ -61,17 +62,19 @@ describe("the map equals the approved design", () => {
         powerOrder,
         // The source draws an empty desk where there is none.
         glyph: {
-          ...{ w, h, screen: tv, desk: desk.w > 0 ? desk : null, back, armA, armB, seat, beam },
+          ...{ w, h, screen: tv, desk: desk.w > 0 ? desk : null, seat, beam },
+          frame: couch ? [] : [back, armA, armB],
           number: { x: nx, y: ny },
-          ...(zone.startsWith("VIP PS5") && { statusTag: { x: 60, y: 208 } }),
+          ...(wheel && { wheel }),
+          ...(couch && { room: { couch, seams, bean, beanFold, statusTag: { x: 105, y: 188 } } }),
         },
       };
     });
-    expect(english.upperStations[0]?.pillStyle).toContain("left: 60px; top: 208px");
+    expect(english.upperStations[0]?.pillStyle).toContain("left: 105px; top: 188px");
     expect(
       stations.map(({ label, zone, x, y, powerOrder, glyph }) => ({
         label,
-        zone: en.map.zoneNames[zone],
+        zone: zone === "racing" ? en.map.racingLong : en.map.zoneNames[zone],
         place: [x, y],
         powerOrder,
         glyph,
@@ -84,8 +87,8 @@ describe("the furniture equals the approved design", () => {
   /** What each look stands for in the source. */
   const paints: Record<FurnitureLook, { fill: string; stroke: string }> = {
     wall: { fill: "none", stroke: "#6E7E85" },
-    opening: { fill: "#0E1416", stroke: "none" },
     area: { fill: "none", stroke: "#2E3B40" },
+    screen: { fill: "#4A575C", stroke: "none" },
     solid: { fill: "#2E3B40", stroke: "none" },
     outline: { fill: "none", stroke: "#4A575C" },
     contour: { fill: "none", stroke: "#2E3B40" },
