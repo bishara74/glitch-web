@@ -152,8 +152,18 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Role changes take turns. Two owners demoting each other would otherwise both pass the checks
+  -- below; the one who waits here is checked again afterwards, against the new roles.
+  perform 1 from public.profiles where role = 'owner' order by id for no key update;
+
   if not private.is_owner() then
     raise exception 'only an owner can change roles' using errcode = 'insufficient_privilege';
+  end if;
+  if new_role <> 'owner' and not exists (
+    select 1 from public.profiles
+    where role = 'owner' and deleted_at is null and id <> profile_id
+  ) then
+    raise exception 'the last owner must stay an owner' using errcode = 'restrict_violation';
   end if;
   update public.profiles set role = new_role where id = profile_id;
   if not found then

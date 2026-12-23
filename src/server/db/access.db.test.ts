@@ -241,6 +241,22 @@ describe("roles", () => {
     await expect(db.as(people.owner, change, [unknown])).rejects.toMatchObject({ code: "P0002" });
   });
 
+  it("the last active owner stays an owner", async () => {
+    const { owner } = people;
+    // A deleted owner does not count as another one.
+    await db.admin("update public.profiles set role = 'customer' where id <> $1", [owner.id]);
+    const deleted = await db.createPerson("owner");
+    await db.admin("update public.profiles set deleted_at = now() where id = $1", [deleted.id]);
+
+    await expect(db.as(owner, change, [owner.id])).rejects.toMatchObject({ code: "23001" });
+    expect(await roleOf(owner)).toBe("owner");
+
+    const second = await db.createPerson("owner");
+    await db.as(owner, change, [owner.id]);
+    expect(await roleOf(owner)).toBe("staff");
+    await expect(db.as(second, change, [second.id])).rejects.toMatchObject({ code: "23001" });
+  });
+
   it("a role in the editable sign-up data counts for nothing", async () => {
     const pretender = await db.createPerson("customer", { role: "owner", full_name: "Sami" });
     expect(await roleOf(pretender)).toBe("customer");
