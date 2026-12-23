@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { locales } from "@/i18n/locales";
 import { type Box, compare, type Pixels } from "./compare";
+import { findGaps } from "./coverage";
 import { designFolder, readPicture } from "./pictures";
 import { screens } from "./screens";
 
@@ -71,10 +72,18 @@ describe("comparing two pictures", () => {
     expect(compare(lined, page).boxes).toEqual([box]);
   });
 
-  it("reports two dark greys that are hard to tell apart by eye", () => {
+  it.each([
+    ["the rug and the plate", [0x14, 0x1c, 0x1f], night],
+    ["the dimmed room and the page", [0x10, 0x17, 0x1a], night],
+    ["a picked zone and a lit VIP zone", [0x1f, 0x1e, 0x14], [0x23, 0x22, 0x15]],
+  ])("tells the fills of %s apart", (_, one, other) => {
+    const whole = { x: 0, y: 0, w: 100, h: 60 };
     const box = { x: 20, y: 10, w: 40, h: 20 };
-    const rug = painted(page, box, [0x14, 0x1c, 0x1f]);
-    expect(compare(page, rug)).toMatchObject({ count: 80 * 40, boxes: [box] });
+    const plain = painted(empty, whole, other);
+    expect(compare(plain, painted(plain, box, one))).toMatchObject({
+      count: 80 * 40,
+      boxes: [box],
+    });
   });
 
   it("lets smoothed edges and rounding pass", () => {
@@ -96,4 +105,14 @@ it("every screen in the list has its picture in both languages", () => {
     locales.map((locale) => `${designFolder}/${picture.replace("*", locale)}.png`),
   );
   expect(files.filter((file) => !existsSync(file))).toEqual([]);
+});
+
+it("names the pictures without an entry, and those compared only in part", () => {
+  const files = ["a-01", "b-02", "c-03"].flatMap((name) =>
+    locales.map((locale) => `phone-${locale}-${name}.png`),
+  );
+  const crop = { x: 0, y: 0, w: 10, h: 10 };
+  expect(findGaps(files, [{ picture: "phone-*-a-01" }, { picture: "phone-*-b-02", crop }])).toEqual(
+    { missing: ["phone-*-c-03"], onlyPart: ["phone-*-b-02"] },
+  );
 });
