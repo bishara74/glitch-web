@@ -49,6 +49,7 @@ describe("every table and function", () => {
       "map_status SELECT",
       "opening_hours SELECT",
       "settings_public SELECT",
+      "station_busy SELECT",
       "station_live SELECT",
       "stations SELECT",
       "zones SELECT",
@@ -72,11 +73,25 @@ describe("every table and function", () => {
       "settings SELECT",
       "settings UPDATE",
       "settings_public SELECT",
+      "station_busy SELECT",
       "station_live SELECT",
+      "station_occupancy SELECT",
       "stations SELECT",
       "stations UPDATE (active, device, ggleap_device_uuid, label, zone_id)",
       "zones SELECT",
       "zones UPDATE (device, floor, name_ar, name_en, tier, whole_room)",
+    ]);
+  });
+
+  // A deletion is sent to everybody, past Row Level Security, and every change is paid for.
+  it("puts only the two tables of the map on Realtime", async () => {
+    const published = await rowsOf(
+      `select pubname || ' ' || schemaname || '.' || tablename as line
+       from pg_publication_tables where schemaname <> 'realtime' order by line`,
+    );
+    expect(published).toEqual([
+      { line: "supabase_realtime public.station_busy" },
+      { line: "supabase_realtime public.station_live" },
     ]);
   });
 
