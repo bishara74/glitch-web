@@ -48,6 +48,8 @@ For the real runs, the line that starts with `Target:` must say **the REAL ggLea
 
 If a script asks which PC or console, type its number. You can also name it: `pnpm spike S1 --pc="PC 1"` or `pnpm spike S4 --console="PS5 1"`.
 
+**S10 and money:** nobody may add money to `glitch_test` while S10 runs or before its clean-up is finished. The script could then refund the wrong 1 ILS.
+
 `(waiting 62 s: at most 20 calls a minute)` is normal.
 
 Most questions want a number from a list. What you write in your own words stays in the private folder `fixtures/ggleap/raw-private` on your computer, in `notes.json`. Never type the token.
