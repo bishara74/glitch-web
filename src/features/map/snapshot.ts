@@ -3,9 +3,6 @@ import type { DeviceBookingRules } from "@/features/booking/rules";
 import type { Day, Schedule } from "@/lib/time";
 import { stations, zones, type StationId, type ZoneId } from "./geometry";
 
-// R1 exists in the database before T-015 draws it. The map server and feed already know its ids.
-export type MapStationId = StationId | "race-1";
-export type MapZoneId = ZoneId | "racing";
 export type ZonePrice = { ils: number; unit: "person-hour" | "seat-half-hour" };
 
 /** Everything the map needs, as of one moment. All times are ISO texts in UTC. */
@@ -16,14 +13,14 @@ export type MapSnapshot = {
   liveAt: string | null;
   /** A station that was never synced has no entry. */
   live: Partial<
-    Record<MapStationId, { state: "free" | "playing" | "offline"; busyUntil: string | null }>
+    Record<StationId, { state: "free" | "playing" | "offline"; busyUntil: string | null }>
   >;
   /** What has not ended yet, the earliest first. */
-  busy: { id: string; stationId: MapStationId; from: string; to: string }[];
+  busy: { id: string; stationId: StationId; from: string; to: string }[];
   /** Inactive, or not linked to a ggLeap device. */
-  closedStations: MapStationId[];
+  closedStations: StationId[];
   /** The price and billing unit for each zone. R1 is priced per seat per half hour. */
-  prices: Record<MapZoneId, ZonePrice>;
+  prices: Record<ZoneId, ZonePrice>;
   rules: DeviceBookingRules;
   schedule: Schedule;
 };
@@ -34,8 +31,8 @@ export const snapshotMaxAgeSeconds = 5;
 const idsOf = <Id extends string>(list: readonly { id: Id }[]) =>
   z.enum(Object.fromEntries(list.map(({ id }) => [id, id])) as { [Key in Id]: Key });
 
-export const stationId = idsOf<MapStationId>([...stations, { id: "race-1" }]);
-const zoneId = idsOf<MapZoneId>([...zones, { id: "racing" }]);
+export const stationId = idsOf<StationId>(stations);
+const zoneId = idsOf<ZoneId>(zones);
 
 /** Postgres writes "+00:00" and microseconds. All ours look alike, so they can be compared as text. */
 export const isoTime = z.iso

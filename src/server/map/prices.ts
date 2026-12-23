@@ -1,11 +1,12 @@
 import "server-only";
-import type { MapZoneId, ZonePrice } from "@/features/map/snapshot";
+import type { ZoneId } from "@/features/map/geometry";
+import type { ZonePrice } from "@/features/map/snapshot";
 
 /**
  * The owner's sample prices, in shekels (OWNER-DECISIONS Q4 and Racing seat). Only the map's
  * snapshot reads them until there is a table for them.
  */
-export const prices: Record<MapZoneId, ZonePrice> = {
+export const prices: Record<ZoneId, ZonePrice> = {
   "pc-regular": { ils: 8, unit: "person-hour" },
   "pc-vip-1": { ils: 12, unit: "person-hour" },
   "pc-vip-2": { ils: 12, unit: "person-hour" },

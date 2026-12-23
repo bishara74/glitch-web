@@ -2,10 +2,16 @@ import sharp from "sharp";
 import { type Box, type Difference, type Pixels, scale } from "./compare";
 
 export const designFolder = "docs/design/screens";
+export const mapFolder = "docs/design/map";
 export const outputFolder = "design-compare";
 
 const marker = [255, 0, 200] as const;
 const gap = 24;
+
+/** The approved picture with this name: those of whole screens begin with the device. */
+export function designFile(name: string): string {
+  return `${/^(?:phone|desktop)-/.test(name) ? designFolder : mapFolder}/${name}.png`;
+}
 
 /** Reads a PNG, or only a part of it given in CSS pixels. */
 export async function readPicture(file: string | Buffer, crop?: Box): Promise<Pixels> {

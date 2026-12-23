@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { designFolder } from "./pictures";
+import { designFolder, mapFolder } from "./pictures";
 import { type Screen, screens } from "./screens";
 
 /** What the list leaves out, by picture: * stands for the language, as in the list itself. */
@@ -19,7 +19,10 @@ export function findGaps(files: string[], list: Pick<Screen, "picture" | "crop">
 
 /** Playwright calls this when a run ends, also when the run was only for some of the pictures. */
 export default function printGaps(): void {
-  const { missing, onlyPart } = findGaps(readdirSync(designFolder), screens);
+  const { missing, onlyPart } = findGaps(
+    [designFolder, mapFolder].flatMap((folder) => readdirSync(folder)),
+    screens,
+  );
   const print = (title: string, names: string[]) => {
     if (names.length > 0) console.log([`\n${title}: ${names.length}`, ...names].join("\n  "));
   };

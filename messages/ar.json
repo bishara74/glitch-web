@@ -61,9 +61,11 @@
       "pc-vip-1": "VIP 1",
       "pc-vip-2": "VIP 2",
       "ps5-regular": "PS5 عادي",
+      "racing": "سباق",
       "ps5-vip-1": "VIP PS5 1",
       "ps5-vip-2": "VIP PS5 2"
     },
+    "racingLong": "سباق",
     "showZone": "اعرض {zone}",
     "station": "محطة {number}، {zone}، {state}",
     "stateFree": "فاضية",
@@ -71,7 +73,9 @@
     "stateBookedAt": "محجوزة {range}",
     "statePlaying": "عم يلعب حدا",
     "statePlayingUntil": "عم يلعب حدا · بتفضى {time}",
-    "statePicked": "اخترتها"
+    "statePicked": "اخترتها",
+    "tagBooked": "محجوزة",
+    "tagPlaying": "عم يلعب حدا"
   },
   "book": {
     "title": "اختار محطتك",
