@@ -1,0 +1,148 @@
+/*
+ * GLITCH design tokens. The values come from docs/design/tokens.json, and tokens.test.ts fails
+ * when the two differ. This is the only file that may hold a raw colour.
+ *
+ * Night is the only theme in use. The day values are kept ready under [data-theme="day"].
+ */
+
+@theme static {
+  /* Only the brand exists: no default palette, corners, shadows, typefaces or sizes. */
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+
+  --color-amber: #fdad07;
+  --color-charcoal: #1e282c;
+  --color-night: #0e1416;
+  --color-metal: #3a464b;
+  --color-white: #ffffff;
+  --color-bg: var(--color-night);
+  --color-surface: var(--color-charcoal);
+  --color-surface-raised: #26343a;
+  --color-ink: var(--color-white);
+  --color-ink-muted: #a7b2b7;
+  --color-on-amber: var(--color-charcoal);
+  --color-line: #6e7e85;
+  --color-line-quiet: #2e3b40;
+  --color-hatch: #3a464b;
+  --color-danger: #f05a4a;
+
+  /*
+   * space-1 to space-12 of the design are p-1 to p-12 here, 4px a step. In px on purpose: text
+   * grows to 200%, the gaps stay, and a 320px phone keeps its room for words.
+   */
+  --spacing: 4px;
+
+  --radius-0: 0px;
+  --radius-1: 2px;
+
+  /* Kept behind a variable, because Tailwind copies a literal shadow into the class. */
+  --shadow-glow-zone: var(--glow-zone);
+  --shadow-sheet: var(--sheet);
+}
+
+/*
+ * The --font-* names on the right are set on <html> by src/fonts/index.ts. The headline stacks
+ * add IBM Plex to the design file's, as the canvas does: the other two typefaces have no ₪.
+ */
+@theme inline static {
+  --font-display:
+    var(--font-chakra-petch), var(--font-noto-kufi-arabic), var(--font-ibm-plex-sans-arabic),
+    sans-serif;
+  --font-ui: var(--font-chakra-petch), var(--font-ibm-plex-sans-arabic), sans-serif;
+  --font-ar-display:
+    var(--font-noto-kufi-arabic), var(--font-chakra-petch), var(--font-ibm-plex-sans-arabic),
+    sans-serif;
+  --font-ar-text: var(--font-ibm-plex-sans-arabic), var(--font-chakra-petch), sans-serif;
+}
+
+:root {
+  --glow-zone: 0 0 0 2px #fdad07, 0 0 28px 2px rgba(253, 173, 7, 0.35);
+  --sheet: 0 -12px 32px rgba(0, 0, 0, 0.45);
+
+  --cut-sm: 6px;
+  --cut-md: 10px;
+  --cut-lg: 16px;
+}
+
+/* Text size and line height of each type style. type.css turns them into type-* classes. */
+:root {
+  --type-display-en: 2.5rem;
+  --type-display-en-leading: 2.5rem;
+  --type-title-en: 1.375rem;
+  --type-title-en-leading: 1.75rem;
+  --type-ui-en: 1rem;
+  --type-ui-en-leading: 1.375rem;
+  --type-small-en: 0.8125rem;
+  --type-small-en-leading: 1.125rem;
+  --type-number: 0.9375rem;
+  --type-number-leading: 0.9375rem;
+  --type-display-ar: 2.125rem;
+  --type-display-ar-leading: 3.25rem;
+  --type-title-ar: 1.25rem;
+  --type-title-ar-leading: 2rem;
+  --type-ui-ar: 1rem;
+  --type-ui-ar-leading: 1.625rem;
+  --type-small-ar: 0.8125rem;
+  --type-small-ar-leading: 1.375rem;
+}
+
+/*
+ * From the canvas: text sizes the approved screens use and tokens.json does not list.
+ */
+:root {
+  --type-hero: 2.5rem;
+  --type-hero-leading: 1.5;
+  --type-hero-leading-en: 1;
+  --type-headline: 1.75rem;
+  --type-headline-leading: 2.75rem;
+  --type-sheet-title: 1.375rem;
+  --type-sheet-title-leading: 2.125rem;
+  --type-panel-title: 1.375rem;
+  --type-panel-title-leading: 1.75rem;
+  --type-subheading: 1.125rem;
+  --type-subheading-leading: 1.875rem;
+  --type-lead: 1.0625rem;
+  --type-lead-leading: 1.75rem;
+  --type-action: 1.0625rem;
+  --type-action-leading: 1.5rem;
+  --type-body: 0.9375rem;
+  --type-body-leading: 1.5rem;
+  --type-note: 0.875rem;
+  --type-note-leading: 1.375rem;
+  --type-legend: 0.75rem;
+  --type-legend-leading: 1.125rem;
+  --type-zone: 0.75rem;
+  --type-zone-leading: 1rem;
+  --type-price: 1.5rem;
+  --type-price-leading: 2rem;
+  --type-price-lg: 1.625rem;
+  --type-price-lg-leading: 2rem;
+  --type-number-chip: 1.125rem;
+  --type-number-chip-leading: 1;
+  --type-number-chip-lg: 1.25rem;
+  --type-number-chip-lg-leading: 1;
+  --type-number-map: 0.8125rem;
+  --type-number-map-leading: 1rem;
+}
+
+[data-theme="day"] {
+  --color-bg: #f2f4f5;
+  --color-surface: #ffffff;
+  --color-surface-raised: #e6eaec;
+  --color-ink: var(--color-charcoal);
+  --color-ink-muted: #55636a;
+  --color-on-amber: var(--color-charcoal);
+  --color-line: #5f6e74;
+  --color-line-quiet: #d5dbde;
+  --color-hatch: #b9c2c6;
+  --color-danger: #b42318;
+
+  --glow-zone: 0 0 0 2px #fdad07, 0 0 20px 2px rgba(253, 173, 7, 0.3);
+  --sheet: 0 -12px 32px rgba(30, 40, 44, 0.18);
+}

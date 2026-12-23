@@ -1,0 +1,308 @@
+/*
+ * Type styles. Sizes live in tokens.css, in rem so text follows the reader's text size.
+ * Each style sets every property, so one style inside another never inherits half of it.
+ *
+ * Never the font shorthand: Tailwind would write it after its own classes, and font-semibold or
+ * leading-* beside a type style would do nothing.
+ */
+
+@utility type-display-en {
+  font-family: var(--font-display);
+  font-size: var(--type-display-en);
+  line-height: var(--type-display-en-leading);
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@utility type-title-en {
+  font-family: var(--font-ui);
+  font-size: var(--type-title-en);
+  line-height: var(--type-title-en-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+@utility type-ui-en {
+  font-family: var(--font-ui);
+  font-size: var(--type-ui-en);
+  line-height: var(--type-ui-en-leading);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+@utility type-small-en {
+  font-family: var(--font-ui);
+  font-size: var(--type-small-en);
+  line-height: var(--type-small-en-leading);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+@utility type-number {
+  font-family: var(--font-ui);
+  font-size: var(--type-number);
+  line-height: var(--type-number-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+@utility type-display-ar {
+  font-family: var(--font-ar-display);
+  font-size: var(--type-display-ar);
+  line-height: var(--type-display-ar-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+@utility type-title-ar {
+  font-family: var(--font-ar-display);
+  font-size: var(--type-title-ar);
+  line-height: var(--type-title-ar-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+@utility type-ui-ar {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-ui-ar);
+  line-height: var(--type-ui-ar-leading);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+@utility type-small-ar {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-small-ar);
+  line-height: var(--type-small-ar-leading);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+/*
+ * The everyday styles: Arabic, or English where the page (or the nearest lang) is English.
+ * :where() keeps them as easy to override in English as in Arabic.
+ */
+@utility type-display {
+  @apply type-display-ar;
+  &:where(:lang(en)) {
+    @apply type-display-en;
+  }
+}
+
+@utility type-title {
+  @apply type-title-ar;
+  &:where(:lang(en)) {
+    @apply type-title-en;
+  }
+}
+
+@utility type-ui {
+  @apply type-ui-ar;
+  &:where(:lang(en)) {
+    @apply type-ui-en;
+  }
+}
+
+@utility type-small {
+  @apply type-small-ar;
+  &:where(:lang(en)) {
+    @apply type-small-en;
+  }
+}
+
+/* From the canvas. One size for both languages; the typeface follows the language. */
+
+@utility type-hero {
+  font-family: var(--font-ar-display);
+  font-size: var(--type-hero);
+  line-height: var(--type-hero-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-display);
+    font-style: italic;
+    line-height: var(--type-hero-leading-en);
+    letter-spacing: -0.01em;
+  }
+}
+
+@utility type-headline {
+  font-family: var(--font-ar-display);
+  font-size: var(--type-headline);
+  line-height: var(--type-headline-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-display);
+    font-style: italic;
+  }
+}
+
+@utility type-sheet-title {
+  font-family: var(--font-ar-display);
+  font-size: var(--type-sheet-title);
+  line-height: var(--type-sheet-title-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-display);
+    font-style: italic;
+  }
+}
+
+@utility type-panel-title {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-panel-title);
+  line-height: var(--type-panel-title-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-subheading {
+  font-family: var(--font-ar-display);
+  font-size: var(--type-subheading);
+  line-height: var(--type-subheading-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-display);
+    font-style: italic;
+  }
+}
+
+@utility type-lead {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-lead);
+  line-height: var(--type-lead-leading);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-action {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-action);
+  line-height: var(--type-action-leading);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-body {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-body);
+  line-height: var(--type-body-leading);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-note {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-note);
+  line-height: var(--type-note-leading);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-legend {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-legend);
+  line-height: var(--type-legend-leading);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-zone {
+  font-family: var(--font-ui);
+  font-size: var(--type-zone);
+  line-height: var(--type-zone-leading);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+@utility type-price {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-price);
+  line-height: var(--type-price-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-price-lg {
+  font-family: var(--font-ar-text);
+  font-size: var(--type-price-lg);
+  line-height: var(--type-price-lg-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+  &:where(:lang(en)) {
+    font-family: var(--font-ui);
+  }
+}
+
+@utility type-number-chip {
+  font-family: var(--font-ui);
+  font-size: var(--type-number-chip);
+  line-height: var(--type-number-chip-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+@utility type-number-chip-lg {
+  font-family: var(--font-ui);
+  font-size: var(--type-number-chip-lg);
+  line-height: var(--type-number-chip-lg-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+@utility type-number-map {
+  font-family: var(--font-ui);
+  font-size: var(--type-number-map);
+  line-height: var(--type-number-map-leading);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: normal;
+}
