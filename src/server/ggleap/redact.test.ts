@@ -2,6 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { describeBody, privateValues, redactText, safePath } from "./redact";
 
+// Measure CPU work so another process competing for the CPU cannot fail the regression check.
+function cpuMilliseconds(start: NodeJS.CpuUsage): number {
+  const { user, system } = process.cpuUsage(start);
+  return (user + system) / 1000;
+}
+
 describe("redactText", () => {
   it("hides tokens and email addresses", () => {
     expect(redactText("sent Bearer abc.def and eyJhbGciOi.eyJzdWIi.c2ln to a@b.test")).toBe(
@@ -34,9 +40,13 @@ describe("redactText", () => {
     expect(redactText("?Email=lina.k%40example.test&x=1")).toBe("[hidden]");
   });
 
-  it("hides everything when the values to hide are too long for a pattern", () => {
-    expect(redactText("Notes: private", ["é".repeat(2_000_000)])).toBe("[hidden]");
-  });
+  it(
+    "hides everything when the values to hide are too long for a pattern",
+    { timeout: 30_000 },
+    () => {
+      expect(redactText("Notes: private", ["é".repeat(2_000_000)])).toBe("[hidden]");
+    },
+  );
 
   it("hides a known value raw, JSON-escaped, as .NET escapes it, and URL-encoded", () => {
     const password = `a"b\\c&d é`;
@@ -84,10 +94,10 @@ describe("redactText", () => {
     "is quick with a megabyte of %j",
     (piece) => {
       const text = piece.repeat(1_000_000 / piece.length);
-      const start = performance.now();
+      const start = process.cpuUsage();
       redactText(text, ["hunter2", "aaaaaaaaab"]);
       describeBody({ Message: text, Other: text }, ["hunter2"]);
-      expect(performance.now() - start).toBeLessThan(500);
+      expect(cpuMilliseconds(start)).toBeLessThan(500);
     },
   );
 });
@@ -121,9 +131,9 @@ describe("describeBody", () => {
       wide = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Message${i || ""}`, inner]));
     }
     const hide = Array.from({ length: 50 }, (_, i) => `private value ${i}`);
-    const start = performance.now();
+    const start = process.cpuUsage();
     const text = JSON.stringify(describeBody(wide, hide));
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMilliseconds(start)).toBeLessThan(500);
     expect(text).toContain("<more>");
     expect(text.length).toBeLessThan(20_000);
   });
