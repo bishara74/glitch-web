@@ -1,0 +1,193 @@
+/* What the pieces of src/ui need beyond utility classes. */
+
+@layer components {
+  /* The page's margins: 16px, 32px on a desktop, more where the phone has a notch or a home bar. */
+  .page-room {
+    --margin: 16px;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+    padding-inline: max(var(--margin), env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+
+  @media (width >= 64rem) {
+    .page-room {
+      --margin: 32px;
+    }
+  }
+
+  /* Busy: a bar crosses the foot of the button. The label stays, so the width does too. */
+  .working {
+    position: relative;
+    cursor: progress;
+  }
+
+  .working::before {
+    content: "";
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
+    height: 4px;
+    background: linear-gradient(currentcolor, currentcolor) no-repeat 0 0 / 40% 100%;
+    animation: working 900ms cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+        115deg,
+        transparent 40%,
+        var(--color-line-quiet) 40% 60%,
+        transparent 60%
+      )
+      var(--color-surface-raised) no-repeat 150% 0 / 250% 100%;
+    animation: skeleton 1600ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
+  .sheet,
+  .dialog {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overscroll-behavior: contain;
+    transition:
+      transform 500ms cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 200ms ease-out,
+      overlay 500ms allow-discrete,
+      display 500ms allow-discrete;
+  }
+
+  .sheet::backdrop,
+  .dialog::backdrop {
+    background: color-mix(in srgb, var(--color-night) 72%, transparent);
+    opacity: 0;
+    transition:
+      opacity 300ms ease-out,
+      overlay 300ms allow-discrete,
+      display 300ms allow-discrete;
+  }
+
+  .sheet[open]::backdrop,
+  .dialog[open]::backdrop {
+    opacity: 1;
+  }
+
+  .sheet {
+    --keyboard: 0px;
+    width: 100%;
+    max-width: 480px;
+    max-height: calc(100dvh - 48px - var(--keyboard));
+    margin-block-end: var(--keyboard);
+    overflow: hidden;
+    box-shadow: var(--sheet);
+    transform: translateY(100%);
+  }
+
+  .sheet-body {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 22px;
+    min-height: 8rem;
+    padding: 4px 16px 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-metal) transparent;
+  }
+
+  /* The last part of the sheet stays clear of the phone's home bar. */
+  .sheet-body:last-child,
+  .sheet-footer {
+    padding-block-end: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .sheet-footer {
+    display: grid;
+    flex: none;
+    gap: 12px;
+    padding-block-start: 12px;
+    padding-inline: 16px;
+    box-shadow: 0 -1px 0 var(--color-line-quiet);
+  }
+
+  .dialog {
+    width: calc(100% - 32px);
+    max-width: 420px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    opacity: 0;
+    transform: translateY(12px);
+    transition-duration: 200ms;
+  }
+
+  .sheet[open],
+  .dialog[open] {
+    opacity: 1;
+    transform: none;
+  }
+
+  @starting-style {
+    .sheet[open] {
+      transform: translateY(100%);
+    }
+
+    .dialog[open] {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+
+    .sheet[open]::backdrop,
+    .dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .working::before {
+      background-size: 100% 100%;
+      animation: none;
+    }
+
+    .skeleton {
+      background: var(--color-surface-raised);
+      animation: none;
+    }
+
+    .sheet,
+    .dialog,
+    .sheet::backdrop,
+    .dialog::backdrop {
+      transition: none;
+    }
+  }
+
+  /* Windows high contrast drops fills and shadows, so edges and choices need real ones. */
+  @media (forced-colors: active) {
+    .edge,
+    .selectable,
+    .sheet,
+    .dialog {
+      border: 1px solid;
+    }
+
+    .selectable:is([aria-pressed="true"], :has(:checked)) {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+  }
+}
+
+@keyframes working {
+  to {
+    background-position-x: 100%;
+  }
+}
+
+@keyframes skeleton {
+  to {
+    background-position-x: -50%;
+  }
+}
