@@ -136,16 +136,19 @@ describe.skipIf(!onRealStack)("the live feed of the map", () => {
       insert into public.closures (date, reason) values ('2030-01-01', 'Feed test');
       update public.settings set updated_at = now();
       update public.map_status set live_at = now();
-      delete from public.gg_machines where name = 'Feed test';
-      delete from public.station_occupancy;`);
+      delete from public.gg_machines where name = 'Feed test';`);
+    const seen = () =>
+      everything.payloads.map(({ payload }) => `${payload.table} ${payload.eventType}`);
+    const arrives = (last: string) => expect.poll(seen, { timeout: 5000 }).toContain(last);
+
+    // Not in one go with the rest: an insertion is not sent once its row is gone.
+    await arrives("station_busy INSERT");
+    await admin.query("delete from public.station_occupancy");
     // Changes arrive in order, so once this one is here, all that would come has come.
     await admin.query(
       "insert into public.station_live (station_id, state) values ('pc-01', 'free')",
     );
-
-    const seen = () =>
-      everything.payloads.map(({ payload }) => `${payload.table} ${payload.eventType}`);
-    await expect.poll(seen, { timeout: 5000 }).toContain("station_live INSERT");
+    await arrives("station_live INSERT");
     expect(seen()).toEqual(["station_busy INSERT", "station_busy DELETE", "station_live INSERT"]);
     expect(JSON.stringify(everything.payloads)).not.toContain(secret);
     expect(direct.flatMap(({ payloads }) => payloads)).toEqual([]);
