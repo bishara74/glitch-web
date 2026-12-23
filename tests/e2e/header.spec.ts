@@ -116,3 +116,13 @@ for (const { locale, home, links, account, switchTo, phone, desktop } of languag
     });
   });
 }
+
+test("the language button keeps the dots of عربي inside at 200%", async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/en");
+    await doubleText(page);
+    const box = await page.getByRole("link", { name: "العربية" }).boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(54);
+  }
+});

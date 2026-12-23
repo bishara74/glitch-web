@@ -38,7 +38,7 @@ export function LanguageSwitch() {
         locale={locale}
         lang={locale}
         aria-label={name}
-        className="type-switch edge press grid min-h-11 min-w-11 place-items-center px-2.5 inset-ring inset-ring-line lg:type-text lg:-mx-2 lg:px-3 lg:inset-ring-0"
+        className="type-switch edge press grid min-h-11 min-w-11 place-items-center px-2.5 py-3 inset-ring inset-ring-line lg:type-text lg:-mx-2 lg:px-3 lg:py-0 lg:inset-ring-0"
       >
         {label}
       </Link>

@@ -368,3 +368,11 @@ test("the sheet slides, and stands still for readers who ask for less motion", a
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await moving()).toEqual({ sheet: false, dialog: false, busy: false, skeleton: false });
 });
+
+test("a filter keeps the dots of عادي inside at 200%", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ar/dev/ui");
+  await doubleText(page);
+  const option = page.locator('[data-piece="segmented"] label').filter({ hasText: "عادي" });
+  expect((await option.first().boundingBox())?.height).toBeGreaterThanOrEqual(54);
+});
