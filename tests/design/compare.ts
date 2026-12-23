@@ -23,8 +23,11 @@ export interface Difference {
   boxes: Box[];
 }
 
-/** Steps of colour (0 to 255) that pass as the same: gradients and shadows round differently. */
-const colourTolerance = 6;
+/**
+ * Steps of colour (0 to 255) that pass as the same: gradients and shadows round differently. No
+ * higher, because some of the dark fills in the design are only 4 steps apart.
+ */
+const colourTolerance = 3;
 /** Differences closer together than this many picture pixels share a box. */
 const cell = 16;
 

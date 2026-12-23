@@ -56,13 +56,22 @@ async function placeOnPage(page: Page, element: string, crop: Box): Promise<Box>
   return place;
 }
 
-function describe(name: string, { count, marks, boxes }: Difference, crop?: Box): string {
-  const share = ((100 * count) / marks.length).toFixed(2);
+const written = ({ x, y, w, h }: Box) => `x ${x}, y ${y}, w ${w}, h ${h}`;
+
+/** Says what was compared, so that a part never reads as the whole screen. */
+function describe(
+  name: string,
+  { count, boxes }: Difference,
+  crop?: Box,
+  element?: string,
+): string {
+  const part = crop ? `only ${written(crop)}` : "whole picture";
+  const place = crop && element ? ", position on the page not checked" : "";
   const lines = boxes
     .slice(0, listedBoxes)
-    .map(({ x, y, w, h }) => `  x ${x + (crop?.x ?? 0)}, y ${y + (crop?.y ?? 0)}, w ${w}, h ${h}`);
+    .map((box) => `  ${written({ ...box, x: box.x + (crop?.x ?? 0), y: box.y + (crop?.y ?? 0) })}`);
   if (boxes.length > listedBoxes) lines.push(`  and ${boxes.length - listedBoxes} smaller ones`);
-  return [`${name}: ${count} pixels differ (${share}%)`, ...lines].join("\n");
+  return [`${name}, ${part}${place}: ${count} pixels differ`, ...lines].join("\n");
 }
 
 for (const screen of screens) {
@@ -93,7 +102,7 @@ for (const screen of screens) {
       ]);
       const difference = compare(design, app);
       await writeComparison(comparisonFile, design, app, difference);
-      console.log(describe(name, difference, crop));
+      console.log(describe(name, difference, crop, screen.element));
       await page.context().close();
     });
   }

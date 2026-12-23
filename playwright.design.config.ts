@@ -7,6 +7,7 @@ export default defineConfig({
   webServer: base.webServer,
   testDir: "tests/design",
   testMatch: "compare.spec.ts",
+  globalTeardown: "./tests/design/coverage.ts",
   fullyParallel: true,
   workers: 2,
   reporter: "list",
