@@ -118,6 +118,16 @@ describe("times, money and numbers", () => {
     expect(format.formatTime(new Date("2026-11-19T07:05:00Z"))).toBe("09:05");
   });
 
+  it("follow the offset that an owner forces", () => {
+    const start = new Date("2026-11-19T18:00:00Z");
+    const end = new Date("2026-11-19T20:00:00Z");
+    expect(format.formatTime(start, { utcOffsetMinutes: 180 })).toBe("21:00");
+    expect(format.formatTimeRange(start, end, { utcOffsetMinutes: 180 })).toBe(
+      "\u206621:00–23:00\u2069",
+    );
+    expect(format.formatTime(start, { utcOffsetMinutes: null })).toBe("20:00");
+  });
+
   it("put the shekel sign where each language has it", () => {
     expect(format.formatMoney(50, "ar")).toBe("50\u00a0₪");
     expect(format.formatMoney(50, "en")).toBe("₪50");
