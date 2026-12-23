@@ -1,0 +1,101 @@
+/*
+ * The 45° cut from the symbol, always bottom-left, in Arabic and English alike.
+ * Use it through cut() in src/ui/cut.ts.
+ *
+ * clip-path also clips the focus outline. So on focus the clip opens a second area: a 2px band,
+ * 2px outside the shape, that follows the cut. ::after paints the band amber.
+ */
+
+@layer components {
+  .cut {
+    --cut: var(--cut-md);
+    position: relative;
+    clip-path: polygon(var(--cut) 100%, 0 calc(100% - var(--cut)), 0 0, 100% 0, 100% 100%);
+  }
+
+  .cut-sm {
+    --cut: var(--cut-sm);
+  }
+
+  .cut-lg {
+    --cut: var(--cut-lg);
+  }
+
+  .cut:not(.cut-ring-within):focus-visible,
+  .cut-ring-within:has(:focus-visible) {
+    /* Moving a 45° line out by d shifts its two ends by d × (√2 − 1). */
+    --in: calc(var(--cut) - 0.828px);
+    --out: calc(var(--cut) - 1.657px);
+    /* Three loops from the top-left corner: band outside, band inside, the shape itself. */
+    clip-path: polygon(
+      evenodd,
+      -4px -4px,
+      calc(100% + 4px) -4px,
+      calc(100% + 4px) calc(100% + 4px),
+      var(--out) calc(100% + 4px),
+      -4px calc(100% - var(--out)),
+      -4px -4px,
+      -2px -2px,
+      calc(100% + 2px) -2px,
+      calc(100% + 2px) calc(100% + 2px),
+      var(--in) calc(100% + 2px),
+      -2px calc(100% - var(--in)),
+      -2px -2px,
+      0 0,
+      100% 0,
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 0,
+      -2px -2px
+    );
+  }
+
+  .cut:not(.cut-ring-within):focus-visible::after,
+  .cut-ring-within:has(:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    background: var(--color-amber);
+    pointer-events: none;
+    /* The band only, so the paint never covers the element. */
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      calc(var(--out) + 4px) 100%,
+      0 calc(100% - var(--out) - 4px),
+      0 0,
+      2px 2px,
+      calc(100% - 2px) 2px,
+      calc(100% - 2px) calc(100% - 2px),
+      calc(var(--in) + 4px) calc(100% - 2px),
+      2px calc(100% - var(--in) - 4px),
+      2px 2px
+    );
+  }
+
+  /* The box takes the outline that a cut control gets by itself; the control inside gives it up. */
+  .cut-ring-within:has(:focus-visible) {
+    outline: 2px solid var(--color-amber);
+    outline-offset: 2px;
+  }
+
+  .cut-ring-within :focus-visible {
+    outline: none;
+  }
+
+  /* Windows high contrast drops backgrounds, so give up the cut and keep a real outline. */
+  @media (forced-colors: active) {
+    .cut,
+    .cut:not(.cut-ring-within):focus-visible,
+    .cut-ring-within:has(:focus-visible) {
+      clip-path: none;
+    }
+
+    .cut::after {
+      display: none;
+    }
+  }
+}

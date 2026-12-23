@@ -1,1 +1,38 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
+@import "../styles/tokens.css";
+@import "../styles/type.css";
+@import "../styles/cut.css";
+
+/* Tests and their helpers name off-brand classes on purpose. */
+@source not "../**/*.test.{ts,tsx}";
+@source not "../styles/*.ts";
+
+/* GLITCH is square. Tailwind builds these classes in, so they are switched off by name.
+   offBrand.test.ts catches the forms with a variant. */
+@source not inline("rounded{,-t,-r,-b,-l,-s,-e,-tl,-tr,-bl,-br,-ss,-se,-es,-ee}-full");
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-bg);
+    color: var(--color-ink);
+    /* No made-up italics or weights: slanted Arabic is not Arabic. */
+    font-synthesis: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    @apply type-ui;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-amber);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-amber);
+    color: var(--color-on-amber);
+  }
+}
