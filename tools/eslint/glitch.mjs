@@ -7,7 +7,7 @@ const SIDED = [
   // Any variant in front (lg:, [&>a]:), then an optional "!" or "-", then the class itself.
   "(?:^|\\s)(?:[^\\s]*:)?!?-?(?:",
   [
-    "(?:scroll-)?(?:pl|pr|ml|mr)-(?:\\d|\\[|\\(|px|auto|full)",
+    "(?:scroll-)?(?:pl|pr|ml|mr)-[\\w[(]",
     "(?:left|right)-(?:\\d|\\[|\\(|px|auto|full)",
     "(?:text|float|clear)-(?:left|right)(?![\\w-])",
     "border-[lr](?!\\w)",
@@ -26,6 +26,7 @@ const sided = [
   `Literal[value=/${SIDED}/]`,
   `TemplateElement[value.raw=/${SIDED}/]`,
   `${STYLE}[key.name=/${SIDED_STYLE}/]`,
+  `${STYLE}[key.value=/${SIDED_STYLE}/]`,
   `${STYLE}[key.name=/^(?:textAlign|float|clear)$/][value.value=/^(?:left|right)$/]`,
 ].map((selector) => ({
   selector,

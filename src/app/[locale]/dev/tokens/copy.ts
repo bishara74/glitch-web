@@ -18,8 +18,6 @@ const ar = {
   cutsNote: "45 درجة، دايماً تحت عالشمال، بالعربي وبالإنجليزي. اكبس Tab وشوف الإطار كيف بيلحقها.",
   shadows: "الضوّ والظل",
   word: "محطة",
-  name: "الاسم الكامل",
-  nameExample: "مثلاً رامي خوري",
   bookButton: "احجز 3 محطات",
   canvasType: "مقاسات الشاشات",
   canvasNote: "مقاسات زيادة من التصميم المعتمد. نفس المقاس باللغتين، والخط بيتغيّر مع اللغة.",
@@ -85,8 +83,6 @@ const en: Copy = {
   cutsNote: "45 degrees, always bottom-left, in both languages. Press Tab: the ring follows it.",
   shadows: "Glow and shadow",
   word: "Station",
-  name: "Full name",
-  nameExample: "e.g. Rami Khoury",
   bookButton: "Book 3 stations",
   canvasType: "Sizes from the screens",
   canvasNote:

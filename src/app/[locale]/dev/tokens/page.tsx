@@ -4,13 +4,16 @@ import { notFound } from "next/navigation";
 import { isLocale } from "@/i18n/locales";
 import { BrandPlate } from "./BrandPlate";
 import { CanvasType } from "./CanvasType";
+import { closedOnLiveSite, isLiveSite } from "../closedOnLiveSite";
 import { copy } from "./copy";
 import { RoleColours } from "./RoleColours";
 import { Cuts, Shadows, Spacing } from "./Shapes";
 import { Stations } from "./Stations";
 import { TypeSpecimens } from "./TypeSpecimens";
 
-export const metadata: Metadata = { title: "GLITCH design tokens" };
+export function generateMetadata(): Metadata {
+  return isLiveSite() ? {} : { title: "GLITCH design tokens" };
+}
 
 function Section(props: { id: string; title: string; note?: string; children: ReactNode }) {
   return (
@@ -25,6 +28,7 @@ function Section(props: { id: string; title: string; note?: string; children: Re
 }
 
 export default async function TokensPage({ params }: { params: Promise<{ locale: string }> }) {
+  closedOnLiveSite();
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const text = copy[locale];
