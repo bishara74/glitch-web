@@ -10,3 +10,6 @@ export function isLocale(value: string): value is Locale {
 export function directionOf(locale: Locale): "rtl" | "ltr" {
   return locale === "ar" ? "rtl" : "ltr";
 }
+
+/** Holds the language the reader chose. The switch writes it, src/proxy.ts reads it. */
+export const localeCookieName = "NEXT_LOCALE";

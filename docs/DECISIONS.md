@@ -41,3 +41,12 @@ One or two lines each, newest last.
 - 2026-12-23 · The fake's control routes are open on Preview: it holds only invented data, and `FAKE_GGLEAP=1` is refused in production.
 - 2026-12-23 · The fake ignores `X-Correlation-Id` on `/users/add-balance` until a control call turns replay on. A blind retry then pays twice, so tests can prove that we never do one. S10 shows what ggLeap really does.
 - 2026-12-23 · T-011: customers in the fake have `+1 202 555 01xx` numbers, which are reserved for fiction, because every +970 mobile form may belong to someone.
+- 2026-12-23 · T-004: next-intl 4.17.4 reads the language through `next/root-params`, which replaces `setRequestLocale`. Server Actions and Route Handlers have no root params, so they pass it: `getTranslations({ locale })`.
+- 2026-12-23 · T-004: `src/i18n/withLocale.ts` adds the language to the address instead of next-intl's own middleware, which cannot read the cookie without also guessing from the phone's language. Only the switch writes `NEXT_LOCALE` (one year); opening an /en link does not.
+- 2026-12-23 · T-004: Client Components get their text as props or a small `NextIntlClientProvider` of their own; the whole message file is never sent to the browser.
+- 2026-12-23 · T-004: counts take ready-made digits, `t("counts.stations", countOf(3))`. `#` in a message uses the digits the browser prefers for Arabic, which can be ٣.
+- 2026-12-23 · T-004: one console is "جهاز واحد". The canvas code writes "جهاز وحدة", but جهاز is masculine. Where the phone and desktop canvas differ in wording for the same thing, the message files keep the fuller desktop text; the two intros on the booking page are both kept.
+- 2026-12-23 · T-004: names of rooms and zones for single stations are left out of the message files; they come from the `zones` table.
+- 2026-12-23 · T-004: the seat wall on the home page is a picture of the 41 stations, not the map, and shows no state of a real station.
+- 2026-12-23 · T-004: the header sets GLITCH in Chakra Petch until the logo files from the canvas are in the project.
+- 2026-12-23 · T-004: the scan refuses `rx` and `ry` on SVG shapes unless 0 or a token, and allows `border-radius: 0`.

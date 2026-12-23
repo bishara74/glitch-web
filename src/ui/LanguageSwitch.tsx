@@ -1,0 +1,44 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useLocale } from "next-intl";
+import { Suspense, useEffect, useState } from "react";
+import { Link, usePathname } from "@/i18n/navigation";
+
+/* Each language is named in itself, so these are not translations. The spoken name starts with the
+   visible label, which is what someone using voice control says. */
+const targets = {
+  ar: { locale: "en", label: "EN", name: "EN, English" },
+  en: { locale: "ar", label: "عربي", name: "العربية" },
+} as const;
+
+function QueryReader({ onRead }: { onRead: (query: string) => void }) {
+  const query = useSearchParams().toString();
+  useEffect(() => onRead(query), [query, onRead]);
+  return null;
+}
+
+/** Opens the same page, query string included, in the other language, and remembers the choice. */
+export function LanguageSwitch() {
+  const { locale, label, name } = targets[useLocale()];
+  const path = usePathname();
+  const [query, setQuery] = useState("");
+  return (
+    <>
+      <Link
+        href={query ? `${path}?${query}` : path}
+        locale={locale}
+        lang={locale}
+        aria-label={name}
+        className="type-body grid min-h-11 min-w-11 place-items-center px-3 font-semibold inset-ring inset-ring-line"
+      >
+        {label}
+      </Link>
+      {/* The page is built before there is a query to read. Only the reader waits for it: if the
+          link did, it would be swapped out and drop the keyboard's focus. */}
+      <Suspense>
+        <QueryReader onRead={setQuery} />
+      </Suspense>
+    </>
+  );
+}

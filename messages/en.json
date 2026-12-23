@@ -1,0 +1,145 @@
+{
+  "meta": {
+    "title": "GLITCH · Bethlehem",
+    "description": "A gaming center in Bethlehem: 34 PCs and 7 PS5s on two floors.",
+    "notFoundTitle": "Page not found · GLITCH"
+  },
+  "nav": {
+    "label": "Main",
+    "home": "GLITCH, home page",
+    "book": "Book",
+    "rewards": "Rewards",
+    "visit": "Visit",
+    "signIn": "Sign in",
+    "account": "My account",
+    "back": "Back"
+  },
+  "home": {
+    "title": "Pick your station.",
+    "opensSoon": "Online booking opens soon.",
+    "place": "34 PCs and 7 PS5s on two floors, in Bethlehem."
+  },
+  "notFound": {
+    "title": "This page doesn't exist.",
+    "body": "The link may be old or mistyped.",
+    "home": "Go to the home page"
+  },
+  "days": {
+    "today": "Today",
+    "tomorrow": "Tomorrow"
+  },
+  "counts": {
+    "stations": "{count, plural, =0 {no stations} one {{digits} station} other {{digits} stations}}",
+    "consoles": "{count, plural, =0 {no consoles} one {{digits} console} other {{digits} consoles}}",
+    "hours": "{count, plural, =0 {no hours} one {{digits} hour} other {{digits} hours}}"
+  },
+  "price": {
+    "label": "Price",
+    "hourly": "{price} an hour",
+    "perPerson": "{price} per person",
+    "calculation": "{hourly} × {duration}"
+  },
+  "map": {
+    "label": "Station map",
+    "device": "Device",
+    "zone": "Zone",
+    "regular": "Regular",
+    "wholeCenter": "Whole center",
+    "floors": "Show floors",
+    "floorGroundShort": "Floor 0",
+    "floorFirstShort": "Floor 1",
+    "floorGround": "Ground floor",
+    "floorFirst": "First floor",
+    "hint": "Pick a type above, or tap any zone",
+    "key": "Map key",
+    "free": "Free",
+    "booked": "Booked",
+    "playing": "Someone's playing",
+    "picked": "Your pick",
+    "showZone": "Show {zone}",
+    "station": "Station {number}, {zone}, {state}",
+    "stateFree": "free",
+    "stateBooked": "booked",
+    "stateBookedAt": "Booked {range}",
+    "statePlaying": "playing now",
+    "statePlayingUntil": "Playing · free at {time}",
+    "statePicked": "selected"
+  },
+  "book": {
+    "title": "Pick your station.",
+    "introPhone": "Choose a type, its zone lights up, then tap the stations you want.",
+    "introDesktop": "Choose a type and its zone lights up on the map. Click the free stations you want, one for you or one for the whole crew.",
+    "day": "Booking day",
+    "whatToPlay": "What do you want to play?",
+    "chooseType": "Choose PC or PS5, regular or VIP",
+    "nonePicked": "No stations yet",
+    "tapFree": "Tap a free station in the lit zone",
+    "picked": "{stations} picked",
+    "continue": "Continue",
+    "panelTitle": "Your booking",
+    "panelEmpty": "No stations yet. Click a free station in the zone that's lit.",
+    "removeStation": "Remove station {number}",
+    "zones": {
+      "none": "Pick a type, or click a zone on the map",
+      "pc": "PCs, ground floor",
+      "ps5": "PS5s, both floors",
+      "regular": "Regular stations",
+      "vip": "VIP rooms, both floors",
+      "pcRegular": "Regular PCs, ground floor",
+      "pcVip": "VIP rooms, ground floor",
+      "ps5Regular": "PS5 lounge, ground floor",
+      "ps5Vip": "VIP PS5 rooms, first floor"
+    }
+  },
+  "details": {
+    "title": "Booking details",
+    "changeStations": "Change stations",
+    "changeDay": "Change day",
+    "startsAt": "Starts at",
+    "timeTaken": "{time}, taken",
+    "howLong": "How long",
+    "less": "Shorter",
+    "more": "Longer",
+    "fromTo": "{start} to {end}",
+    "controllers": "Controllers",
+    "note": "Pay at the counter when you arrive. We'll send the confirmation and a reminder on WhatsApp, and you can cancel up to 45 minutes before.",
+    "bookStation": "Book the station",
+    "bookConsole": "Book the console",
+    "bookCount": "Book {stations}",
+    "pickFirst": "Pick a station first"
+  },
+  "checkout": {
+    "title": "One last step.",
+    "intro": "Your first booking with us. Just your name and number, and next time booking takes a minute.",
+    "name": "Full name",
+    "namePlaceholder": "e.g. Rami Khoury",
+    "phone": "Mobile number",
+    "whatsappConsent": "Send me the confirmation and reminder on WhatsApp",
+    "pcTitle": "Your GLITCH PC login",
+    "pcIntro": "You'll type these on the PC at the center to start playing.",
+    "username": "Username",
+    "password": "PC password",
+    "passwordHint": "6 characters or more",
+    "nameError": "Enter your name.",
+    "phoneError": "Enter a valid mobile number, e.g. 0599123456.",
+    "usernameError": "Use 3 to 20 English letters, numbers, dots or underscores.",
+    "passwordError": "The password needs 6 characters or more.",
+    "confirm": "Confirm booking"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "optional": "(optional)",
+    "intro": "We send a code to your number on WhatsApp, then you can see your bookings and coins on any device.",
+    "whatsapp": "WhatsApp code",
+    "google": "Google"
+  },
+  "confirmed": {
+    "title": "You're booked.",
+    "whatsapp": "We've sent the confirmation on WhatsApp, and we'll remind you an hour before.",
+    "pay": "Pay {price} per person at the counter when you arrive.",
+    "late": "If you're more than 15 minutes late, the booking cancels itself.",
+    "cancel": "You can cancel up to 45 minutes before it starts.",
+    "myBookings": "My bookings",
+    "newBooking": "New booking"
+  }
+}
