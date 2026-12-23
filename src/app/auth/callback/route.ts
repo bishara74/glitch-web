@@ -14,9 +14,12 @@ function redirectTo(path: string): NextResponse {
   return response;
 }
 
-/** Back to where the person was, with `?sign_in=failed` for that page to explain. */
+/**
+ * Back to where the person was, with `?sign_in=failed` for that page to explain. Without a page it
+ * is `/`, which the proxy sends on to the home page in the language they chose.
+ */
 function failed(next: string | undefined): NextResponse {
-  const url = new URL(next ?? `/${defaultLocale}`, serverEnv().NEXT_PUBLIC_SITE_URL);
+  const url = new URL(next ?? "/", serverEnv().NEXT_PUBLIC_SITE_URL);
   url.searchParams.set("sign_in", "failed");
   return redirectTo(url.pathname + url.search + url.hash);
 }

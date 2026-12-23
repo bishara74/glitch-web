@@ -21,4 +21,6 @@ await db.admin("update public.zones set floor = 1"); // past every access rule
 - PGlite and `pg` return some types differently. Cast in the SQL: `::int`, `::text`.
 - PGlite applies `supabase-stand-in.sql`, every migration, then the seed. A migration that needs an
   extension or another part of Supabase needs it added in `drivers.ts` or in the stand-in.
+- pg_cron, pg_net and Vault are tables and functions in the stand-in: tests see what a migration
+  scheduled and what it would send. The real clock runs in CI (`tests/e2e/tick.spec.ts`).
 - If something can't run in PGlite, use `describe.skipIf(!onRealStack)` and write the reason beside it.
