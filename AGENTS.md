@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## GLITCH rules for every agent
+
+The project rules are in `CLAUDE.md`. Claude Code loads that file by itself. **Any other agent, such as Codex: read `CLAUDE.md` once at the start**, and leave out its section "How the team works", which describes the Claude Code team. To lead work in Codex, use the `glitch-orchestrator` skill.
+
+Two teams share this repository: Claude Code (branches `fe/`, `be/`, `qa/`, `ops/`) and Codex (branches `cx/`). A task belongs to the team that has a branch or pull request for it. Never push to the other team's branches.

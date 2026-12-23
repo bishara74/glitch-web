@@ -1,0 +1,5 @@
+interface:
+  display_name: "GLITCH orchestrator"
+  short_description: "Lead GLITCH work beside the Claude Code team"
+policy:
+  allow_implicit_invocation: false
