@@ -59,7 +59,7 @@ export function machineRow(machine: GgLeapMachine) {
     LastStateUpdate: machine.LastStateUpdate ?? null,
   };
   return {
-    uuid: machine.Uuid,
+    uuid: machine.Uuid.toLowerCase(),
     name: machine.Name,
     state: machine.State,
     user_uuid: personId(machine.UserUuid),
@@ -73,7 +73,7 @@ export function consoleRow(device: GgLeapConsole) {
   const in_use = device.Users.length > 0 || device.Guests.length > 0;
   const live: LiveState = in_use ? "playing" : "free";
   return {
-    uuid: device.Uuid,
+    uuid: device.Uuid.toLowerCase(),
     name: device.Name,
     in_use,
     users: device.Users.map(personId).filter((id) => id !== null),
@@ -81,6 +81,19 @@ export function consoleRow(device: GgLeapConsole) {
     live,
     raw: { Type: device.Type, GroupUuid: device.GroupUuid ?? null },
   };
+}
+
+/**
+ * Each device once, because the database refuses a list that names one twice. When the copies
+ * disagree, one that is not free wins: a customer should not come for a seat that may be taken.
+ */
+export function oneRowEach<Row extends { uuid: string; live: LiveState }>(rows: Row[]): Row[] {
+  const kept = new Map<string, Row>();
+  for (const row of rows) {
+    const other = kept.get(row.uuid);
+    if (!other || (other.live === "free" && row.live !== "free")) kept.set(row.uuid, row);
+  }
+  return [...kept.values()];
 }
 
 export type MachineRow = ReturnType<typeof machineRow>;

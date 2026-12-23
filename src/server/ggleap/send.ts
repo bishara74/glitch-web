@@ -11,6 +11,7 @@ import {
 import { report } from "./log";
 import { readText } from "./read-text";
 import { describeBody, privateValues, redactText, safePath } from "./redact";
+import { salvage } from "./salvage";
 import { endpoints, type EndpointName, type GgLeapRequest, type GgLeapResponse } from "./schemas";
 import type { Priority } from "./store";
 
@@ -157,6 +158,8 @@ export function createSend(deps: GgleapDeps): Send {
           body: describe(body.value),
         },
       }));
+      const rest = salvage(endpoint, schema, body.value, parsed.error?.issues ?? []);
+      if (rest) return { ...ok(rest.data as GgLeapResponse<N>), leftOut: rest.leftOut };
       return refuse("server", "ggLeap's answer does not fit its schema", { status, ...unclear });
     }
 

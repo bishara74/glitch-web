@@ -3,7 +3,7 @@ import { isOpen } from "@/lib/time";
 import type { createApi } from "@/server/ggleap/api";
 import type { GgleapDeps } from "@/server/ggleap/deps";
 import { refusedByUs, type GgleapResult } from "@/server/ggleap/errors";
-import { consoleRow, machineRow } from "./live-state";
+import { consoleRow, machineRow, oneRowEach, type ConsoleRow, type MachineRow } from "./live-state";
 import type { LiveContext, LiveStore } from "./live-store";
 import type { Job } from "./tick";
 
@@ -67,14 +67,25 @@ export function createLiveSync({
       for (const [name, answer] of answers) {
         if (answer.ok || !refusedByUs(answer.error)) countCall();
         if (!answer.ok) problems.push(`${name}: ${answer.error.kind}, ${answer.error.message}`);
+        if (answer.leftOut) problems.push(`${name}: ${answer.leftOut} left out, unreadable`);
       }
+      /** One odd device never stops the rest from being saved, but the job says that it was there. */
+      const each = <Row extends MachineRow | ConsoleRow>(name: string, rows: Row[]) => {
+        const kept = oneRowEach(rows);
+        const repeated = rows.length - kept.length;
+        if (repeated > 0) problems.push(`${name}: ${repeated} listed more than once`);
+        return kept;
+      };
 
       if (machines.ok || consoles.ok) {
         const devices = {
-          machines: machines.ok ? machines.data.Machines.map(machineRow) : null,
+          machines: machines.ok ? each("machines", machines.data.Machines.map(machineRow)) : null,
           // ggLeap goes on listing a console that was deleted. For us it is gone.
           consoles: consoles.ok
-            ? consoles.data.Devices.filter(({ Deleted }) => !Deleted).map(consoleRow)
+            ? each(
+                "consoles",
+                consoles.data.Devices.filter(({ Deleted }) => !Deleted).map(consoleRow),
+              )
             : null,
         };
         await store.save(at, devices, signal);

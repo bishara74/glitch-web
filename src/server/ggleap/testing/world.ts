@@ -81,6 +81,7 @@ export function createWorld(db: TestDatabase, change: Partial<GgleapDeps> = {}) 
   const sent: { endpoint: EndpointName; headers: Headers; url: URL }[] = [];
   const logs: LogEntry[] = [];
   const store = testStore(db, clock);
+  const edits = new Map<string, (body: never) => unknown>();
 
   async function control(path: string, body: unknown = {}): Promise<void> {
     const url = `http://fake.test/__control/${path}`;
@@ -102,7 +103,11 @@ export function createWorld(db: TestDatabase, change: Partial<GgleapDeps> = {}) 
       // As the real `fetch`: it ends at once when aborted, and a lost answer is a TypeError.
       return new Promise((resolve, reject) => {
         request.signal.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
-        fake.fetch(request).then(resolve, (error: unknown) => {
+        const answer = fake.fetch(request).then(async (response) => {
+          const edit = edits.get(url.pathname.slice(1));
+          return edit ? Response.json(edit((await response.json()) as never)) : response;
+        });
+        answer.then(resolve, (error: unknown) => {
           reject(error instanceof DroppedResponseError ? new TypeError("fetch failed") : error);
         });
       });
@@ -129,6 +134,9 @@ export function createWorld(db: TestDatabase, change: Partial<GgleapDeps> = {}) 
     sent,
     call,
     api: createApi(call),
+    /** Changes ggLeap's answers, for what the fake never says. */
+    edit: <Body>(endpoint: EndpointName, change: (body: Body) => unknown) =>
+      void edits.set(endpoint, change),
     /** A second copy of the server: the same database and the same ggLeap. */
     anotherServer: () => createApi(createCall(deps)),
     /** How often an endpoint was really called. */

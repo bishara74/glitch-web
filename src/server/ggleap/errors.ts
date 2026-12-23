@@ -38,7 +38,10 @@ export type GgleapError = {
   fields?: string[];
 };
 
-export type GgleapResult<T> = Result<T, GgleapError>;
+export type GgleapResult<T> = Result<T, GgleapError> & {
+  /** How many entries of a list could not be read and are missing from `data`. See salvage.ts. */
+  leftOut?: number;
+};
 
 export const refuse = (
   kind: GgleapErrorKind,

@@ -30,6 +30,12 @@ create table public.station_occupancy (
     coalesce(isfinite(lower(during)) and isfinite(upper(during)), false)
     and lower_inc(during) and not upper_inc(during)
   ),
+  -- JavaScript drops microseconds, so without this the map and the lock could disagree about an
+  -- overlap.
+  constraint during_is_whole_minutes check (
+    extract(second from lower(during) at time zone 'UTC') = 0
+    and extract(second from upper(during) at time zone 'UTC') = 0
+  ),
   constraint kind_has_its_columns check (
     (booking_id is not null) = (kind = 'booking')
     and (hold_key is not null) = (kind = 'hold')
@@ -156,10 +162,13 @@ as $$
           'weekday', h.weekday, 'opens', h.opens, 'closes', h.closes, 'closed', h.closed
         ) order by h.weekday), '[]') from public.opening_hours h
       ),
-      -- Two days back, because last night's closure still counts after midnight, in any time zone.
+      -- Two days back, because last night's closure still counts after midnight, in any time zone,
+      -- and up to the last day that can be booked. The list grows for years, and Postgres takes
+      -- dates that no browser can read, such as 'infinity'.
       'closures', (
         select coalesce(jsonb_agg(c.date order by c.date), '[]') from public.closures c
-        where c.date >= (now() at time zone 'UTC')::date - 2
+        where c.date between (now() at time zone 'UTC')::date - 2
+                         and (now() at time zone 'UTC')::date + r.booking_horizon_days + 1
       ),
       'utcOffsetMinutes', r.utc_offset_override_minutes
     )

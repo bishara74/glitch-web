@@ -21,6 +21,10 @@ async function block(station: string, during: string): Promise<string> {
   return rows[0]?.id ?? "";
 }
 
+/** In UTC, as `map_snapshot` counts. */
+const dayFromToday = (count: number) =>
+  new Date(Date.now() + count * 86_400_000).toISOString().slice(0, 10);
+
 const change = (id: string, set: string) =>
   db.admin(`update public.station_occupancy set ${set} where id = $1`, [id]);
 
@@ -84,6 +88,17 @@ describe("the lock", () => {
     await expect(block("pc-01", during)).rejects.toMatchObject({
       code: "23514",
       constraint: "during_has_both_ends",
+    });
+  });
+
+  it.each([
+    ["a start with half a millisecond", "[2030-01-01 20:00:00.0005+00,2030-01-01 21:00+00)"],
+    ["an end with half a millisecond", "[2030-01-01 20:00+00,2030-01-01 21:00:00.0005+00)"],
+    ["an end with seconds", "[2030-01-01 20:00+00,2030-01-01 21:00:01+00)"],
+  ])("refuses %s, which the map would show differently", async (_case, during) => {
+    await expect(block("pc-01", during)).rejects.toMatchObject({
+      code: "23514",
+      constraint: "during_is_whole_minutes",
     });
   });
 
@@ -170,7 +185,8 @@ describe("map_snapshot", () => {
       update public.map_status set live_at = '2026-11-19 18:00:00.123456+00';
       delete from public.closures;
       insert into public.closures (date, reason)
-        values ('2030-02-01', 'Holiday'), ('2030-01-01', null), (current_date - 5, null);
+        values ('${dayFromToday(2)}', 'Holiday'), ('${dayFromToday(-1)}', null),
+          ('${dayFromToday(-5)}', null);
       -- Eight different numbers, so that no two rules can be mixed up.
       update public.settings set min_booking_minutes = 61, max_booking_minutes = 362,
         slot_step_minutes = 63, booking_horizon_days = 4, lead_time_minutes = 15,
@@ -213,7 +229,7 @@ describe("map_snapshot", () => {
           closes: "02:00:00",
           closed: false,
         })),
-        closures: ["2030-01-01", "2030-02-01"],
+        closures: [dayFromToday(-1), dayFromToday(2)],
         utcOffsetMinutes: 120,
       },
     });
@@ -224,9 +240,21 @@ describe("map_snapshot", () => {
     expect(states["pc-06"]).toEqual({ kind: "free" });
   });
 
+  it("holds the closures of the days that can be booked, whatever dates owners have closed", async () => {
+    // Of four days the last is the third from today, or the fourth where it is tomorrow already.
+    await db.admin(`
+      update public.settings set booking_horizon_days = 4;
+      delete from public.closures;
+      insert into public.closures (date) values
+        ('infinity'), ('-infinity'), ('12000-01-01'), ('${dayFromToday(30)}'),
+        ('${dayFromToday(0)}'), ('${dayFromToday(4)}');`);
+    expect((await read()).schedule.closures).toEqual([dayFromToday(0), dayFromToday(4)]);
+  });
+
   it("leaves out what has ended and puts the earliest first", async () => {
+    const minute = "date_trunc('minute', now())";
     const around = (from: string, to: string) =>
-      `tstzrange(now() + interval '${from}', now() + interval '${to}')`;
+      `tstzrange(${minute} + interval '${from}', ${minute} + interval '${to}')`;
     await db.admin(
       `insert into public.station_occupancy (station_id, during, kind)
        values ('pc-01', ${around("2 hours", "3 hours")}, 'block'),

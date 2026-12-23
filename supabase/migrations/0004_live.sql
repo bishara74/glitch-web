@@ -83,6 +83,10 @@ create policy "Everyone reads" on public.map_status for select to anon, authenti
 grant select on public.gg_machines, public.gg_consoles to authenticated, service_role;
 grant select on public.station_live, public.map_status to anon, authenticated, service_role;
 
+-- The job reads the opening hours before every sync, and so does every open map.
+alter table public.opening_hours add constraint whole_minutes
+  check (extract(second from opens) = 0 and extract(second from closes) = 0);
+
 -- ---------------------------------------------------------------------------
 -- The two steps of the job
 -- ---------------------------------------------------------------------------

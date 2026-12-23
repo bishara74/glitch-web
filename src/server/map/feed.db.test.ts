@@ -16,9 +16,13 @@ vi.mock("next/server", async (original) => ({
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>;
 
-// Real stack only: PGlite has no Realtime. These tests commit, so they clean up after themselves.
+// Real stack only: PGlite has no Realtime. These tests commit, because other connections must see it.
+// They write only what `empty` removes: rows in the year 2099, and the live state of two stations,
+// which is put back as it was found. The last test checks that nothing else changed.
 describe.skipIf(!onRealStack)("the live feed of the map", () => {
   let admin: Driver;
+  const theirs = "0de20000-0000-4000-8000-000000000000";
+  let found: unknown;
   const open: { removeAllChannels(): Promise<unknown> }[] = [];
 
   /** A visitor's browser: the publishable key and nobody signed in. */
@@ -52,25 +56,48 @@ describe.skipIf(!onRealStack)("the live feed of the map", () => {
     return { status, payloads };
   }
 
+  const ownTime = "during <@ '[2099-01-01 00:00+00,2100-01-01 00:00+00)'::tstzrange";
+  const secret = "5ec2e700-0000-4000-8000-000000000000";
   const empty = () =>
     admin.query(`
-      delete from public.station_occupancy;
-      delete from public.station_live;
-      delete from public.gg_machines where name = 'Feed test';
-      delete from public.closures where reason = 'Feed test';
-      update public.map_status set live_at = null;`);
+      delete from public.station_occupancy where ${ownTime};
+      delete from public.station_live where station_id in ('pc-07', 'pc-08');
+      delete from public.gg_machines where uuid = '${secret}';
+      delete from public.closures where date = '2099-01-01';`);
+  /** Puts back the two live states. */
+  const restore = () =>
+    admin.query("insert into public.station_live select * from pg_temp.found_live");
+
+  /** The rows these tests must leave alone. */
+  async function others(): Promise<unknown> {
+    const { rows } = await admin.query(`
+      select (select jsonb_agg(o order by o.id) from public.station_occupancy o) as occupancy,
+             (select jsonb_agg(l order by l.station_id) from public.station_live l) as live,
+             (select live_at from public.map_status) as live_at`);
+    return rows;
+  }
 
   beforeAll(async () => {
     for (const [name, value] of Object.entries(testEnv)) {
       if (!name.includes("SUPABASE")) vi.stubEnv(name, value);
     }
     admin = await openLocalStack();
+    // What somebody working on this stack may have: a block, a live state and a time of last sync.
+    await admin.query(`
+      create temp table found_live as
+        select * from public.station_live where station_id in ('pc-07', 'pc-08');
+      insert into public.station_occupancy (id, station_id, during, kind)
+        values ('${theirs}', 'pc-02', '[2098-01-01 20:00+00,2098-01-01 22:00+00)', 'block')
+        on conflict do nothing;`);
+    found = await others();
   });
   beforeEach(async () => void (await empty()));
   afterAll(async () => {
     await Promise.all(open.map((client) => client.removeAllChannels()));
     if (admin) {
       await empty();
+      await restore();
+      await admin.query("delete from public.station_occupancy where id = $1", [theirs]);
       await admin.close();
     }
     vi.unstubAllEnvs();
@@ -98,55 +125,60 @@ describe.skipIf(!onRealStack)("the live feed of the map", () => {
     ).toEqual({ ...live, live: { state: "free", busyUntil: null } });
     expect(
       await change(
-        "update public.station_live set state = 'playing', busy_until = '2030-01-01 20:00+00'",
+        "update public.station_live set state = 'playing', busy_until = '2099-01-01 20:00+00' where station_id = 'pc-07'",
       ),
-    ).toEqual({ ...live, live: { state: "playing", busyUntil: "2030-01-01T20:00:00.000Z" } });
-    expect(await change("delete from public.station_live")).toEqual({ ...live, live: null });
+    ).toEqual({ ...live, live: { state: "playing", busyUntil: "2099-01-01T20:00:00.000Z" } });
+    expect(await change("delete from public.station_live where station_id = 'pc-07'")).toEqual({
+      ...live,
+      live: null,
+    });
 
     const made = await change(
       `insert into public.station_occupancy (station_id, during, kind)
-       values ('ps-1', '[2030-01-01 20:00+00,2030-01-01 22:00+00)', 'block')`,
+       values ('ps-1', '[2099-01-01 20:00+00,2099-01-01 22:00+00)', 'block')`,
     );
     const id = "id" in made ? made.id : "";
     const busy = { table: "station_busy", at: expect.any(String) as string, id };
-    const range = { id, stationId: "ps-1", from: "2030-01-01T20:00:00.000Z" };
-    expect(made).toEqual({ ...busy, busy: { ...range, to: "2030-01-01T22:00:00.000Z" } });
+    const range = { id, stationId: "ps-1", from: "2099-01-01T20:00:00.000Z" };
+    expect(made).toEqual({ ...busy, busy: { ...range, to: "2099-01-01T22:00:00.000Z" } });
     expect(
       await change(
-        "update public.station_occupancy set during = '[2030-01-01 20:00+00,2030-01-01 21:00+00)'",
+        `update public.station_occupancy set during = '[2099-01-01 20:00+00,2099-01-01 21:00+00)' where ${ownTime}`,
       ),
-    ).toEqual({ ...busy, busy: { ...range, to: "2030-01-01T21:00:00.000Z" } });
-    expect(await change("delete from public.station_occupancy")).toEqual({ ...busy, busy: null });
+    ).toEqual({ ...busy, busy: { ...range, to: "2099-01-01T21:00:00.000Z" } });
+    expect(await change(`delete from public.station_occupancy where ${ownTime}`)).toEqual({
+      ...busy,
+      busy: null,
+    });
   }, 60_000);
 
   it("brings a visitor nothing from any other table, however they ask", async () => {
-    const others = ["station_occupancy", "gg_machines", "profiles", "settings", "map_status"];
+    const tables = ["station_occupancy", "gg_machines", "profiles", "settings", "map_status"];
     const everything = await listen("all");
     expect(everything.status).toBe("SUBSCRIBED");
-    const direct = await Promise.all(others.map((table) => listen([table])));
-    expect(direct.map(({ status }) => status)).toEqual(others.map(() => "CHANNEL_ERROR"));
+    const direct = await Promise.all(tables.map((table) => listen([table])));
+    expect(direct.map(({ status }) => status)).toEqual(tables.map(() => "CHANNEL_ERROR"));
 
-    const secret = "5ec2e700-0000-4000-8000-000000000000";
     await admin.query(`
       insert into public.station_occupancy (station_id, during, kind, booking_id, created_by)
-        values ('pc-01', '[2030-01-01,2030-01-02)', 'booking', '${secret}', '${secret}');
-      update public.station_occupancy set created_by = gen_random_uuid();
+        values ('pc-08', '[2099-01-01 00:00+00,2099-01-02 00:00+00)', 'booking', '${secret}', '${secret}');
+      update public.station_occupancy set created_by = gen_random_uuid() where ${ownTime};
       insert into public.gg_machines (uuid, name, state, user_uuid, raw, synced_at)
         values ('${secret}', 'Feed test', 'Off', '${secret}', '{}', now());
-      insert into public.closures (date, reason) values ('2030-01-01', 'Feed test');
-      update public.settings set updated_at = now();
-      update public.map_status set live_at = now();
-      delete from public.gg_machines where name = 'Feed test';`);
+      insert into public.closures (date, reason) values ('2099-01-01', 'Feed test');
+      -- The same value, which is still a change for Realtime.
+      update public.map_status set live_at = live_at;
+      delete from public.gg_machines where uuid = '${secret}';`);
     const seen = () =>
       everything.payloads.map(({ payload }) => `${payload.table} ${payload.eventType}`);
     const arrives = (last: string) => expect.poll(seen, { timeout: 5000 }).toContain(last);
 
     // Not in one go with the rest: an insertion is not sent once its row is gone.
     await arrives("station_busy INSERT");
-    await admin.query("delete from public.station_occupancy");
+    await admin.query(`delete from public.station_occupancy where ${ownTime}`);
     // Changes arrive in order, so once this one is here, all that would come has come.
     await admin.query(
-      "insert into public.station_live (station_id, state) values ('pc-01', 'free')",
+      "insert into public.station_live (station_id, state) values ('pc-08', 'free')",
     );
     await arrives("station_live INSERT");
     expect(seen()).toEqual(["station_busy INSERT", "station_busy DELETE", "station_live INSERT"]);
@@ -158,14 +190,21 @@ describe.skipIf(!onRealStack)("the live feed of the map", () => {
     await admin.query(`
       insert into public.station_live (station_id, state) values ('pc-07', 'playing');
       insert into public.station_occupancy (station_id, during, kind)
-        values ('ps-1', '[2030-01-01 20:00+00,2030-01-01 22:00+00)', 'block');`);
+        values ('ps-1', '[2099-01-01 20:00+00,2099-01-01 22:00+00)', 'block');`);
     const answers = await Promise.all(Array.from({ length: 50 }, () => GET()));
     expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 200));
     const snapshot = mapSnapshot.parse(await answers[0]?.json());
-    expect(snapshot.live).toEqual({ "pc-07": { state: "playing", busyUntil: null } });
-    expect(snapshot.busy).toMatchObject([
-      { stationId: "ps-1", from: "2030-01-01T20:00:00.000Z", to: "2030-01-01T22:00:00.000Z" },
+    expect(snapshot.live["pc-07"]).toEqual({ state: "playing", busyUntil: null });
+    const [from, to] = ["2099-01-01T20:00:00.000Z", "2099-01-01T22:00:00.000Z"];
+    expect(snapshot.busy.filter((range) => range.from === from)).toMatchObject([
+      { stationId: "ps-1", from, to },
     ]);
     expect(Math.abs(Date.now() - Date.parse(snapshot.readAt))).toBeLessThan(10_000);
+  });
+
+  it("all this left the stack as it was found", async () => {
+    await empty();
+    await restore();
+    expect(await others()).toEqual(found);
   });
 });
