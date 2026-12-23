@@ -69,6 +69,8 @@ for (const { locale, home, links, account, switchTo, phone, desktop } of languag
 
     test("fetches one logo and keeps its place while it loads", async ({ page }) => {
       for (const width of [390, 1440]) {
+        // An open page swaps its logo when the window grows, and that request would be counted too.
+        await page.goto("about:blank");
         await page.setViewportSize({ width, height: 844 });
         const logos: string[] = [];
         await page.route(/\.svg$/, async (route) => {
