@@ -62,3 +62,4 @@ One or two lines each, newest last.
 - 2026-12-23 · T-007: Google's own part of the sign-in is not proven yet. The tests stand in for it, so sign in once with a real Google account before launch.
 - 2026-12-23 · T-004: time ranges carry invisible isolate characters (`leftToRight` in `format.ts`), because an aria-label cannot hold `<bdi>`. Tests compare against `formatTimeRange`, not a typed range.
 - 2026-12-23 · T-004: an address that cannot be decoded (`/ar/%zz`) is a 404, not Next's 500: `src/proxy.ts` redirects it to the 404 page of the reader's language, and answers a plain 404 under /api, /auth, /b and for files. A rewrite does not help: Next still decodes the original address.
+- 2026-12-23 · T-007: when Supabase answers 429 ("too many requests") to a session renewal, the cookie stays and the next page load tries again. The library alone would sign the person out. Supabase counts renewals per address, and all of ours come from the server.

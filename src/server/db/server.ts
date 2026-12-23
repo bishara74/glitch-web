@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
 import { sessionConnection } from "./connection";
-import { AuthUnavailableError, fetchUntil, withDeadline } from "./deadline";
+import { AuthUnavailableError, guardSession, withDeadline } from "./deadline";
 import type { Database } from "./types.gen";
 
 /**
@@ -16,13 +16,14 @@ export async function userClient(signal?: AbortSignal) {
   await connection();
   const store = await cookies();
   const { url, key, cookieOptions } = sessionConnection();
+  const guard = guardSession(signal);
   return createServerClient<Database>(url, key, {
     cookieOptions,
-    global: { fetch: fetchUntil(signal) },
+    global: { fetch: guard.fetch },
     cookies: {
       getAll: () => store.getAll(),
       setAll(changes) {
-        if (signal?.aborted) return; // Too late: the request was answered without it.
+        if (guard.mustKeepCookies()) return;
         try {
           for (const { name, value, options } of changes) store.set(name, value, options);
         } catch {

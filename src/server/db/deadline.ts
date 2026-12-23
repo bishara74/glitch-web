@@ -39,3 +39,21 @@ export function fetchUntil(signal: AbortSignal | undefined): typeof fetch {
       signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal,
     });
 }
+
+/**
+ * For the clients that keep a session: their `fetch`, and whether the session cookies must stay as
+ * they are for now. That is so after the deadline, when the request was answered without them, and
+ * after Supabase answered 429 to a renewal. The library takes "too many requests" for a refusal and
+ * drops the session, although its refresh token is still good.
+ */
+export function guardSession(signal?: AbortSignal) {
+  let rateLimited = false;
+  const send = fetchUntil(signal);
+  const guarded: typeof fetch = async (input, init) => {
+    const response = await send(input, init);
+    const address = input instanceof Request ? input.url : String(input);
+    if (address.includes("/auth/v1/token")) rateLimited = response.status === 429;
+    return response;
+  };
+  return { fetch: guarded, mustKeepCookies: () => rateLimited || signal?.aborted === true };
+}
