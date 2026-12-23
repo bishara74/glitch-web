@@ -280,9 +280,24 @@ describe("a top-up by staff at the same time", () => {
     expect(await runCleanUp(test.again(["yes", ""]))).toBe(false);
     expect(refunds(test)).toEqual([]);
     expect(text(test)).toMatch(
-      /not all are ours: 1 ILS on [^;]+, \d\d:\d\d; 1 ILS on [^;]+, \d\d:\d\d/,
+      /These fit, and staff may have made some of them: 1 ILS on [^;]+, \d\d:\d\d; 1 ILS on [^;]+, \d\d:\d\d/,
     );
     expect((await leftovers(test)).balance).toBe(2);
+  });
+
+  it("only one sale: it is most likely ours, also when ggLeap's answer got lost", async () => {
+    const test = create({ answers: ["yes", "no"] });
+    await test.control("drop-response", { endpoint: "users/add-balance", count: 1 });
+    expect(await runSpike(test.world, spike("S10"), options)).toBe(false);
+    await test.world.time.sleep(TEN_MINUTES);
+    expect(await runCleanUp(test.again(["yes", ""]))).toBe(false);
+    expect(text(test)).toMatch(
+      /This one fits, and is most likely ours: 1 ILS on [^;]+, \d\d:\d\d\./,
+    );
+    expect(text(test)).toContain(
+      "Refund the one made at about the time we sent ours, unless staff",
+    );
+    expect(text(test)).not.toContain("These fit");
   });
 
   it("while ours never landed: a person decides", async () => {

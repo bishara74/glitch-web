@@ -92,11 +92,15 @@ export async function stepsFor(calls: Calls, entry: Entry, sales: Sale[] = []): 
     ];
   }
   const sent = centerTime(new Date(entry.at));
-  const list =
-    sales.length > 0 ? ` These fit, and not all are ours: ${sales.map(saleText).join("; ")}.` : "";
+  const fits =
+    sales.length > 1
+      ? "These fit, and staff may have made some of them"
+      : "This one fits, and is most likely ours";
+  const list = sales.length > 0 ? ` ${fits}: ${sales.map(saleText).join("; ")}.` : "";
   return [
     `Open the sales of ${name} in the ggLeap admin, from ${sent} on.`,
-    `Refund it if there is a top-up of ${entry.amount} ILS that is not refunded and that no staff made. ` +
+    `Refund it if there is a top-up of ${entry.amount} ILS that is not refunded. ` +
+      "Refund the one made at about the time we sent ours, unless staff tell you it is theirs. " +
       `We sent ours on ${sent}. The balance before this top-up was ${entry.balanceBefore} ILS.${list}`,
   ];
 }
