@@ -27,6 +27,16 @@ const SHAPE_OR_TYPE = property(
 const TOKEN_VALUE =
   /^["'`]?(?:var\(--(?:radius|type|font)[\w-]*\)|inherit)["'`]?\s*(?:!important)?,?$/;
 
+/* A square corner needs no token. */
+const SQUARE =
+  /^(?:border[\w-]*radius|r[xy])["']?\s*[:=]\s*\{?\s*["'`]?0(?:px)?["'`]?\s*(?:!important)?,?$/i;
+
+/** Rounds an SVG shape. Written as an attribute or a property, so a variable called rx is fine. */
+const SVG_CORNER = new RegExp(
+  `(?<![\\w-])r[xy](?:=(?=["'{])|["']?\\s*:)\\s*\\{?\\s*(${QUOTED}|[^;,}\\]\\s]*)`,
+  "g",
+);
+
 const COLOURED = property(
   "[a-z-]*color|[a-zA-Z]*Color|background|background-image|backgroundImage|fill|stroke|outline|" +
     "border(?:-[a-z]+)*|border(?:Top|Right|Bottom|Left|Inline|Block)[A-Za-z]*|" +
@@ -59,8 +69,12 @@ export function offBrandIn(source: string): string[] {
   const found = patterns.flatMap(([reason, pattern]) =>
     [...code.matchAll(pattern)].map((match) => `${reason}: ${match[0]}`),
   );
-  for (const [text, value = ""] of code.matchAll(SHAPE_OR_TYPE)) {
-    if (!TOKEN_VALUE.test(value.trim())) found.push(`value that is not a token: ${text}`);
+  for (const [text, value = ""] of [
+    ...code.matchAll(SHAPE_OR_TYPE),
+    ...code.matchAll(SVG_CORNER),
+  ]) {
+    if (TOKEN_VALUE.test(value.trim()) || SQUARE.test(text.trim())) continue;
+    found.push(`value that is not a token: ${text}`);
   }
   for (const [text, value = ""] of code.matchAll(COLOURED)) {
     if (NAMED.test(value)) found.push(`named colour: ${text}`);

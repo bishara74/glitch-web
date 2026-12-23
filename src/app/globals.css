@@ -2,6 +2,7 @@
 @import "../styles/tokens.css";
 @import "../styles/type.css";
 @import "../styles/cut.css";
+@import "../styles/motion.css";
 
 /* Tests and their helpers name off-brand classes on purpose. */
 @source not "../**/*.test.{ts,tsx}";

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 /** Doubles the reader's text size, as a phone's settings do. */
-export async function useDoubleText(page: Page): Promise<void> {
+export async function doubleText(page: Page): Promise<void> {
   await page.addStyleTag({ content: "html { font-size: 200% }" });
 }
 
