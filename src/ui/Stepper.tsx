@@ -62,7 +62,7 @@ export function Stepper(props: StepperProps) {
       >
         −
       </StepButton>
-      <span aria-live="polite" className="type-text-strong min-w-19 px-1 text-center">
+      <span aria-live="polite" className="type-text-strong min-w-19 px-1 text-center lg:min-w-18">
         {valueText}
       </span>
       <StepButton
