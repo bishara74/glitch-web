@@ -2,7 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { NextRequest, NextResponse } from "next/server";
 import { sessionConnection } from "./connection";
-import { fetchUntil, withDeadline } from "./deadline";
+import { guardSession, withDeadline } from "./deadline";
 
 /**
  * Renews the session when it is about to run out, and puts the new cookies on the response it is
@@ -29,13 +29,14 @@ async function renew(
   signal: AbortSignal,
 ): Promise<void> {
   const { url, key, cookieOptions } = sessionConnection();
+  const guard = guardSession(signal);
   const client = createServerClient(url, key, {
     cookieOptions,
-    global: { fetch: fetchUntil(signal) },
+    global: { fetch: guard.fetch },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(changes, headers) {
-        if (signal.aborted) return; // Too late: the response has gone.
+        if (guard.mustKeepCookies()) return;
         for (const { name, value, options } of changes) {
           request.cookies.set(name, value);
           response.cookies.set(name, value, options);

@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testEnv } from "../../../tests/e2e/test-env";
-import { AuthUnavailableError } from "./deadline";
-import { currentUser } from "./server";
+import { AuthUnavailableError, withDeadline } from "./deadline";
+import { currentUser, userClient } from "./server";
 import {
   cookieValue,
   neverAnswers,
@@ -116,6 +116,22 @@ describe("currentUser", () => {
     },
   );
 
+  it("throws and keeps the cookie when a renewal is answered with 429", async () => {
+    jar.set(sessionCookieName, cookieValue(sessionEnding(-10)));
+    const before = jar.get(sessionCookieName);
+    answer(() => Response.json({ code: "over_request_rate_limit" }, { status: 429 }));
+    await expect(currentUser()).rejects.toBeInstanceOf(AuthUnavailableError);
+    expect(jar.get(sessionCookieName)).toBe(before);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("is nobody, and drops the cookie, when Supabase refuses the renewal", async () => {
+    jar.set(sessionCookieName, cookieValue(sessionEnding(-10)));
+    answer(() => Response.json({ code: "refresh_token_not_found" }, { status: 400 }));
+    expect(await currentUser()).toBeNull();
+    expect(jar.has(sessionCookieName)).toBe(false);
+  });
+
   it("does nothing before there is a request", async () => {
     connected.mockReturnValue(new Promise(() => {}));
     vi.useFakeTimers();
@@ -124,6 +140,40 @@ describe("currentUser", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(settled).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("a code exchange", () => {
+  /** Trades a code as the callback does, with Supabase answering after this long. */
+  async function exchangeAnsweredAfter(milliseconds: number) {
+    vi.useFakeTimers();
+    jar.clear();
+    jar.set(`${sessionCookieName}-code-verifier`, cookieValue("v".repeat(56)));
+    // Deaf to the signal, as an answer already on its way would be.
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(Response.json(sessionEnding(3600))), milliseconds),
+        ),
+    );
+    const exchange = withDeadline(5000, async (signal) =>
+      (await userClient(signal)).auth.exchangeCodeForSession("code"),
+    ).then(
+      () => "signed in",
+      (error: Error) => error.name,
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    return exchange;
+  }
+
+  it("sets the session when it is answered in time", async () => {
+    expect(await exchangeAnsweredAfter(4000)).toBe("signed in");
+    expect(jar.has(sessionCookieName)).toBe(true);
+  });
+
+  it("sets nothing when the answer comes after the limit", async () => {
+    expect(await exchangeAnsweredAfter(6000)).toBe("AuthUnavailableError");
+    expect(jar.has(sessionCookieName)).toBe(false);
   });
 });
 

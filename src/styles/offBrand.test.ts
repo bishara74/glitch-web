@@ -45,6 +45,8 @@ describe("source code stays on brand", () => {
     ...["font-size: 13px;", "[font-size:13px]", "style={{ fontSize: 13 }}", "font-size: 1rem;"],
     ...["font-family: Arial;", "[font-family:Arial]", 'style={{ fontFamily: "Arial" }}'],
     ...['<text fontSize="12" />'],
+    ...['<rect rx="8" />', "<rect ry={4} />", "rx: 6px;", '<rect rx="50%" />', "font-size: 0;"],
+    ...["border-radius: 0.5rem;", "style={{ borderRadius: 0.5 }}"],
     ...["[--color-bg:red]", "--cut-md: 12px", '"--spacing": "5px"', "--sheet: none"],
     ...['style={{ color: "#fff" }}', "color: #ffffff;", "background: rgb(0 0 0);"],
   ])("catches %s", (sample) => {
@@ -60,6 +62,9 @@ describe("source code stays on brand", () => {
     "font-size: var(--type-body); border-radius: var(--radius-1); font-family: inherit;",
     "[font-size:var(--type-body)] [color:var(--color-white)] bg-[var(--color-white)]",
     'color: var(--color-white); fill="currentColor" stroke="none" https://example.com/a',
+    "border-radius: 0; border-top-left-radius: 0px; [border-radius:0]",
+    "style={{ borderRadius: 0 }}",
+    '<rect rx="0" ry={0} /> <rect rx="var(--radius-1)" /> const rx = 8;',
     'white: "Text.", line: "Control edges and free stations."',
   ])("lets %s through", (sample) => {
     expect(offBrandIn(sample)).toEqual([]);

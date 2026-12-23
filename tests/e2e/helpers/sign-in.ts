@@ -91,8 +91,8 @@ export async function codeFromGoogle(context: BrowserContext, user: TestUser): P
   return flow.auth_code;
 }
 
-/** Signs in through the app's own callback and ends on `next`. */
-export async function signIn(page: Page, user: TestUser, next = "/ar"): Promise<void> {
+/** Signs in through the app's own callback. Ends on `next`, or on the person's home page. */
+export async function signIn(page: Page, user: TestUser, next?: string): Promise<void> {
   const code = await codeFromGoogle(page.context(), user);
-  await page.goto(`/auth/callback?${new URLSearchParams({ code, next })}`);
+  await page.goto(`/auth/callback?${new URLSearchParams({ code, ...(next && { next }) })}`);
 }

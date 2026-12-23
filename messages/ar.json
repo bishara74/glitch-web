@@ -1,0 +1,146 @@
+{
+  "meta": {
+    "title": "GLITCH · جلِتش",
+    "description": "مركز ألعاب ببيت لحم: 34 جهاز PC و7 أجهزة PS5 على طابقين.",
+    "notFoundTitle": "الصفحة مش موجودة · GLITCH"
+  },
+  "nav": {
+    "label": "القائمة",
+    "home": "GLITCH، الصفحة الرئيسية",
+    "book": "احجز",
+    "rewards": "المكافآت",
+    "visit": "زورنا",
+    "signIn": "سجّل دخول",
+    "account": "حسابي",
+    "back": "رجوع"
+  },
+  "home": {
+    "title": "اختار محطتك",
+    "opensSoon": "الحجز أونلاين بيفتح قريباً.",
+    "place": "34 جهاز PC و7 أجهزة PS5 على طابقين، ببيت لحم."
+  },
+  "notFound": {
+    "title": "هاي الصفحة مش موجودة",
+    "body": "يمكن الرابط قديم أو فيه غلط.",
+    "home": "ارجع للصفحة الرئيسية"
+  },
+  "days": {
+    "today": "اليوم",
+    "tomorrow": "بكرا"
+  },
+  "counts": {
+    "stations": "{count, plural, zero {ولا محطة} one {محطة وحدة} two {محطتين} few {{digits} محطات} other {{digits} محطة}}",
+    "consoles": "{count, plural, zero {ولا جهاز} one {جهاز واحد} two {جهازين} few {{digits} أجهزة} other {{digits} جهاز}}",
+    "hours": "{count, plural, zero {ولا ساعة} one {ساعة} two {ساعتين} few {{digits} ساعات} other {{digits} ساعة}}"
+  },
+  "price": {
+    "label": "السعر",
+    "hourly": "{price} بالساعة",
+    "perPerson": "{price} عالواحد",
+    "calculation": "{hourly} × {duration}"
+  },
+  "map": {
+    "label": "خريطة المحطات",
+    "device": "نوع الجهاز",
+    "zone": "نوع المكان",
+    "regular": "عادي",
+    "wholeCenter": "المركز كلّه",
+    "floors": "عرض الطوابق",
+    "floorGroundShort": "الأرضي",
+    "floorFirstShort": "الأول",
+    "floorGround": "الطابق الأرضي",
+    "floorFirst": "الطابق الأول",
+    "hint": "اختار النوع من فوق، أو دوس على أي منطقة",
+    "key": "دليل الألوان",
+    "free": "فاضية",
+    "booked": "محجوزة",
+    "playing": "عم يلعب حدا",
+    "picked": "اخترتها",
+    "showZone": "اعرض {zone}",
+    "station": "محطة {number}، {zone}، {state}",
+    "stateFree": "فاضية",
+    "stateBooked": "محجوزة",
+    "stateBookedAt": "محجوزة {range}",
+    "statePlaying": "عم يلعب حدا",
+    "statePlayingUntil": "عم يلعب حدا · بتفضى {time}",
+    "statePicked": "اخترتها"
+  },
+  "book": {
+    "title": "اختار محطتك",
+    "introPhone": "اختار النوع، المنطقة بتضوي، وبعدين دوس على المحطات اللي بدك ياها.",
+    "introDesktop": "اختار النوع والمنطقة بتضوي على الخريطة. دوس على المحطات الفاضية اللي بدك ياها، إلك لحالك أو للشلة كلها.",
+    "day": "يوم الحجز",
+    "whatToPlay": "شو بدك تلعب؟",
+    "chooseType": "اختار PC أو PS5، عادي أو VIP",
+    "nonePicked": "ما اخترت ولا محطة",
+    "tapFree": "دوس على محطة فاضية بالمنطقة اللي بتضوي",
+    "picked": "اخترت {stations}",
+    "continue": "متابعة",
+    "panelTitle": "حجزك",
+    "panelEmpty": "لسا ما اخترت محطات. دوس على محطة فاضية بالمنطقة اللي بتضوي.",
+    "removeStation": "شيل المحطة {number}",
+    "zones": {
+      "none": "اختار النوع، أو دوس على منطقة بالخريطة",
+      "pc": "PC، الطابق الأرضي",
+      "ps5": "PS5، الطابقين",
+      "regular": "المحطات العادية",
+      "vip": "غرف VIP، الطابقين",
+      "pcRegular": "PC عادي، الطابق الأرضي",
+      "pcVip": "غرف VIP، الطابق الأرضي",
+      "ps5Regular": "PS5 عادي، الطابق الأرضي",
+      "ps5Vip": "غرف VIP PS5، الطابق الأول"
+    }
+  },
+  "details": {
+    "title": "تفاصيل الحجز",
+    "changeStations": "غيّر المحطات",
+    "changeDay": "غيّر اليوم",
+    "startsAt": "بتبلّش الساعة",
+    "timeTaken": "{time}، محجوز",
+    "howLong": "المدة",
+    "less": "أقل",
+    "more": "أكثر",
+    "fromTo": "من {start} لـ {end}",
+    "controllers": "كم يدّ؟",
+    "note": "الدفع عند الكاونتر لما توصل. بنبعتلك التأكيد والتذكير على واتساب، وبتقدر تلغي لحد 45 دقيقة قبل الموعد.",
+    "bookStation": "احجز المحطة",
+    "bookConsole": "احجز الجهاز",
+    "bookCount": "احجز {stations}",
+    "pickFirst": "اختار محطة أول"
+  },
+  "checkout": {
+    "title": "آخر خطوة",
+    "intro": "أول حجز إلك عنّا. بس اسمك ورقمك، والمرات الجاية الحجز بدقيقة.",
+    "name": "الاسم الكامل",
+    "namePlaceholder": "مثلاً رامي خوري",
+    "phone": "رقم الموبايل",
+    "whatsappConsent": "ابعتولي التأكيد والتذكير على واتساب",
+    "pcTitle": "حسابك على أجهزة GLITCH",
+    "pcIntro": "هدول اللي بتكتبهم على جهاز الـ PC بالمركز لتبلّش تلعب.",
+    "username": "اسم المستخدم",
+    "password": "كلمة سر الجهاز",
+    "passwordHint": "6 أحرف أو أكثر",
+    "nameError": "اكتب اسمك.",
+    "phoneError": "اكتب رقم موبايل صحيح، مثلاً 0599123456.",
+    "usernameError": "اسم المستخدم من 3 لـ 20 حرف إنجليزي أو رقم.",
+    "passwordError": "كلمة السر لازم تكون 6 أحرف أو أكثر.",
+    "confirm": "أكّد الحجز"
+  },
+  "signIn": {
+    "title": "سجّل دخول",
+    "optional": "(اختياري)",
+    "intro": "بنبعتلك كود على واتساب لرقمك، وبتشوف حجوزاتك وكوينزك من أي جهاز.",
+    "whatsapp": "كود على واتساب",
+    "google": "Google"
+  },
+  "confirmed": {
+    "title": "انحجزت",
+    "whatsapp": "بعتنالك التأكيد على واتساب، وبنذكّرك قبل ساعة.",
+    "pay": "بتدفع {price} عالواحد عند الكاونتر لما توصل.",
+    "late": "إذا تأخرت أكثر من 15 دقيقة، الحجز بيتلغى لحاله.",
+    "cancel": "بتقدر تلغي الحجز لحد 45 دقيقة قبل ما يبلّش.",
+    "cancelClosed": "ما بتقدر تلغي أونلاين بآخر 45 دقيقة. احكي معنا على الكاونتر.",
+    "myBookings": "حجوزاتي",
+    "newBooking": "حجز جديد"
+  }
+}

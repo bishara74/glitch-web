@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import design from "../../docs/design/tokens.json";
 import { missingRingSides } from "./helpers/cutRing";
-import { lostText, useDoubleText } from "./helpers/text";
+import { lostText, doubleText } from "./helpers/text";
 
 const firstPaintBudget = 160 * 1024;
 
@@ -50,7 +50,7 @@ for (const { locale, dir, title, fonts } of pages) {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto(`/${locale}/dev/tokens`);
       expect(await lostText(page)).toEqual([]);
-      await useDoubleText(page);
+      await doubleText(page);
       expect(await lostText(page)).toEqual([]);
       const sideways = await page.evaluate(() => {
         const { scrollWidth, clientWidth } = document.documentElement;

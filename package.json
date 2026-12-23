@@ -22,11 +22,13 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "next": "16.5.3",
+    "next-intl": "4.17.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@electric-sql/pglite": "0.3.16",
     "@playwright/test": "1.66.1",
     "@supabase/postgrest-typegen": "0.9.0",

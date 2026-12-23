@@ -1,28 +1,27 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
 import { preload } from "react-dom";
 import { firstPaintFonts, fontVariables } from "@/fonts";
-import { directionOf, isLocale, locales } from "@/i18n/locales";
+import { directionOf, locales } from "@/i18n/locales";
+import { night } from "@/styles/night";
 import "../globals.css";
 
-export const metadata: Metadata = {
-  title: "GLITCH",
-  description: "Book your station at GLITCH, Bethlehem.",
-};
+export const viewport: Viewport = { themeColor: night };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("title"), description: t("description") };
+}
 
 export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
 }
 
-interface Props {
-  children: ReactNode;
-  params: Promise<{ locale: string }>;
-}
-
-export default async function LocaleLayout({ children, params }: Props) {
-  const { locale } = await params;
-  if (!isLocale(locale)) notFound();
+export default async function LocaleLayout({ children }: { children: ReactNode }) {
+  // An address in another language ends here: src/i18n/request.ts answers it with the 404.
+  const locale = await getLocale();
 
   for (const url of firstPaintFonts[locale]) {
     preload(url, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
@@ -30,7 +29,10 @@ export default async function LocaleLayout({ children, params }: Props) {
 
   return (
     <html lang={locale} dir={directionOf(locale)} className={fontVariables}>
-      <body>{children}</body>
+      <body>
+        {/* Client Components get their text as props; none of the message file is sent along. */}
+        <NextIntlClientProvider messages={null}>{children}</NextIntlClientProvider>
+      </body>
     </html>
   );
 }
