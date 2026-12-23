@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
-import { FloorMap } from "@/features/map/FloorMap";
 import { closedOnLiveSite, isLiveSite } from "../closedOnLiveSite";
 import { readAddress, type Address } from "./address";
+import { MapDemo } from "./MapDemo";
 
 export function generateMetadata(): Metadata {
   return isLiveSite() ? {} : { title: "GLITCH floor map" };
@@ -11,28 +12,24 @@ export function generateMetadata(): Metadata {
 
 /**
  * The floor map with the sample data of the approved pictures. The address picks the state, as in
- * /ar/dev/map?d=pc&t=vip&s=20,21,22&w=358&h=498 (address.ts lists all of it).
+ * /ar/dev/map?d=pc&t=vip&s=20,21,22&w=358&h=498 (address.ts, here and in the map's folder).
  */
 export default async function MapPage({ searchParams }: { searchParams: Promise<Address> }) {
   closedOnLiveSite();
   const t = await getTranslations("map");
+  const { map } = await getMessages();
   return (
     <main>
       <h1 className="sr-only">{t("label")}</h1>
-      <Suspense>
-        <SampleMap searchParams={searchParams} />
-      </Suspense>
+      <NextIntlClientProvider messages={{ map }}>
+        <Suspense>
+          <SampleMap searchParams={searchParams} />
+        </Suspense>
+      </NextIntlClientProvider>
     </main>
   );
 }
 
 async function SampleMap({ searchParams }: { searchParams: Promise<Address> }) {
-  const { onCard, ...map } = readAddress(await searchParams);
-  return (
-    <div className={`w-max p-4 ${onCard ? "bg-surface" : ""}`}>
-      <div data-map>
-        <FloorMap {...map} />
-      </div>
-    </div>
-  );
+  return <MapDemo {...readAddress(await searchParams)} />;
 }

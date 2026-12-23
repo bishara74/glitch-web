@@ -8,9 +8,10 @@ interface ZoneButtonProps {
   look: ZoneLook;
   /** Not while the camera is on the lit zones: there the stations are pressed. */
   canPick: boolean;
+  onPick?: (zone: Zone) => void;
 }
 
-export function ZoneButton({ zone, look, canPick }: ZoneButtonProps) {
+export function ZoneButton({ zone, look, canPick, onPick }: ZoneButtonProps) {
   const t = useTranslations("map");
   const direction = directionOf(useLocale());
   const { id, x, y, w, h } = zone;
@@ -19,6 +20,7 @@ export function ZoneButton({ zone, look, canPick }: ZoneButtonProps) {
     <button
       type="button"
       disabled={!canPick}
+      onClick={onPick && (() => onPick(zone))}
       aria-label={t("showZone", { zone: name })}
       className="map-zone"
       data-look={look}

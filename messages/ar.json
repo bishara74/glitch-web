@@ -44,6 +44,7 @@
     "device": "نوع الجهاز",
     "zone": "نوع المكان",
     "regular": "عادي",
+    "clearHint": "دوس كمان مرة لتشيل الاختيار",
     "wholeCenter": "المركز كلّه",
     "floors": "عرض الطوابق",
     "floorGroundShort": "الأرضي",
