@@ -8,7 +8,13 @@ import { directionOf, locales } from "@/i18n/locales";
 import { night } from "@/styles/night";
 import "../globals.css";
 
-export const viewport: Viewport = { themeColor: night };
+export const viewport: Viewport = {
+  themeColor: night,
+  // The page reaches under the phone's rounded corners; PageFrame and Sheet keep their text out.
+  viewportFit: "cover",
+  // Android shrinks the page for the keyboard, so what sits at the bottom stays in view.
+  interactiveWidget: "resizes-content",
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");

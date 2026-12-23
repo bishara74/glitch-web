@@ -1,0 +1,57 @@
+import type { ComponentProps } from "react";
+
+interface ChipProps extends Omit<ComponentProps<"button">, "aria-pressed" | "disabled"> {
+  pressed: boolean;
+  /** Cannot be chosen, such as a time that is booked. Say why in aria-label: "18:00, taken". */
+  taken?: boolean;
+}
+
+const free =
+  "press cursor-pointer bg-surface-raised text-ink inset-ring inset-ring-line hover:bg-line-quiet";
+const chosen = "press cursor-pointer bg-white text-on-amber";
+const unavailable =
+  "bg-[repeating-linear-gradient(135deg,var(--color-line-quiet)_0_2px,transparent_2px_7px)] text-ink-muted line-through inset-ring inset-ring-metal";
+
+/** A time, a number of controllers. The chosen one is white: amber is for stations. */
+export function Chip({ pressed, taken = false, className = "", ...rest }: ChipProps) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      aria-pressed={pressed}
+      disabled={taken}
+      className={`type-ui selectable edge grid min-h-12 min-w-11 place-items-center px-1 py-1.5 font-semibold ${
+        taken ? unavailable : pressed ? chosen : free
+      } ${className}`}
+    />
+  );
+}
+
+const station =
+  "type-number-chip grid min-h-12 min-w-12 place-items-center rounded-1 bg-amber px-2 text-on-amber lg:type-number-chip-lg lg:min-h-13 lg:min-w-13";
+
+/** A picked station, in amber. */
+export function StationChip({ number }: { number: string }) {
+  return <span className={station}>{number}</span>;
+}
+
+interface RemovableStationProps {
+  number: string;
+  /** "Remove station 07". */
+  removeLabel: string;
+  onRemove: () => void;
+}
+
+/** A picked station that a press takes off the list. */
+export function RemovableStationChip({ number, removeLabel, onRemove }: RemovableStationProps) {
+  return (
+    <button
+      type="button"
+      aria-label={removeLabel}
+      onClick={onRemove}
+      className={`${station} press edge cursor-pointer`}
+    >
+      {number}
+    </button>
+  );
+}

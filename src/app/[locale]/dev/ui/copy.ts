@@ -1,0 +1,153 @@
+import type { Locale } from "@/i18n/locales";
+
+/* Words for the dev page only, taken from the canvas where it has them. */
+const ar = {
+  title: "قطع الواجهة",
+  intro: "كل شاشة بتنبني من هدول. جرّبهم بالماوس وبالكيبورد.",
+  sections: {
+    button: "الأزرار",
+    segmented: "الفلاتر",
+    chip: "الأوقات والمحطات",
+    stepper: "المدة",
+    field: "الخانات",
+    layers: "الشيت والنافذة",
+    card: "الكرت",
+    skeleton: "التحميل",
+    offline: "بدون إنترنت",
+  },
+  button: {
+    main: "أكّد الحجز",
+    busy: "جرّب تضغط مرتين",
+    presses: "انبعت {n}",
+    working: "عم نحجز",
+    pickFirst: "اختار محطة أول",
+    secondary: "حجز جديد",
+    offline: "ما في إنترنت",
+    quiet: "غيّر المحطات",
+    link: "الصفحة الرئيسية",
+    back: "رجوع",
+    account: "حسابي",
+  },
+  segmented: { device: "نوع الجهاز", zone: "نوع المكان", regular: "عادي" },
+  chip: { taken: "، محجوز", remove: "شيل المحطة", times: "بتبلّش الساعة" },
+  stepper: {
+    label: "المدة",
+    less: "أقل",
+    more: "أكثر",
+    hours: ["", "ساعة", "ساعتين", "3 ساعات", "4 ساعات", "5 ساعات", "6 ساعات"],
+  },
+  field: {
+    name: "الاسم الكامل",
+    nameExample: "مثلاً رامي خوري",
+    phone: "رقم الموبايل",
+    phoneError: "اكتب رقم موبايل صحيح، مثلاً 0599123456.",
+    username: "اسم المستخدم",
+    password: "كلمة سر الجهاز",
+    passwordHint: "6 أحرف أو أكثر",
+    pcTitle: "حسابك على أجهزة GLITCH",
+    pcIntro: "هدول اللي بتكتبهم على جهاز الـ PC بالمركز لتبلّش تلعب.",
+  },
+  sheet: {
+    open: "افتح الشيت",
+    title: "تفاصيل الحجز",
+    zone: "غرفة VIP 1، الطابق الأرضي",
+    hourly: "12 ₪ بالساعة",
+    day: "الخميس 19 تشرين الثاني",
+    changeDay: "غيّر اليوم",
+    note: "الدفع عند الكاونتر. بنبعتلك تأكيد وتذكير على واتساب، وبتقدر تلغي لحد 45 دقيقة قبل الموعد.",
+    price: "السعر",
+    perPerson: "24 ₪ عالواحد",
+    book: "احجز 3 محطات",
+  },
+  dialog: {
+    open: "افتح النافذة",
+    title: "تلغي الحجز؟",
+    body: "المحطات 20 و21 و22 بترجع فاضية لغيرك.",
+    keep: "خلّي الحجز",
+    cancel: "الغي الحجز",
+  },
+  skeleton: "عم نحمّل حجوزاتك",
+  offline: {
+    toggle: "بدون إنترنت",
+    text: "ما في إنترنت. اللي شايفه ممكن يكون قديم.",
+  },
+} as const;
+
+type Words<T> = {
+  readonly [K in keyof T]: T[K] extends string ? string : Words<T[K]>;
+};
+export type Copy = Words<typeof ar>;
+
+const en: Copy = {
+  title: "Interface pieces.",
+  intro: "Every screen is built from these. Try them with a mouse and with a keyboard.",
+  sections: {
+    button: "Buttons",
+    segmented: "Filters",
+    chip: "Times and stations",
+    stepper: "How long",
+    field: "Fields",
+    layers: "Sheet and dialog",
+    card: "Card",
+    skeleton: "Loading",
+    offline: "Offline",
+  },
+  button: {
+    main: "Confirm booking",
+    busy: "Try pressing twice",
+    presses: "Sent {n}",
+    working: "Booking",
+    pickFirst: "Pick a station first",
+    secondary: "New booking",
+    offline: "You're offline",
+    quiet: "Change stations",
+    link: "Home page",
+    back: "Back",
+    account: "My account",
+  },
+  segmented: { device: "Device", zone: "Zone", regular: "Regular" },
+  chip: { taken: ", taken", remove: "Remove station", times: "Starts at" },
+  stepper: {
+    label: "How long",
+    less: "Shorter",
+    more: "Longer",
+    hours: ["", "1 hour", "2 hours", "3 hours", "4 hours", "5 hours", "6 hours"],
+  },
+  field: {
+    name: "Full name",
+    nameExample: "e.g. Rami Khoury",
+    phone: "Mobile number",
+    phoneError: "Enter a valid mobile number, e.g. 0599123456.",
+    username: "Username",
+    password: "PC password",
+    passwordHint: "6 characters or more",
+    pcTitle: "Your GLITCH PC login",
+    pcIntro: "You'll type these on the PC at the center to start playing.",
+  },
+  sheet: {
+    open: "Open the sheet",
+    title: "Booking details",
+    zone: "VIP room 1, ground floor",
+    hourly: "₪12 an hour",
+    day: "Thursday 19 November",
+    changeDay: "Change day",
+    note: "Pay at the counter. We'll send a confirmation and a reminder on WhatsApp, and you can cancel up to 45 minutes before.",
+    price: "Price",
+    perPerson: "₪24 per person",
+    book: "Book 3 stations",
+  },
+  dialog: {
+    open: "Open the dialog",
+    title: "Cancel the booking?",
+    body: "Stations 20, 21 and 22 go back to being free for others.",
+    keep: "Keep the booking",
+    cancel: "Cancel the booking",
+  },
+  skeleton: "Loading your bookings",
+  offline: {
+    toggle: "Offline",
+    text: "You're offline. What you see may be out of date.",
+  },
+};
+
+export const copy: Record<Locale, Copy> = { ar, en };
