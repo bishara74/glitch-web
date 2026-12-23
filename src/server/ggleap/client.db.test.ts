@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { setUpTestDatabase } from "@/server/db/testing/database";
 import { fakeIds } from "../../../tools/fake-ggleap/seed";
@@ -19,6 +21,21 @@ const newBooking = (Name: string) => ({
     UserUuid: fakeIds.testUser,
   },
 });
+/** A client whose ggLeap answers every call but the sign-in with this. */
+function answeringWith(makeAnswer: (request: Request) => Response) {
+  return createWorld(db, {
+    fetch: async (request) =>
+      request.url.endsWith(AUTH)
+        ? Response.json({ Jwt: "eyJhbGciOi.eyJzdWIi.c2ln" })
+        : makeAnswer(request),
+  });
+}
+const answering = (body: unknown, status = 200) =>
+  answeringWith(() => Response.json(body, { status }));
+
+const topUp = { Uuid: fakeIds.testUser, Amount: 20, PaymentMethod: "Cash" } as const;
+const form = { ...person, correlationId: "form-1" };
+
 const evening = { from: new Date("2026-12-23T17:00:00Z"), to: new Date("2026-12-23T19:00:00Z") };
 
 describe("the token", () => {
@@ -69,7 +86,32 @@ describe("the token", () => {
     const auth = { ok: false, error: { kind: "auth" } };
     expect(await world.api.getMachines(person)).toMatchObject(auth);
     expect(await world.api.getMachines(person)).toMatchObject(auth);
+    expect(await world.api.getMachines(person)).toHaveProperty(
+      "error.retryAt",
+      new Date(NOON + 5000),
+    );
     expect(world.sent).toHaveLength(1);
+  });
+
+  it("a job without room for a sign-in does not hold up a person", async () => {
+    const world = createWorld(db);
+    await world.use(10, "background");
+    expect(await world.api.getMachines(job)).toMatchObject({ error: { kind: "rate_limited" } });
+    expect((await world.api.createBooking(newBooking("GL-1"), person)).ok).toBe(true);
+    expect(world.clock.waits).toEqual([]);
+  });
+
+  it("works when the new token cannot be saved", async () => {
+    const { store } = createWorld(db);
+    const saveToken = () => Promise.reject(new Error("no database"));
+    const world = createWorld(db, { store: { ...store, saveToken } });
+    expect((await world.api.getMachines(person)).ok).toBe(true);
+  });
+
+  it("gives up on a sign-in after 8 seconds, well before its lease ends", async () => {
+    const world = createWorld(db);
+    await world.control("latency", { ms: 8000, count: 1, endpoint: AUTH });
+    expect(await world.api.getMachines(job)).toMatchObject({ error: { kind: "timeout" } });
   });
 });
 
@@ -85,6 +127,14 @@ describe("a 401", () => {
     expect(world.count(AUTH)).toBe(2);
     const day = await world.api.getBookings({ Date: "2026-12-23" }, person);
     expect(day.ok && day.data.Bookings.filter(({ Name }) => Name === "GL-1")).toHaveLength(1);
+  });
+
+  it("then a 409 on a write may be our own first try", async () => {
+    const world = createWorld(db);
+    await world.api.createBooking(newBooking("GL-1"), person);
+    await world.control("fail", fail401);
+    const answer = await world.api.createBooking(newBooking("GL-1"), person);
+    expect(answer).toMatchObject({ error: { kind: "conflict", outcome: "unknown" } });
   });
 
   it("twice is `auth`, after one renewal", async () => {
@@ -263,17 +313,6 @@ describe("an answer that gets lost", () => {
 });
 
 describe("answers and logs", () => {
-  /** Answers every call but the sign-in with this body. */
-  function answering(body: unknown, status = 200) {
-    return createWorld(db, {
-      fetch: async (request) => {
-        const signIn = { Jwt: "eyJhbGciOi.eyJzdWIi.c2ln" };
-        if (request.url.endsWith(AUTH)) return Response.json(signIn);
-        return Response.json(body, { status });
-      },
-    });
-  }
-
   it("an answer that does not fit is `server`, and is logged without the private parts", async () => {
     const user = { Phone: "+12025550123", Password: "hunter2", Email: "a@b.test", Balance: "?" };
     const world = answering({ User: { Uuid: "u-1", ...user } });
@@ -282,7 +321,6 @@ describe("answers and logs", () => {
     const log = JSON.stringify(world.logs);
     expect(log).toContain("ggleap_answer_unreadable");
     expect(log).toContain("User.Balance");
-    expect(log).toContain("...123");
     for (const secret of ["2025550", "hunter2", "a@b.test", "eyJ", AUTH_TOKEN, "lina"]) {
       expect(log).not.toContain(secret);
     }
@@ -348,6 +386,189 @@ describe("answers and logs", () => {
     const User = { Username: "glitch_test", Password: "long-enough-1" };
     const answer = await world.api.createUser({ User }, options);
     expect(answer).toMatchObject({ ok: false, error: { kind: "validation" } });
+  });
+});
+
+describe("a write that went out is never called `not sent`", () => {
+  const writes = [
+    [
+      "a booking",
+      (world: ReturnType<typeof createWorld>) =>
+        world.api.createBooking(newBooking("GL-1"), person),
+    ],
+    ["a top-up", (world: ReturnType<typeof createWorld>) => world.api.addBalance(topUp, form)],
+  ] as const;
+  const unknown = { ok: false, error: { outcome: "unknown" } };
+
+  describe.each(writes)("%s", (_what, write) => {
+    it.each([500, 200])("deeply nested %i", async (status) => {
+      const nested = `${'{"a":'.repeat(5000)}1${"}".repeat(5000)}`;
+      const world = answeringWith(() => new Response(nested, { status }));
+      const answer = await write(world);
+      // A top-up promises no content, so any JSON with a 200 is a success.
+      const isDone = status === 200 && _what === "a top-up";
+      expect(answer).toMatchObject(isDone ? { ok: true } : unknown);
+    });
+
+    it("a log that throws, after a 500 and after a lost answer", async () => {
+      const log = () => {
+        throw new Error("the log is full");
+      };
+      const answers = [
+        () => new Response("", { status: 500 }),
+        () => {
+          throw new TypeError("fetch failed");
+        },
+      ];
+      for (const answer of answers) {
+        const world = createWorld(db, {
+          log,
+          fetch: async (request) =>
+            request.url.endsWith(AUTH) ? Response.json({ Jwt: "a-token" }) : answer(),
+        });
+        expect(await write(world)).toMatchObject(unknown);
+      }
+      const refused = createWorld(db, {
+        log,
+        fetch: async (request) =>
+          request.url.endsWith(AUTH)
+            ? Response.json({ Jwt: "a-token" })
+            : new Response("", { status: 400 }),
+      });
+      const answer = await write(refused);
+      expect(answer).toMatchObject({ ok: false, error: { kind: "validation" } });
+      expect(answer).not.toHaveProperty("error.outcome");
+    });
+
+    it("anything else that breaks once the request is out", async () => {
+      let isOut = false;
+      const world = createWorld(db, {
+        fetch: async (request) => {
+          isOut = !request.url.endsWith(AUTH);
+          return Response.json({ Jwt: "a-token", BookingUuid: "b" });
+        },
+        startTimer: () => () => {
+          if (isOut) throw new Error("nobody thought of this");
+        },
+      });
+      expect(await write(world)).toMatchObject(unknown);
+    });
+
+    it("a web page with a 200, and an answer that never ends", async () => {
+      const page = answeringWith(() => new Response("<html>Sign in to the Wi-Fi</html>"));
+      expect(await write(page)).toMatchObject(unknown);
+
+      const chunk = new TextEncoder().encode("a".repeat(1_000_000));
+      let chunks = 0;
+      const endless = answeringWith(() => {
+        const pull = (body: ReadableStreamDefaultController) => {
+          chunks += 1;
+          body.enqueue(chunk);
+        };
+        return new Response(new ReadableStream({ pull }), { status: 400 });
+      });
+      expect(await write(endless)).toMatchObject(unknown);
+      expect(chunks).toBeLessThan(10);
+    });
+
+    it("an answer whose body comes too slowly", async () => {
+      let advance: (ms: number) => void = () => undefined;
+      const world = answeringWith((request) => {
+        const pull = (body: ReadableStreamDefaultController) => {
+          advance(8000);
+          if (request.signal.aborted) return body.error(new DOMException("", "AbortError"));
+          body.enqueue(new TextEncoder().encode('{"BookingUuid":"b"}'));
+          body.close();
+        };
+        return new Response(new ReadableStream({ pull }, { highWaterMark: 0 }));
+      });
+      advance = (ms) => world.clock.advance(ms);
+      expect(await write(world)).toMatchObject({ error: { kind: "timeout", outcome: "unknown" } });
+    });
+  });
+});
+
+describe("what goes out", () => {
+  it.each(["", "two words", "line\nbreak", "كود", "x".repeat(129)])(
+    "nothing with the correlation id %j",
+    async (correlationId) => {
+      const world = createWorld(db);
+      const answer = await world.api.addBalance(topUp, { ...person, correlationId });
+      const refused = { kind: "validation", fields: ["correlationId"] };
+      expect(answer).toMatchObject({ ok: false, error: refused });
+      expect(answer).not.toHaveProperty("error.outcome");
+      expect(world.sent).toEqual([]);
+    },
+  );
+
+  it("nothing to the address of a redirect", async () => {
+    const reached: string[] = [];
+    const server = createServer((request, response) => {
+      reached.push(request.url ?? "");
+      response.writeHead(307, { location: "/elsewhere" }).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const world = createWorld(db, { baseUrl: `http://127.0.0.1:${port}/v1`, fetch });
+      const answer = await world.api.getMachines(person);
+      expect(answer).toMatchObject({ ok: false, error: { kind: "server", status: 307 } });
+      expect(reached).toEqual([`/v1/${AUTH}`]);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
+
+describe("private values", () => {
+  const User = {
+    Username: "linakhoury",
+    FirstName: "Lina",
+    LastName: "Khoury",
+    Password: `hun"ter\\2`,
+    Phone: "+12025550123",
+    Email: "lina@example.test",
+  };
+  const parts = ["linakhoury", "Lina", "Khoury", "hun", "2025550", "example.test"];
+
+  function expectClean(...seen: unknown[]) {
+    const text = JSON.stringify(seen);
+    for (const part of parts) expect(text).not.toContain(part);
+  }
+
+  it("inside ggLeap's words stay out of the log and the error", async () => {
+    const Message = `Username linakhoury is taken by Lina Khoury, password ${JSON.stringify(User.Password)}`;
+    const ValidationFailures = [
+      { PropertyName: "User.Phone +1 202 555 0123 lina@example.test", Message },
+    ];
+    const world = answering({ Message, ValidationFailures }, 400);
+    const answer = await world.api.createUser({ User }, form);
+    expectClean(world.logs, answer);
+    expect(JSON.stringify(world.logs)).toContain("is taken by");
+    expect(answer).toMatchObject({ error: { kind: "validation" } });
+  });
+
+  it("stay out of the reasons of a refused sign-up", async () => {
+    const Errors = [`${User.Password} is weak`, "+12025550123 and lina@example.test are in use"];
+    const answer = await answering({ UserUuid: "", Errors }).api.createUser({ User }, form);
+    expectClean(answer);
+    expect(answer).toHaveProperty("error.fields", [
+      "[hidden] is weak",
+      "[hidden] and [hidden] are in use",
+    ]);
+  });
+
+  it.each([
+    ["opaque-token", 200],
+    [{ Value: "opaque-token" }, 200],
+    [{ Message: "opaque-token" }, 500],
+  ])("the sign-in answer %j is never logged", async (body, status) => {
+    const world = createWorld(db, { fetch: async () => Response.json(body, { status }) });
+    const answer = await world.api.getMachines(person);
+    expect(answer).toMatchObject({ ok: false, error: { kind: "server" } });
+    expect(world.logs).toHaveLength(1);
+    expect(JSON.stringify([world.logs, answer])).not.toContain("opaque");
   });
 });
 

@@ -380,12 +380,13 @@ export type Database = {
         Returns: {
           failure: string;
           jwt: string;
+          retry_at: string;
           verdict: string;
         }[];
       };
       gg_pause: { Args: { p_at?: string; p_reason: string }; Returns: string };
       gg_release_token: {
-        Args: { p_at?: string; p_failure: string; p_lease: string };
+        Args: { p_at?: string; p_failure?: string; p_lease: string };
         Returns: undefined;
       };
       gg_save_token: { Args: { p_jwt: string; p_lease: string }; Returns: boolean };

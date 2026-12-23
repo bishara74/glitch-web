@@ -10,7 +10,8 @@ export type Priority = "interactive" | "background";
 export type GgleapStore = {
   acquireToken(lease: string, rejected?: string): Promise<TokenAnswer>;
   saveToken(lease: string, jwt: string): Promise<void>;
-  releaseToken(lease: string, failure: GgleapErrorKind): Promise<void>;
+  /** `null` when nothing was sent: the next caller may then sign in at once. */
+  releaseToken(lease: string, failure: GgleapErrorKind | null): Promise<void>;
   takeCall(endpoint: EndpointName, priority: Priority): Promise<CallAnswer>;
   pause(reason: "rate_limited" | "quota_exhausted"): Promise<Date>;
 };
@@ -22,7 +23,7 @@ export const tokenAnswer = z.discriminatedUnion("verdict", [
   z.object({ verdict: z.literal("use"), jwt: z.string() }),
   z.object({ verdict: z.literal("renew"), jwt: z.string().nullable() }),
   z.object({ verdict: z.literal("wait") }),
-  z.object({ verdict: z.literal("failed"), failure: z.enum(ggleapErrorKinds) }),
+  z.object({ verdict: z.literal("failed"), failure: z.enum(ggleapErrorKinds), retry_at: time }),
 ]);
 export type TokenAnswer = z.output<typeof tokenAnswer>;
 
@@ -56,7 +57,7 @@ export function databaseStore(): GgleapStore {
     },
     async releaseToken(lease, failure) {
       await db
-        .rpc("gg_release_token", { p_lease: lease, p_failure: failure })
+        .rpc("gg_release_token", { p_lease: lease, p_failure: failure ?? undefined })
         .abortSignal(signal())
         .throwOnError();
     },

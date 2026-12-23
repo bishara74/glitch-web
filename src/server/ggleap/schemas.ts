@@ -555,90 +555,160 @@ export const errorResponseSchema = z.object({
   ValidationFailures: z.array(validationFailureSchema).nullish(),
 });
 
-type Endpoint = { method: "GET" | "POST"; request: z.ZodType; response: z.ZodType };
+type Endpoint = {
+  method: "GET" | "POST";
+  /** A write changes something at ggLeap, so the client never repeats it. */
+  kind: "read" | "write";
+  request: z.ZodType;
+  response: z.ZodType;
+};
 
 /** Every endpoint GLITCH calls, by its path below the base URL. GET requests are query strings. */
 export const endpoints = {
   "authorization/public-api/auth": {
     method: "POST",
+    kind: "read",
     request: authRequest,
     response: authResponse,
   },
   "machines/get-all": {
     method: "GET",
+    kind: "read",
     request: noInput,
     response: z.object({ Machines: z.array(machineSchema) }),
   },
   "consoles/get-all": {
     method: "GET",
+    kind: "read",
     request: noInput,
     response: z.object({ Devices: z.array(consoleSchema) }),
   },
-  "consoles/user-action": { method: "POST", request: consoleActionRequest, response: noContent },
+  "consoles/user-action": {
+    method: "POST",
+    kind: "write",
+    request: consoleActionRequest,
+    response: noContent,
+  },
   "bookings/get-bookings": {
     method: "GET",
+    kind: "read",
     request: getBookingsRequest,
     response: getBookingsResponse,
   },
   "bookings/create": {
     method: "POST",
+    kind: "write",
     request: createBookingRequest,
     response: createBookingResponse,
   },
-  "bookings/update": { method: "POST", request: updateBookingRequest, response: noContent },
-  "bookings/finish": { method: "POST", request: finishBookingRequest, response: noContent },
-  "bookings/delete": { method: "POST", request: deleteBookingRequest, response: noContent },
+  "bookings/update": {
+    method: "POST",
+    kind: "write",
+    request: updateBookingRequest,
+    response: noContent,
+  },
+  "bookings/finish": {
+    method: "POST",
+    kind: "write",
+    request: finishBookingRequest,
+    response: noContent,
+  },
+  "bookings/delete": {
+    method: "POST",
+    kind: "write",
+    request: deleteBookingRequest,
+    response: noContent,
+  },
   "bookings/get-available-machines": {
     method: "POST",
+    kind: "read",
     request: availableMachinesRequest,
     response: availableMachinesResponse,
   },
   "bookings/reassign-booked-machine": {
     method: "POST",
+    kind: "write",
     request: reassignMachineRequest,
     response: reassignMachineResponse,
   },
   "users/check-username": {
     method: "GET",
+    kind: "read",
     request: checkUsernameRequest,
     response: checkUsernameResponse,
   },
-  "users/create": { method: "POST", request: createUserRequest, response: createUserResponse },
+  "users/create": {
+    method: "POST",
+    kind: "write",
+    request: createUserRequest,
+    response: createUserResponse,
+  },
   "users/reset-password": {
     method: "POST",
+    kind: "write",
     request: resetPasswordRequest,
     response: resetPasswordResponse,
   },
   "users/user-details": {
     method: "GET",
+    kind: "read",
     request: userDetailsRequest,
     response: userDetailsResponse,
   },
   "users/summaries": {
     method: "GET",
+    kind: "read",
     request: userSummariesRequest,
     response: userSummariesResponse,
   },
-  "users/add-balance": { method: "POST", request: addBalanceRequest, response: noContent },
+  "users/add-balance": {
+    method: "POST",
+    kind: "write",
+    request: addBalanceRequest,
+    response: noContent,
+  },
   "transactions/history": {
     method: "GET",
+    kind: "read",
     request: transactionHistoryRequest,
     response: transactionHistoryResponse,
   },
   "sessions/get-user-sessions": {
     method: "GET",
+    kind: "read",
     request: userSessionsRequest,
     response: userSessionsResponse,
   },
-  "coins/all-balances": { method: "GET", request: noInput, response: allCoinBalancesResponse },
-  "coins/balance": { method: "GET", request: coinBalanceRequest, response: coinBalanceResponse },
-  "user-groups/list_v2": { method: "GET", request: noInput, response: userGroupsResponse },
+  "coins/all-balances": {
+    method: "GET",
+    kind: "read",
+    request: noInput,
+    response: allCoinBalancesResponse,
+  },
+  "coins/balance": {
+    method: "GET",
+    kind: "read",
+    request: coinBalanceRequest,
+    response: coinBalanceResponse,
+  },
+  "user-groups/list_v2": {
+    method: "GET",
+    kind: "read",
+    request: noInput,
+    response: userGroupsResponse,
+  },
   "user-groups/apply-free-group": {
     method: "POST",
+    kind: "write",
     request: applyFreeGroupRequest,
     response: noContent,
   },
-  "pos/products/get-all": { method: "GET", request: productsRequest, response: productsResponse },
+  "pos/products/get-all": {
+    method: "GET",
+    kind: "read",
+    request: productsRequest,
+    response: productsResponse,
+  },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;

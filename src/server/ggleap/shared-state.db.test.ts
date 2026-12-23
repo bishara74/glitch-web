@@ -117,10 +117,28 @@ describe("the token lease", () => {
     await store.acquireToken(lease);
     await store.releaseToken(lease, "auth");
     clock.advance(5 * SECOND - 1);
-    const failed = { verdict: "failed", failure: "auth" };
+    const retry_at = new Date(NOON + 5 * SECOND);
+    const failed = { verdict: "failed", failure: "auth", retry_at };
     expect(await store.acquireToken(randomUUID())).toEqual(failed);
     clock.advance(1);
     expect(await store.acquireToken(randomUUID())).toEqual({ verdict: "renew", jwt: null });
+  });
+});
+
+describe("giving the lease back", () => {
+  it("without a reason lets the next caller sign in at once", async () => {
+    const { store } = setUp();
+    const lease = randomUUID();
+    await store.acquireToken(lease);
+    await store.releaseToken(lease, null);
+    expect(await store.acquireToken(randomUUID())).toEqual({ verdict: "renew", jwt: null });
+  });
+
+  it.each(["server", null] as const)("with %j works only for its holder", async (failure) => {
+    const { store } = setUp();
+    await store.acquireToken(randomUUID());
+    await store.releaseToken(randomUUID(), failure);
+    expect(await store.acquireToken(randomUUID())).toEqual({ verdict: "wait" });
   });
 });
 
@@ -217,6 +235,17 @@ describe("the call limiter", () => {
     expect(await store.takeCall(live, "interactive")).toEqual(granted);
     const count = await db.admin("select calls_today::int as calls from private.gg_limiter");
     expect(count.rows).toEqual([{ calls: 1 }]);
+  });
+
+  it("counts the day in UTC, also when it is already tomorrow in Bethlehem", async () => {
+    const { store, clock } = setUp();
+    await setToday(10_000);
+    // 00:30 on the 24th in Bethlehem.
+    clock.time = Date.parse("2026-12-23T22:30:00Z");
+    expect(await store.takeCall(live, "interactive")).toEqual({
+      verdict: "quota_exhausted",
+      retry_at: new Date("2026-12-24T00:00:00Z"),
+    });
   });
 
   it("pauses everyone after a 429, and never shortens a pause", async () => {

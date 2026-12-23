@@ -79,8 +79,12 @@ describe.skipIf(!onRealStack)("the store over the Data API", () => {
     await store.saveToken(lease, "old");
     expect(await store.acquireToken(lease, "old")).toEqual({ verdict: "renew", jwt: null });
     await store.releaseToken(lease, "auth");
-    const failed = { verdict: "failed", failure: "auth" };
+    const failed = { verdict: "failed", failure: "auth", retry_at: expect.any(Date) as Date };
     expect(await store.acquireToken(randomUUID())).toEqual(failed);
+    await admin.query("update private.gg_auth set lease_until = null");
+    await store.acquireToken(lease);
+    await store.releaseToken(lease, null);
+    expect((await store.acquireToken(randomUUID())).verdict).toBe("renew");
     const until = await store.pause("rate_limited");
     expect(until.getTime()).toBeGreaterThan(Date.now() + 50_000);
     expect(await store.takeCall("machines/get-all", "background")).toEqual({

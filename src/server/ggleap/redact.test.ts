@@ -1,75 +1,137 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { redact, secretsIn } from "./redact";
+import { describeBody, privateValues, redactText } from "./redact";
 
-describe("redact", () => {
-  it("hides tokens and passwords by their name, at any depth", () => {
-    const value = {
-      Authorization: "Bearer abc",
-      AuthToken: "abc",
-      list: [{ Jwt: "x", Password: "pw", TemporaryPassword: "pw2", Otp: "1234", State: "Off" }],
-    };
-    expect(redact(value)).toEqual({
-      Authorization: "[hidden]",
-      AuthToken: "[hidden]",
-      list: [
-        {
-          Jwt: "[hidden]",
-          Password: "[hidden]",
-          TemporaryPassword: "[hidden]",
-          Otp: "[hidden]",
-          State: "Off",
-        },
-      ],
+describe("redactText", () => {
+  it("hides tokens and email addresses", () => {
+    expect(redactText("sent Bearer abc.def and eyJhbGciOi.eyJzdWIi.c2ln to a@b.test")).toBe(
+      "sent [hidden] and [hidden] to [hidden]",
+    );
+  });
+
+  it.each([
+    "+12025550123",
+    "+1 202 555 0123",
+    "1202-555-0123",
+    "(1202) 555 0123",
+    "1202/555/0123",
+    "1202\u2013555\u20130123",
+    "\u2066+1202\u2069 555 0123",
+  ])("leaves three digits of the phone %s", (phone) => {
+    const text = redactText(`call ${phone} now, or x${phone}`);
+    expect(text).toContain("...123 now");
+    expect(text).not.toMatch(/\d{4}|555/);
+  });
+
+  it("does the same with Arabic and Persian digits", () => {
+    expect(redactText("رقم ٠١٢٠٢٥٥٥٠١٢٣ مستعمل")).toBe("رقم ...١٢٣ مستعمل");
+    expect(redactText("۰۱۲۰۲۵۵۵۰۱۲۳")).toBe("...۱۲۳");
+  });
+
+  it("hides a known value raw, JSON-escaped, as .NET escapes it, and URL-encoded", () => {
+    const password = `a"b\\c&d é`;
+    const forms = [
+      password,
+      JSON.stringify(password).slice(1, -1),
+      "a\\u0022b\\\\c\\u0026d \\u00E9",
+      encodeURIComponent(password),
+      encodeURIComponent(password).replaceAll("%20", "+"),
+    ];
+    for (const form of forms) {
+      expect(redactText(`The password ${form} is weak`, [password])).toBe(
+        "The password [hidden] is weak",
+      );
+    }
+  });
+
+  it("hides names in any case, longest first", () => {
+    const hide = privateValues({ Username: "lina", FirstName: "Lina", LastName: "Khoury Saba" });
+    expect(redactText("Username LINA is taken by Lina Khoury", hide)).toBe(
+      "Username [hidden] is taken by [hidden] [hidden]",
+    );
+  });
+
+  describe("at the cut", () => {
+    const upTo = (length: number) => "word ".repeat(length / 5);
+
+    it.each([
+      ["a known value", "hunter2secret"],
+      ["a known value with spaces", "correct horse battery"],
+      ["a phone", "+1 202 555 0123"],
+      ["an email address", "lina.khoury@example.test"],
+      ["a JWT", ["eyJhbGciOi", "eyJzdWIi", "c2ln"].join(".")],
+    ])("leaves no part of %s", (_what, value) => {
+      const hide = ["hunter2secret", "correct horse battery"];
+      for (let before = 960; before <= 1000; before++) {
+        const text = redactText(`${upTo(1000).slice(0, before)} ${value} ${upTo(500)}`, hide);
+        const rest = text.replaceAll(/word|wor|wo|\bw\b|\[hidden\]|\[cut\]|\.\.\.123|\s/g, "");
+        expect(rest, `${before}: ${text.slice(-60)}`).toBe("");
+      }
     });
   });
 
-  it("hides them inside plain text", () => {
-    expect(redact("sent Bearer abc.def and eyJhbGciOi.eyJzdWIi.c2ln")).toBe(
-      "sent [hidden] and [hidden]",
-    );
-    expect(redact("Password hunter2 is too weak", ["hunter2"])).toBe(
-      "Password [hidden] is too weak",
-    );
-    expect(redact({ hunter2: 1 }, ["hunter2"])).toEqual({ "[hidden]": 1 });
-  });
-
-  it.each(["+12025550123", "+1 202 555 0123", "(202) 555-0123", "1202-555-0123"])(
-    "leaves three digits of the phone %s",
-    (phone) => {
-      expect(redact({ Phone: phone, BookerPhone: phone })).toEqual({
-        Phone: "...123",
-        BookerPhone: "...123",
-      });
-      expect(String(redact(`call ${phone} now`))).toMatch(/^call \(?\.\.\.123 now$/);
+  it.each(["a", "a.", "eyJ", "eyJa.", "a@", "1", "1 ", "bearer "])(
+    "is quick with a megabyte of %j",
+    (piece) => {
+      const text = piece.repeat(1_000_000 / piece.length);
+      const start = performance.now();
+      redactText(text, ["hunter2", "aaaaaaaaab"]);
+      describeBody({ Message: text, Other: text }, ["hunter2"]);
+      expect(performance.now() - start).toBeLessThan(500);
     },
   );
+});
 
-  it("hides a phone that comes as a number", () => {
-    expect(redact([12025550123, 42])).toEqual(["...123", 42]);
-  });
-
-  it("hides names and email addresses", () => {
-    expect(redact({ Email: "a@b.test", FirstName: "Lina", Text: "from a@b.test" })).toEqual({
-      Email: "[hidden]",
-      FirstName: "[hidden]",
-      Text: "from [hidden]",
+describe("describeBody", () => {
+  it("shows the values of harmless fields and only the type of the rest", () => {
+    const id = "8d3f2a10-1111-4222-8333-944455556666";
+    const body = {
+      BookingUuid: id,
+      Start: "2026-12-23T10:00:00Z",
+      State: "Off",
+      ErrorCode: "Bad",
+      Message: "Call 12025550123",
+      Balance: 12.5,
+      IsVip: true,
+      Nothing: null,
+    };
+    expect(describeBody(body)).toEqual({
+      ...body,
+      Message: "Call ...123",
+      Balance: "<number>",
+      IsVip: "<boolean>",
     });
   });
 
-  it("leaves ids, dates and empty fields readable, and cuts long lists", () => {
-    const value = {
-      Uuid: "8d3f2a10-1111-4222-8333-944455556666",
-      Start: "2026-12-23T10:00:00Z",
-      Phone: null,
-      Balance: 12.5,
-    };
-    expect(redact(value)).toEqual(value);
-    expect(redact([1, 2, 3, 4, 5])).toEqual([1, 2, 3, "and 2 more"]);
+  it.each([
+    ...["Name", "Customer", "Surname", "Guests", "Address", "Pin", "Pass", "Credential"],
+    ...["SessionId", "Phone", "Email", "Password", "Jwt", "Value"],
+  ])("never shows the value of %s", (key) => {
+    const text = JSON.stringify(describeBody({ [key]: "private", list: [{ [key]: ["private"] }] }));
+    expect(text).toContain(key);
+    expect(text).not.toContain("private");
+    expect(describeBody({ [key]: 4321 })).toEqual({ [key]: "<number>" });
+  });
+
+  it("shows nothing of an answer that is one text", () => {
+    expect(describeBody("<html>Lina</html>")).toBe("<text>");
+  });
+
+  it("stops at a depth, and cuts long lists and wide objects", () => {
+    let deep: unknown = 1;
+    for (let i = 0; i < 50_000; i++) deep = { a: deep };
+    expect(JSON.stringify(describeBody(deep))).toContain("<deeper>");
+    expect(describeBody([1, 2, 3, 4, 5])).toEqual([...Array(3).fill("<number>"), "and 2 more"]);
+    const wide = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`k${i}`, i]));
+    expect(Object.keys(describeBody(wide) as object)).toHaveLength(30);
   });
 });
 
-it("secretsIn finds the passwords of a request", () => {
-  expect(secretsIn({ User: { Username: "lina", Password: "pw" } })).toEqual(["pw"]);
-  expect(secretsIn({ AuthToken: "t", Duration: 60, Machines: ["m"] })).toEqual(["t"]);
+it("privateValues finds what a request says about a person, and leaves our own fields", () => {
+  const User = { Username: "lina", FirstName: "Lina Marie", Password: "x", Phone: "+12025550123" };
+  expect(privateValues({ User }).sort()).toEqual(
+    ["+12025550123", "Lina", "Lina Marie", "Marie", "lina", "lina", "x"].sort(),
+  );
+  const booking = { Machines: ["m-1"], Start: "2026-12-23", Metadata: { controllers: "2" } };
+  expect(privateValues({ ...booking, "UserUuids[]": ["u-1"], Duration: 60 })).toEqual([]);
 });

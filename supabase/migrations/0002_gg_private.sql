@@ -26,14 +26,14 @@ alter table private.gg_auth enable row level security;
 
 -- `use`: here is a token. `renew`: the caller renews it now, and `jwt` is the old one if it still
 -- works. `wait`: someone else is renewing and there is nothing to use yet, so ask again shortly.
--- `failed`: a sign-in has just failed, for the reason in `failure`.
+-- `failed`: a sign-in has just failed, for the reason in `failure`, and may be tried at `retry_at`.
 -- `p_rejected` is a token ggLeap answered 401 to; it is thrown away if it is still the stored one.
 create function public.gg_acquire_token(
   p_lease uuid,
   p_rejected text default null,
   p_at timestamptz default null
 )
-returns table (verdict text, jwt text, failure text)
+returns table (verdict text, jwt text, failure text, retry_at timestamptz)
 language plpgsql
 security definer
 set search_path = ''
@@ -57,16 +57,17 @@ begin
 
   if auth.jwt is not null
      and (now_at < auth.fetched_at + interval '5 minutes' or auth.lease_until > now_at) then
-    return query select 'use'::text, auth.jwt, null::text;
+    return query select 'use'::text, auth.jwt, null::text, null::timestamptz;
   elsif auth.lease_until > now_at then
-    return query select case when auth.lease_id is null then 'failed' else 'wait' end, null::text, auth.failure;
+    return query select case when auth.lease_id is null then 'failed' else 'wait' end, null::text,
+      auth.failure, auth.lease_until;
   else
     -- Longer than a sign-in may take (8 seconds), and short enough if its holder dies.
     update private.gg_auth a
     set lease_id = p_lease, lease_started = now_at, failure = null,
         lease_until = now_at + interval '15 seconds'
     where a.id = 1;
-    return query select 'renew'::text, auth.jwt, null::text;
+    return query select 'renew'::text, auth.jwt, null::text, null::timestamptz;
   end if;
 end;
 $$;
@@ -88,9 +89,10 @@ end;
 $$;
 
 -- After a failed sign-in. Nobody signs in for 5 seconds, so a broken sign-in does not eat the calls.
+-- Without a reason nothing was sent, and the next caller may sign in at once.
 create function public.gg_release_token(
   p_lease uuid,
-  p_failure text,
+  p_failure text default null,
   p_at timestamptz default null
 )
 returns void
@@ -100,7 +102,8 @@ set search_path = ''
 as $$
   update private.gg_auth
   set lease_id = null, lease_started = null, failure = p_failure,
-      lease_until = coalesce(p_at, clock_timestamp()) + interval '5 seconds'
+      lease_until = case when p_failure is not null
+        then coalesce(p_at, clock_timestamp()) + interval '5 seconds' end
   where id = 1 and lease_id = p_lease;
 $$;
 
