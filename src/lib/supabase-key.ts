@@ -4,18 +4,23 @@ import { z } from "zod";
 
 const secretPayload = z.object({ role: z.literal("service_role") });
 
-/** True for `sb_secret_…` keys and for old-style keys: JWTs with the role `service_role`. */
-export function isSupabaseSecret(key: string): boolean {
-  const trimmed = key.trim();
-  if (trimmed.startsWith("sb_secret_")) return true;
+function isServiceRolePayload(part: string): boolean {
   try {
-    const payload: unknown = JSON.parse(
-      Buffer.from(trimmed.split(".")[1] ?? "", "base64url").toString("utf8"),
-    );
+    const payload: unknown = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
     return secretPayload.safeParse(payload).success;
   } catch {
-    return false; // Not a JWT.
+    return false; // Not a part of a JWT.
   }
+}
+
+/**
+ * True when the text holds an `sb_secret_…` key or an old-style one, a JWT with the
+ * role `service_role`. It looks anywhere in the text, because people paste keys with
+ * their quotes or with the whole `NAME=value` line.
+ */
+export function isSupabaseSecret(text: string): boolean {
+  if (text.includes("sb_secret_")) return true;
+  return (text.match(/[\w-]+/g) ?? []).some(isServiceRolePayload);
 }
 
 /**

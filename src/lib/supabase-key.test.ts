@@ -9,8 +9,25 @@ function jwtFor(role: string): string {
   return `${part({ alg: "HS256" })}.${part({ role })}.fake-signature`;
 }
 
-const secrets = ["sb_secret_fake", " sb_secret_fake\n", jwtFor("service_role")];
-const harmless = ["", "sb_publishable_fake", jwtFor("anon"), "not.a.jwt", "a.bnVsbA.c"];
+const secrets = [
+  "sb_secret_fake",
+  " sb_secret_fake\n",
+  '"sb_secret_fake"',
+  "SUPABASE_SECRET_KEY=sb_secret_fake",
+  jwtFor("service_role"),
+  `"${jwtFor("service_role")}"`,
+  `SUPABASE_SERVICE_ROLE_KEY=${jwtFor("service_role")}`,
+  `old.${jwtFor("anon")} ${jwtFor("service_role")}`,
+];
+const harmless = [
+  "",
+  "sb_publishable_fake",
+  '"sb_publishable_fake"',
+  jwtFor("anon"),
+  `KEY=${jwtFor("anon")}`,
+  "not.a.jwt",
+  "a.bnVsbA.c",
+];
 
 describe("the check for a secret key in the browser's code", () => {
   it.each(secrets)("refuses a secret key (%#) and names the variable, never the key", (key) => {

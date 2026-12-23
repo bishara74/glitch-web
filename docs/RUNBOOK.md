@@ -17,7 +17,16 @@ Running it again is safe: rows that already exist are left as they are.
 
 GitHub can't enforce this for us. Blocking a merge on a failed check in a private repository needs a paid plan, so the merge button works even when a check is red.
 
-Before merging, run `gh pr checks <number>`. Every line must say `pass`. `Database tests` may say `skipping`, but only while `supabase/migrations` has no `.sql` file. It also skips when `Secret scan` fails, and that is not green.
+GitHub also runs no checks on a pull request that conflicts with `main`, so an old green result can stay visible. First run `gh pr view <number> --json mergeable`. If it says `CONFLICTING`, merge `main` into the branch and wait for new checks.
+
+Then run `gh pr checks <number>`. Every line must say `pass`. `Database tests` may say `skipping`, but only while `supabase/migrations` has no `.sql` file. It also skips when `Secret scan` fails, and that is not green.
+
+## Never promote a preview to production
+
+Production is built from `main`, after review and green checks. Don't put a preview live in either of these ways:
+
+- **"Promote to Production" on a preview.** Vercel builds that branch again with the production settings, so code that was never merged goes live.
+- **Pointing the live address at a preview** with `vercel alias`. Nothing is built again. The `/dev` pages, which show our design parts, are switched on or off when the app is built, so they would become public. The site would also run on the preview's settings.
 
 ## CI says "toomanyrequests" or "Rate exceeded"
 
