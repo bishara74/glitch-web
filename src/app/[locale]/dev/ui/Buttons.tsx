@@ -47,6 +47,12 @@ export function Buttons({ text }: { text: Copy["button"] }) {
           {text.secondary}
         </Button>
       </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button kind="danger">{text.danger}</Button>
+        <Button kind="danger" busy>
+          {text.cancelling}
+        </Button>
+      </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <ButtonLink href="/" kind="secondary">
           {text.link}

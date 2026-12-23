@@ -81,7 +81,9 @@ export function Layers({ text }: { text: Copy }) {
             <Button kind="secondary" onClick={close}>
               {text.dialog.keep}
             </Button>
-            <Button onClick={close}>{text.dialog.cancel}</Button>
+            <Button kind="danger" onClick={close}>
+              {text.dialog.cancel}
+            </Button>
           </>
         }
       >

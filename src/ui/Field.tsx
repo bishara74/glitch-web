@@ -44,10 +44,14 @@ export function Field({
           }`}
         />
       </span>
-      {/* Always there, so a screen reader is already listening when an error arrives. */}
+      {/* Red words on charcoal are 4.49:1, too little: there the red edge says it and the words are
+          white. The region is always there, so a screen reader is already listening when an error arrives. */}
       <div aria-live="polite" className="-mt-1.5 not-empty:mt-0">
         {error && (
-          <p id={`${id}-error`} className="type-small font-medium text-danger">
+          <p
+            id={`${id}-error`}
+            className="type-small font-medium text-danger in-data-surface:text-ink"
+          >
             {error}
           </p>
         )}

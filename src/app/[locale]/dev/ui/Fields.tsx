@@ -25,6 +25,7 @@ export function Fields({ text }: { text: Copy["field"] }) {
 }
 
 export function LoginCard({ text }: { text: Copy["field"] }) {
+  const [short, setShort] = useState(true);
   return (
     <CutCard as="section" aria-labelledby="pc-login" className="grid gap-3.5">
       <div>
@@ -36,7 +37,9 @@ export function LoginCard({ text }: { text: Copy["field"] }) {
       <Field label={text.username} leftToRight placeholder="rami_k" autoComplete="off" />
       <Field
         label={text.password}
-        hint={text.passwordHint}
+        error={short ? text.passwordError : undefined}
+        hint={short ? undefined : text.passwordHint}
+        onInput={() => setShort(false)}
         type="password"
         leftToRight
         autoComplete="off"

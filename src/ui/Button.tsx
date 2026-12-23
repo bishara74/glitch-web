@@ -5,12 +5,16 @@ import { useFormStatus } from "react-dom";
 import { Link } from "@/i18n/navigation";
 import { cut } from "./cut";
 
-/** main: the one amber action of a screen. secondary: next to it. quiet: an underlined word. */
-export type ButtonKind = "main" | "secondary" | "quiet";
+/**
+ * main: the one amber action of a screen. secondary: next to it. quiet: an underlined word.
+ * danger: takes something away. Its label names the thing: "Cancel booking 4821", never "Delete".
+ */
+export type ButtonKind = "main" | "secondary" | "quiet" | "danger";
 
 const shape: Record<ButtonKind, string> = {
   main: `type-action min-h-13 px-6 py-3 ${cut("md")}`,
   secondary: "type-ui edge min-h-13 px-5 py-3 font-semibold",
+  danger: "type-ui edge min-h-13 px-5 py-3 font-semibold",
   quiet: "type-body min-h-11 px-1 font-medium underline underline-offset-4",
 };
 
@@ -18,12 +22,15 @@ const paint: Record<ButtonKind, string> = {
   main: "bg-amber text-on-amber",
   secondary:
     "bg-surface-raised text-ink inset-ring inset-ring-line [&:not([aria-disabled])]:hover:bg-line-quiet",
+  // White words: red ones on charcoal are 4.49:1, a hair under what readers need.
+  danger: "text-ink inset-ring-2 inset-ring-danger [&:not([aria-disabled])]:hover:bg-line-quiet",
   quiet: "text-ink decoration-1 hover:decoration-2",
 };
 
 const unavailablePaint: Record<ButtonKind, string> = {
   main: "bg-surface-raised text-ink-muted",
   secondary: "bg-surface-raised text-ink-muted inset-ring inset-ring-metal",
+  danger: "bg-surface-raised text-ink-muted inset-ring inset-ring-metal",
   quiet: "text-ink-muted no-underline",
 };
 
