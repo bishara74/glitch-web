@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
-import type { BrowserContext, Page } from "@playwright/test";
+import { test, type BrowserContext, type Page } from "@playwright/test";
 import { Client } from "pg";
 import {
   parseLocalApiUrl,
@@ -28,6 +28,13 @@ function authAdmin(path: string, init: RequestInit): Promise<Response> {
   });
 }
 
+/** Where Playwright serves the app. */
+export function siteAddress(): string {
+  const { baseURL } = test.info().project.use;
+  if (!baseURL) throw new Error("playwright.config.ts sets no baseURL");
+  return baseURL;
+}
+
 export async function createTestUser(): Promise<TestUser> {
   const email = `${randomUUID()}@example.test`;
   const body = JSON.stringify({ email, email_confirm: true, user_metadata: { full_name: "Lina" } });
@@ -46,11 +53,7 @@ export async function deleteTestUser({ id }: TestUser): Promise<void> {
  * cookie that action would set. Then stands in for Google alone: it marks the sign-in that Supabase
  * recorded as belonging to this person. Returns the one-time code Supabase would send to our callback.
  */
-export async function codeFromGoogle(
-  context: BrowserContext,
-  user: TestUser,
-  baseURL: string,
-): Promise<string> {
+export async function codeFromGoogle(context: BrowserContext, user: TestUser): Promise<string> {
   const api = parseLocalApiUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const cookies = new Map<string, string>();
   const client = createServerClient(api, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "", {
@@ -61,7 +64,7 @@ export async function codeFromGoogle(
   });
   const { data, error } = await client.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${baseURL}/auth/callback` },
+    options: { redirectTo: `${siteAddress()}/auth/callback` },
   });
   if (error) throw error;
 
@@ -82,17 +85,14 @@ export async function codeFromGoogle(
   );
   if (!flow) throw new Error("Supabase kept no record of the sign-in");
 
-  await context.addCookies([...cookies].map(([name, value]) => ({ name, value, url: baseURL })));
+  await context.addCookies(
+    [...cookies].map(([name, value]) => ({ name, value, url: siteAddress() })),
+  );
   return flow.auth_code;
 }
 
 /** Signs in through the app's own callback and ends on `next`. */
-export async function signIn(
-  page: Page,
-  user: TestUser,
-  baseURL: string,
-  next = "/",
-): Promise<void> {
-  const code = await codeFromGoogle(page.context(), user, baseURL);
+export async function signIn(page: Page, user: TestUser, next = "/"): Promise<void> {
+  const code = await codeFromGoogle(page.context(), user);
   await page.goto(`/auth/callback?${new URLSearchParams({ code, next })}`);
 }

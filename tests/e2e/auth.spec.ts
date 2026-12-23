@@ -6,6 +6,7 @@ import {
   deleteTestUser,
   queryStack,
   signIn,
+  siteAddress,
   type TestUser,
 } from "./helpers/sign-in";
 
@@ -62,9 +63,9 @@ test.describe("signing in", { tag: "@supabase" }, () => {
   });
   test.afterEach(async () => deleteTestUser(user));
 
-  test("gives a profile and a session that survives a reload", async ({ page, baseURL = "" }) => {
-    await signIn(page, user, baseURL, "/?from=callback");
-    expect(page.url()).toBe(`${baseURL}/?from=callback`);
+  test("gives a profile and a session that survives a reload", async ({ page }) => {
+    await signIn(page, user, "/?from=callback");
+    expect(page.url()).toBe(`${siteAddress()}/?from=callback`);
 
     const profiles = await queryStack(
       "select full_name, role::text from public.profiles where id = $1",
@@ -81,8 +82,8 @@ test.describe("signing in", { tag: "@supabase" }, () => {
     expect(await page.evaluate(() => document.cookie)).not.toContain("auth-token");
   });
 
-  test("renews a session that ran out, on the next page load", async ({ page, baseURL = "" }) => {
-    await signIn(page, user, baseURL);
+  test("renews a session that ran out, on the next page load", async ({ page }) => {
+    await signIn(page, user);
     const before = await savedSession(page.context());
     if (!before) throw new Error("There is no session cookie");
 
@@ -92,7 +93,9 @@ test.describe("signing in", { tag: "@supabase" }, () => {
     await page.context().clearCookies();
     await page
       .context()
-      .addCookies(parts.map(({ name, value }) => ({ name, value, url: baseURL, httpOnly: true })));
+      .addCookies(
+        parts.map(({ name, value }) => ({ name, value, url: siteAddress(), httpOnly: true })),
+      );
 
     await page.reload();
     const after = await savedSession(page.context());
@@ -101,12 +104,12 @@ test.describe("signing in", { tag: "@supabase" }, () => {
     expect(await personBehind(after?.session)).toBe(user.id);
   });
 
-  test("a code is useless in another browser", async ({ browser, page, baseURL = "" }) => {
-    const code = await codeFromGoogle(page.context(), user, baseURL);
+  test("a code is useless in another browser", async ({ browser, page }) => {
+    const code = await codeFromGoogle(page.context(), user);
     const stranger = await browser.newContext();
     const strangerPage = await stranger.newPage();
-    await strangerPage.goto(`${baseURL}/auth/callback?code=${code}`);
-    expect(strangerPage.url()).toBe(`${baseURL}/?sign_in=failed`);
+    await strangerPage.goto(`${siteAddress()}/auth/callback?code=${code}`);
+    expect(strangerPage.url()).toBe(`${siteAddress()}/?sign_in=failed`);
     expect(await savedSession(stranger)).toBeUndefined();
     await stranger.close();
   });
