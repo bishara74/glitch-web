@@ -21,10 +21,23 @@ export function readSeed(): Promise<string> {
   return readFile(join(supabaseFolder, "seed.sql"), "utf8");
 }
 
+const migrationsFolder = join(supabaseFolder, "migrations");
+
+export function readMigration(name: string): Promise<string> {
+  return readFile(join(migrationsFolder, name), "utf8");
+}
+
 async function readMigrations(): Promise<string[]> {
-  const folder = join(supabaseFolder, "migrations");
-  const names = (await readdir(folder)).filter((name) => name.endsWith(".sql")).sort();
-  return Promise.all(names.map((name) => readFile(join(folder, name), "utf8")));
+  const names = (await readdir(migrationsFolder)).filter((name) => name.endsWith(".sql")).sort();
+  return Promise.all(names.map(readMigration));
+}
+
+/** PGlite can't load these. The stand-in imitates what we use of them. */
+export function withoutSupabaseExtensions(sql: string): string {
+  return sql.replace(
+    /^create extension if not exists (?:pg_cron|pg_net|supabase_vault) with schema \w+;$/gm,
+    "",
+  );
 }
 
 /** A new in-process Postgres with the stand-in, every migration and the seed. */
@@ -33,7 +46,9 @@ export async function openPglite(): Promise<Driver> {
   const db = await PGlite.create();
   const standIn = join(process.cwd(), "src/server/db/testing/supabase-stand-in.sql");
   await db.exec(await readFile(standIn, "utf8"));
-  for (const migration of await readMigrations()) await db.exec(migration);
+  for (const migration of await readMigrations()) {
+    await db.exec(withoutSupabaseExtensions(migration));
+  }
   await db.exec(await readSeed());
   return {
     async query<Row>(sql: string, params?: unknown[]) {
