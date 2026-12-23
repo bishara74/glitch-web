@@ -39,6 +39,12 @@ async function readContact(kit: Kit): Promise<{ Email?: string; Phone?: string }
   };
 }
 
+async function askAboutMessage(kit: Kit, question: string): Promise<void> {
+  const channels = ["no", "an email", "an SMS", "a WhatsApp message", "more than one"];
+  await kit.askChoice(question, "Did a message arrive?", channels);
+  await kit.askForNotes(`${question}: its text`, "What does it say?");
+}
+
 async function run(kit: Kit): Promise<void> {
   const username = `glitch_spike_${crypto.randomUUID().slice(0, 8)}`;
   const person = await readContact(kit);
@@ -68,7 +74,7 @@ async function run(kit: Kit): Promise<void> {
   );
   if (!id) return;
   if (sent.length) {
-    await kit.askAndKeep("Message after the sign-up", "Did a message arrive? What does it say?");
+    await askAboutMessage(kit, "Message after the sign-up");
   }
 
   const isYes = await kit.confirm(
@@ -90,7 +96,7 @@ async function run(kit: Kit): Promise<void> {
     const error = reset.ok ? reset.data.Error : null;
     kit.found("Password reset", reset.ok ? (error ?? "accepted") : explain(reset.error));
     if (sent.length) {
-      await kit.askAndKeep("Message after the reset", "Did a message arrive? What does it say?");
+      await askAboutMessage(kit, "Message after the reset");
     }
   }
 

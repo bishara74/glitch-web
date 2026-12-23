@@ -52,6 +52,7 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
     } catch (error) {
       stoppedBy = stopText(error);
       print(`\nSTOPPED: ${stoppedBy}`);
+      recorder.addNote("Stopped by", stoppedBy);
     }
 
     let left: string[] = [];

@@ -39,10 +39,16 @@ async function run(kit: Kit): Promise<void> {
         ? "STILL THE OLD GROUP"
         : "something else",
   );
-  await kit.askAndKeep(
+  await kit.askChoice(
     "The price of a session in the new group",
     `Log ${customer.username} in on the test PC. Is the price lower, as "${next.Name}" ` +
-      `(${next.OfferDiscountRate ?? 0} off offers) should be? Then log out. Say what you saw.`,
+      `(${next.OfferDiscountRate ?? 0} off offers) should be? Then log out.`,
+    [
+      "lower, by the discount of the group",
+      "lower, but by another amount",
+      "the same",
+      "I cannot tell",
+    ],
   );
 }
 

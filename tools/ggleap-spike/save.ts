@@ -4,7 +4,7 @@ import { redactText } from "../../src/server/ggleap/redact";
 import { Cleaner } from "./clean";
 import { differences } from "./differences";
 import { writeSafely } from "./journal";
-import type { Finding, Spike } from "./kit";
+import { PRIVATE, type Finding, type Spike } from "./kit";
 import { fileName, type Recorded } from "./recorder";
 
 /** The same call many times over teaches nothing new. */
@@ -50,7 +50,8 @@ export function saveOutcome(folder: string, outcome: Outcome): { differences: st
     question: spike.question,
     target,
     at,
-    stoppedBy: stoppedBy && text(stoppedBy),
+    // It can repeat a name from the command line or of a device.
+    stoppedBy: stoppedBy && PRIVATE,
     findings: outcome.findings.map(({ question, answer, open }) => ({
       question,
       answer: text(answer),

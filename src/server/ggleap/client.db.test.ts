@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { setUpTestDatabase } from "@/server/db/testing/database";
+import { runTick, type Job } from "@/server/jobs/tick";
 import { fakeIds } from "../../../tools/fake-ggleap/seed";
 import { AUTH_TOKEN, createWorld, NOON } from "./testing/world";
 
@@ -535,6 +536,37 @@ describe("a job that is stopped", () => {
     expect(answer).toMatchObject({ ok: false, error: { kind: "timeout" } });
     expect(answer.ok ? undefined : answer.error.outcome).toBe(outcome);
     expect(world.clock.waits).toEqual([]);
+  });
+
+  it("by the tick hears it as unclear, with the job's own signal passed on", async () => {
+    const world = createWorld(db, {
+      fetch: (request) =>
+        request.url.endsWith("/auth")
+          ? Promise.resolve(Response.json({ Jwt: "a-jwt" }))
+          : new Promise((_, reject) => {
+              const stop = () => reject(new DOMException("", "AbortError"));
+              request.signal.addEventListener("abort", stop);
+            }),
+    });
+    const heard: unknown[] = [];
+    const jobs: Job[] = [
+      {
+        name: "live",
+        everySeconds: 30,
+        limitSeconds: 0.3,
+        async run({ signal }) {
+          heard.push(await world.api.createBooking(newBooking("GL-1"), { ...job, signal }));
+        },
+      },
+    ];
+    const store = {
+      begin: async () => ({ at: new Date(), due: ["live"] }),
+      finish: async () => true,
+    };
+    const silent = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await runTick({ jobs, store, now: Date.now });
+    silent.mockRestore();
+    expect(heard).toMatchObject([{ error: { kind: "timeout", outcome: "unknown" } }]);
   });
 
   it("between two tries does not try again", async () => {

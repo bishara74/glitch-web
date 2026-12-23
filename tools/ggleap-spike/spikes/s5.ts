@@ -40,15 +40,19 @@ async function run(kit: Kit): Promise<void> {
     );
   }
 
-  await kit.askAndKeep(
-    "Tax and currency",
-    "Compare one price above with the ggLeap admin. Is it in shekels, and is tax included?",
-  );
-  await kit.askAndKeep(
+  await kit.askChoice("Tax and currency", "Compare one price above with the ggLeap admin.", [
+    "shekels, tax included",
+    "shekels, tax NOT included",
+    "another currency",
+    "the price is not the same as in the admin",
+    "I cannot tell",
+  ]);
+  await kit.askChoice(
     "Price for each controller",
-    "In the admin, look at the console prices and offers. Can a console cost more with a second " +
-      "controller? Say how, or say no.",
+    "In the admin, look at the console prices and offers. Can a console cost more with a second controller?",
+    ["yes", "no", "I cannot tell"],
   );
+  await kit.askForNotes("How a controller is priced", "If yes, how? If no, press Enter.");
 }
 
 export const s5: Spike = {

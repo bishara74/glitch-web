@@ -62,7 +62,12 @@ async function run(kit: Kit): Promise<void> {
       ? "not there, so the admin refused it"
       : `ACCEPTED, and ours is ${ours && !ours.Deleted ? "still there" : "GONE"}`,
   );
-  await kit.askAndKeep("What the admin said", "Did the admin show a warning? What did it say?");
+  await kit.askChoice("A warning in the admin", "Did the admin show a warning?", [
+    "yes, and it refused the booking",
+    "yes, but it made the booking",
+    "no",
+  ]);
+  await kit.askForNotes("What the admin said", "What did the warning say?");
   if (theirs.length > 0 && !kit.fake) {
     await kit.person("Delete the booking STAFF TEST in the ggLeap admin.", async () => undefined);
   }

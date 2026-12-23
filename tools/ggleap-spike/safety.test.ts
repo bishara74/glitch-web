@@ -201,6 +201,39 @@ describe("what goes into git", () => {
     }
   }, 30_000);
 
+  it("holds nothing that a person typed, only our own choices and numbers", async () => {
+    const typed = "Omar Zed was here";
+    // The first try at each question is free text, the later ones a number that fits.
+    let last = "";
+    const test = createTestWorld({ answers: [] });
+    const world = { ...test.world };
+    world.ask = {
+      isTerminal: true,
+      async question(text) {
+        if (text.startsWith('Type "yes"')) return "yes";
+        const isAgain = text === last;
+        last = text;
+        return isAgain ? "1" : typed;
+      },
+    };
+    try {
+      for (const spike of spikes) await runSpike(world, spike, { pc: "PC 05", console: "PS5 2" });
+      // A name on the command line comes back in the sentence that says why it stopped.
+      const s1 = spikes.filter(({ name }) => name === "S1");
+      for (const spike of s1) await runSpike(world, spike, { pc: typed });
+      expect(test.printed.join("\n")).toContain(`called "${typed}"`);
+
+      const clean = test.read("clean");
+      expect(clean).not.toMatch(/omar|zed/i);
+      expect(clean).toContain("see your private notes");
+      expect(clean).toContain("(typed) before the start");
+      expect(clean).toContain("(typed) 1");
+      expect(test.read("raw")).toContain(typed);
+    } finally {
+      test.remove();
+    }
+  }, 30_000);
+
   it("lists where an answer does not fit our schemas, without the value", async () => {
     const test = createTestWorld({ answers: null });
     try {

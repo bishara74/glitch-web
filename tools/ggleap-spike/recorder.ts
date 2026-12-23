@@ -45,6 +45,7 @@ export class Recorder {
   readonly calls: Recorded[] = [];
   step = "start";
   private readonly secrets: string[];
+  private readonly notes: { question: string; text: string }[] = [];
 
   constructor(
     private readonly options: {
@@ -99,6 +100,15 @@ export class Recorder {
       this.save(recorded);
     }
   };
+
+  /** Keeps a text beside the raw answers, in `notes.json`. */
+  addNote(question: string, text: string): void {
+    this.notes.push({ question, text: this.clean(text) });
+    const { folder } = this.options;
+    if (!folder) return;
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "notes.json"), `${JSON.stringify(this.notes, null, 2)}\n`);
+  }
 
   private clean(text: string): string {
     return this.secrets.reduce((left, secret) => left.replaceAll(secret, "[hidden]"), text);

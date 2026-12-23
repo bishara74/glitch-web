@@ -50,7 +50,7 @@ If a script asks which PC or console, type its number. You can also name it: `pn
 
 `(waiting 62 s: at most 20 calls a minute)` is normal.
 
-When you type an answer, don't write names, phone numbers or the token. Your words are saved in the result.
+Most questions want a number from a list. What you write in your own words stays in the private folder `fixtures/ggleap/raw-private` on your computer, in `notes.json`. Never type the token.
 
 ## If something goes wrong
 
@@ -64,4 +64,4 @@ After S10, look once at the balance of `glitch_test` in the admin. It must be wh
 
 ## When you are done
 
-Tell the orchestrator which spikes ran. The results are in `fixtures/ggleap/S1`, `S2` and so on, one `result.json` in each. Names, phones, emails and ids are replaced there. The folder `fixtures/ggleap/raw-private` holds the real answers. Git ignores it: never share it.
+Tell the orchestrator which spikes ran. The results are in `fixtures/ggleap/S1`, `S2` and so on, one `result.json` in each. Names, phones, emails and ids are replaced there, and "see your private notes" stands where you wrote something. Tell the orchestrator what those notes say, without names. The folder `fixtures/ggleap/raw-private` holds the real answers. Git ignores it: never share it.

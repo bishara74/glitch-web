@@ -68,13 +68,17 @@ async function run(kit: Kit): Promise<void> {
 
   kit.step("before the start");
   await watch(kit, pc.Uuid, id, start, start + MINUTE);
-  await kit.askAndKeep(
-    "The PC before and at the start",
-    "What did the PC show before the start, and at the start? When did it lock?",
-  );
-  await kit.askAndKeep(
+  await kit.askChoice("When the PC locked", "When did the PC lock?", [
+    "before the start",
+    "at the start",
+    "never",
+    "I did not see it",
+  ]);
+  await kit.askForNotes("The screen at the start", "What did the PC show?");
+  await kit.askChoice(
     "The code on the PC",
-    `Does the PC ask for a code? Type ${Otp} there, but do not log in. What happened?`,
+    `Does the PC ask for a code? Type ${Otp} there, but do not log in.`,
+    ["it asks, and the code opened it", "it asks, but refused the code", "it does not ask"],
   );
 
   kit.step("nobody comes");
@@ -102,7 +106,8 @@ async function run(kit: Kit): Promise<void> {
       );
     }
   }
-  await kit.askAndKeep("The PC at the end", "What does the PC show now? Is it free again?");
+  await kit.askChoice("The PC at the end", "Is the PC free again?", ["yes", "no", "I cannot tell"]);
+  await kit.askForNotes("The screen at the end", "What does it show now?");
 }
 
 export const s11: Spike = {

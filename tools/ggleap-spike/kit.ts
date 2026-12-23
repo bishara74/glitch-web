@@ -18,6 +18,9 @@ export const centerTime = (at: Date): string =>
     minute: "2-digit",
   }).format(at);
 
+/** Stands in a cleaned file for what a person typed. */
+export const PRIVATE = "see your private notes";
+
 /** `open`: the question still has no answer. */
 export type Finding = { question: string; answer: string; open: boolean };
 export type Options = { pc?: string; console?: string; customer?: string; minutes?: number };
@@ -108,11 +111,41 @@ export class Kit {
     return answer === "" ? null : answer;
   }
 
-  /** Asks a person and keeps the answer. */
-  async askAndKeep(question: string, asked: string): Promise<void> {
-    const answer = await this.ask(asked);
-    if (answer) this.found(question, `(typed) ${answer}`);
-    else this.stillOpen(question, "Nobody typed an answer.");
+  /** Free text can hold a name, so it goes to the private notes and never into a fixture. */
+  async askForNotes(question: string, asked: string): Promise<void> {
+    const answer = await this.ask(`${asked}\n(In your own words. This stays on your computer.)`);
+    if (!answer) return this.stillOpen(question, "Nobody typed an answer.");
+    this.recorder.addNote(question, answer);
+    this.found(question, PRIVATE);
+  }
+
+  /** One of our own texts, by its number. Only that text is kept. */
+  async askChoice(question: string, asked: string, choices: readonly string[]): Promise<void> {
+    const list = choices.map((choice, i) => `  ${i + 1}. ${choice}`).join("\n");
+    await this.askUntil(question, `${asked}\n${list}\nType a number.`, (typed) =>
+      /^\d$/.test(typed) ? choices[Number(typed) - 1] : undefined,
+    );
+  }
+
+  async askNumber(question: string, asked: string): Promise<void> {
+    await this.askUntil(question, `${asked}\nType a number.`, (typed) =>
+      /^(\d{1,6}|\d{1,3},\d{3})$/.test(typed) ? typed.replace(",", "") : undefined,
+    );
+  }
+
+  private async askUntil(
+    question: string,
+    asked: string,
+    read: (typed: string) => string | undefined,
+  ): Promise<void> {
+    for (let tries = 0; tries < 3; tries++) {
+      const typed = await this.ask(asked);
+      if (!typed) break;
+      const answer = read(typed);
+      if (answer !== undefined) return this.found(question, `(typed) ${answer}`);
+      this.say("  That is not one of the numbers.");
+    }
+    this.stillOpen(question, "Nobody typed an answer that fits.");
   }
 
   /** Something only a person can do. On the fake, `onFake` does it. */

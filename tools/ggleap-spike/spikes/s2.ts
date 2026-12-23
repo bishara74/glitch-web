@@ -4,11 +4,9 @@ import { describeRefusal } from "../words";
 const READS = 25;
 
 async function run(kit: Kit): Promise<void> {
-  await kit.askAndKeep(
-    "Limits in Settings",
-    "Open the ggLeap admin: Settings > API > API rate limits. Which limits does it show " +
-      "(calls a minute, calls a day)?",
-  );
+  const where = "Open the ggLeap admin: Settings > API > API rate limits.";
+  await kit.askNumber("Calls a minute in Settings", `${where} How many calls a minute?`);
+  await kit.askNumber("Calls a day in Settings", "How many calls a day?");
   const { unlimited } = kit.calls as typeof kit.calls & { unlimited: Kit["calls"] };
 
   kit.step("one minute without calls");
