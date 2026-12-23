@@ -41,6 +41,34 @@ function inPixels(rem: string | undefined): string {
   return `${Number.parseFloat(rem ?? "") * 16}px`;
 }
 
+/** "28px" from "var(--type-headline)"; a bare line height stays bare. */
+function pixels(value: string | undefined): string | undefined {
+  const token = /^var\((.+)\)$/.exec(value ?? "")?.[1];
+  const size = token ? root[token] : value;
+  return size?.endsWith("rem") ? inPixels(size) : size;
+}
+
+/** What a type class sets on an Arabic or English page, from the CSS the app really builds. */
+async function typeStyle(className: string, lang: "ar" | "en" = "ar") {
+  const built = await cssFor([className]);
+  const rule = built.split(`.${className} {`)[1]?.split(/\n {2}\}/)[0] ?? "";
+  const [both = "", english = ""] = rule.split("&:where(:lang(en)) {");
+  const set: Record<string, string> = {};
+  for (const [, name = "", value = ""] of (lang === "en" ? both + english : both).matchAll(
+    /([a-z-]+): ([^;]+);/g,
+  )) {
+    set[name] = value;
+  }
+  return {
+    family: /^var\(--font-(.+)\)$/.exec(set["font-family"] ?? "")?.[1],
+    size: pixels(set["font-size"]),
+    leading: pixels(set["line-height"]),
+    slant: set["font-style"],
+    weight: set["font-weight"],
+    tracking: set["letter-spacing"],
+  };
+}
+
 describe("tokens.css equals docs/design/tokens.json", () => {
   it("has exactly the design's colours", () => {
     const names = Object.keys(theme).filter((name) => /^--color-[^*]/.test(name));
@@ -98,26 +126,28 @@ describe("type styles equal docs/design/tokens.json", () => {
   });
 
   it.each(styles)("type-$name", async (style) => {
-    const built = await cssFor([`type-${style.name}`]);
-    const rule = built.split(`.type-${style.name} {`)[1]?.split("}")[0] ?? "";
-    const font = /font: (\w+) (\d+) ([\d.]+rem) \/ ([\d.]+rem) (.+);/.exec(rule);
-    expect(font?.[1]).toBe(style.slant);
-    expect(font?.[2]).toBe(String(style.fontWeight));
-    expect(inPixels(font?.[3])).toBe(style.fontSize);
-    expect(inPixels(font?.[4])).toBe(style.lineHeight);
-    expect(font?.[5]).toBe(`var(--font-${style.family})`);
-    expect(/letter-spacing: (.+);/.exec(rule)?.[1]).toBe(style.tracking);
+    expect(await typeStyle(`type-${style.name}`)).toEqual({
+      family: style.family,
+      size: style.fontSize,
+      leading: style.lineHeight,
+      slant: style.slant,
+      weight: String(style.fontWeight),
+      tracking: style.tracking,
+    });
   });
 
   it.each(["display", "title", "ui", "small"])("type-%s follows the language", async (role) => {
-    const built = await cssFor([`type-${role}`, `type-${role}-ar`, `type-${role}-en`]);
-    const fonts = [...built.matchAll(/([^\s{}][^{}\n]*) \{\s*font: ([^;]+);/g)].map((m) => [
-      m[1],
-      m[2],
-    ]);
-    const font = (selector: string) => fonts.find(([name]) => name === selector)?.[1];
-    expect(font(`.type-${role}`)).toBe(font(`.type-${role}-ar`));
-    expect(font("&:where(:lang(en))")).toBe(font(`.type-${role}-en`));
+    expect(await typeStyle(`type-${role}`, "ar")).toEqual(await typeStyle(`type-${role}-ar`));
+    expect(await typeStyle(`type-${role}`, "en")).toEqual(await typeStyle(`type-${role}-en`));
+  });
+
+  it("lets a weight or leading class beside it win", async () => {
+    const built = await cssFor(["type-note", "type-ui", "font-semibold", "leading-none"]);
+    const place = (name: string) => built.indexOf(`.${name} {`);
+    for (const override of ["font-semibold", "leading-none"]) {
+      expect(place(override)).toBeGreaterThan(place("type-note"));
+      expect(place(override)).toBeGreaterThan(place("type-ui"));
+    }
   });
 });
 
@@ -126,28 +156,45 @@ describe("sizes from the canvas", () => {
     .map((name) => readFileSync(`docs/design/${name}.dc.html`, "utf8"))
     .join("\n");
 
-  /** "28px/44px" from "1.75rem / 2.75rem"; a bare line height stays bare. */
-  function pixels(value: string | undefined): string | undefined {
-    return value
-      ?.replace(/([\d.]+)rem/g, (_, size: string) => `${Number(size) * 16}px`)
-      .replace(/\s/g, "");
-  }
-
   it("shows each one on the token page", () => {
-    const names = Object.keys(root).filter((name) => /^--type-/.test(name) && !/-en$/.test(name));
-    expect(names).toEqual(canvasStyles.map(({ name }) => `--type-${name}`));
+    const fromDesign = design.type.groups.flatMap((group) => group.styles).map(({ name }) => name);
+    const names = Object.keys(root)
+      .map((name) => /^--type-(.+)$/.exec(name)?.[1] ?? "")
+      .filter((name) => name && !/-leading(-en)?$/.test(name) && !fromDesign.includes(name));
+    expect(names).toEqual(canvasStyles.map(({ name }) => name));
   });
 
-  it.each(canvasStyles)("type-$name", async ({ name, className, size, sizeEn }) => {
-    expect(pixels(root[`--type-${name}`])).toBe(size);
-    expect(pixels(root[`--type-${name}-en`])).toBe(sizeEn);
-    expect(await cssFor([className])).toContain(`var(--type-${name}) `);
-    if (!sizeEn) expect(canvas).toContain(` ${size} `);
+  /* The canvas names its fonts F.h (headlines) and F.b (text), and slants headlines with F.hs. */
+  const fonts = {
+    ar: { headline: "ar-display", text: "ar-text", slant: "normal" },
+    en: { headline: "display", text: "ui", slant: "italic" },
+  };
+
+  const cases = canvasStyles.flatMap((style) => [
+    { ...style, lang: "ar" as const },
+    { ...style, lang: "en" as const },
+  ]);
+
+  it.each(cases)("$className in $lang", async ({ name, className, size, sizeEn, source, lang }) => {
+    expect(canvas).toContain(`font: ${source}`);
+    if (!sizeEn) expect(source).toContain(` ${size} `.trimStart());
+
+    const [expectedSize, expectedLeading] = ((lang === "en" && sizeEn) || size).split("/");
+    // Seat chips stay in Chakra Petch in Arabic too, as on the phone (docs/DECISIONS.md).
+    const chakra = source.includes("Chakra") || name === "number-chip-lg";
+    const text = source.endsWith("{{F.h}}") ? fonts[lang].headline : fonts[lang].text;
+    expect(await typeStyle(className, lang)).toEqual({
+      family: chakra ? "ui" : text,
+      size: expectedSize,
+      leading: expectedLeading,
+      slant: source.startsWith("{{F.hs}}") ? fonts[lang].slant : "normal",
+      weight: /(?:^| )(\d{3}) /.exec(source)?.[1],
+      tracking: name === "hero" && lang === "en" ? "-0.01em" : "normal",
+    });
   });
 
   it("takes the desktop headline's line height from each language", () => {
-    expect(canvas).toContain("700 40px/{{F.hl}}");
-    expect(canvas).toMatch(/hl: '1\.5'.*hl: '1'/);
+    expect(canvas).toMatch(/hs: 'normal', hl: '1\.5'.*hs: 'italic', hl: '1'/);
   });
 });
 

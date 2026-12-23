@@ -70,27 +70,65 @@
   --cut-lg: 16px;
 }
 
+/* Text size and line height of each type style. type.css turns them into type-* classes. */
+:root {
+  --type-display-en: 2.5rem;
+  --type-display-en-leading: 2.5rem;
+  --type-title-en: 1.375rem;
+  --type-title-en-leading: 1.75rem;
+  --type-ui-en: 1rem;
+  --type-ui-en-leading: 1.375rem;
+  --type-small-en: 0.8125rem;
+  --type-small-en-leading: 1.125rem;
+  --type-number: 0.9375rem;
+  --type-number-leading: 0.9375rem;
+  --type-display-ar: 2.125rem;
+  --type-display-ar-leading: 3.25rem;
+  --type-title-ar: 1.25rem;
+  --type-title-ar-leading: 2rem;
+  --type-ui-ar: 1rem;
+  --type-ui-ar-leading: 1.625rem;
+  --type-small-ar: 0.8125rem;
+  --type-small-ar-leading: 1.375rem;
+}
+
 /*
- * From the canvas: text sizes the approved screens use and tokens.json does not list, as
- * size / line height. type.css turns each into a type-* class.
+ * From the canvas: text sizes the approved screens use and tokens.json does not list.
  */
 :root {
-  --type-hero: 2.5rem / 1.5;
-  --type-hero-en: 2.5rem / 1;
-  --type-headline: 1.75rem / 2.75rem;
-  --type-sheet-title: 1.375rem / 2.125rem;
-  --type-subheading: 1.125rem / 1.875rem;
-  --type-lead: 1.0625rem / 1.75rem;
-  --type-action: 1.0625rem / 1.5rem;
-  --type-body: 0.9375rem / 1.5rem;
-  --type-note: 0.875rem / 1.375rem;
-  --type-legend: 0.75rem / 1.125rem;
-  --type-zone: 0.75rem / 1rem;
-  --type-price: 1.5rem / 2rem;
-  --type-price-lg: 1.625rem / 2rem;
-  --type-number-chip: 1.125rem / 1;
-  --type-number-chip-lg: 1.25rem / 1;
-  --type-number-map: 0.8125rem / 1rem;
+  --type-hero: 2.5rem;
+  --type-hero-leading: 1.5;
+  --type-hero-leading-en: 1;
+  --type-headline: 1.75rem;
+  --type-headline-leading: 2.75rem;
+  --type-sheet-title: 1.375rem;
+  --type-sheet-title-leading: 2.125rem;
+  --type-panel-title: 1.375rem;
+  --type-panel-title-leading: 1.75rem;
+  --type-subheading: 1.125rem;
+  --type-subheading-leading: 1.875rem;
+  --type-lead: 1.0625rem;
+  --type-lead-leading: 1.75rem;
+  --type-action: 1.0625rem;
+  --type-action-leading: 1.5rem;
+  --type-body: 0.9375rem;
+  --type-body-leading: 1.5rem;
+  --type-note: 0.875rem;
+  --type-note-leading: 1.375rem;
+  --type-legend: 0.75rem;
+  --type-legend-leading: 1.125rem;
+  --type-zone: 0.75rem;
+  --type-zone-leading: 1rem;
+  --type-price: 1.5rem;
+  --type-price-leading: 2rem;
+  --type-price-lg: 1.625rem;
+  --type-price-lg-leading: 2rem;
+  --type-number-chip: 1.125rem;
+  --type-number-chip-leading: 1;
+  --type-number-chip-lg: 1.25rem;
+  --type-number-chip-lg-leading: 1;
+  --type-number-map: 0.8125rem;
+  --type-number-map-leading: 1rem;
 }
 
 [data-theme="day"] {

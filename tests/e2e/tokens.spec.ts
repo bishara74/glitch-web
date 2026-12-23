@@ -99,6 +99,13 @@ for (const { locale, dir, title, fonts } of pages) {
       expect(fallbacks).toEqual([]);
     });
 
+    test("a weight class beside a type style wins", async ({ page }) => {
+      await page.goto(`/${locale}/dev/tokens`);
+      const label = page.locator("label.type-note.font-semibold");
+      await expect(label).toHaveCSS("font-size", "14px");
+      await expect(label).toHaveCSS("font-weight", "600");
+    });
+
     test("preloads its first-paint fonts under 160 KB and fetches no font twice", async ({
       page,
     }) => {
