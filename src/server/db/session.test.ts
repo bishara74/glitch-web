@@ -66,6 +66,17 @@ it("removes a session that Supabase no longer accepts", async () => {
   expect(response.cookies.get(sessionCookieName)).toMatchObject({ value: "", maxAge: 0 });
 });
 
+it("keeps the session when Supabase answers 429, and does not ask again", async () => {
+  fetchMock.mockImplementation(async () =>
+    Response.json({ code: "over_request_rate_limit", message: "slow down" }, { status: 429 }),
+  );
+  const request = requestWith(cookieFor(sessionEnding(-10)));
+  const response = await refreshSession(request, NextResponse.next());
+  expect(response.cookies.getAll()).toEqual([]);
+  expect(request.cookies.get(sessionCookieName)?.value).not.toBe("");
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
 it.each(["base64-%%%", "base64-bm90IGpzb24", "nonsense", '{"access_token":"a.b.c"}'])(
   "lets the page load with a damaged cookie: %s",
   async (value) => {
