@@ -56,7 +56,8 @@ Most questions want a number from a list. What you write in your own words stays
 
 - **To stop a script,** press Ctrl+C **once** and wait until you see a line that starts with `Saved in`, even if the prompt is already back. It cleans up first.
 - **The window closed, the computer stopped, or it says NOT CLEANED UP:** run `pnpm spike cleanup`. It shows what is left and asks before it deletes. It only touches what the scripts made.
-- **It still says NOT CLEANED UP:** it tells you what to check or delete by hand in the ggLeap admin. Then run `pnpm spike cleanup` again and type `done` when it asks about that. Bookings of ours are called `glitch-spike-...` and customers `glitch_spike_...`.
+- **It says to run the clean-up in 10 minutes:** ggLeap did not answer, so a change can still arrive late. Wait, then run `pnpm spike cleanup`.
+- **The clean-up shows you steps to do by hand:** do them in the ggLeap admin, come back and type `done` (not `yes`). It checks at ggLeap and asks again if something is still there. Staff may have made a top-up at the same time: refund only ours. Press Enter to keep it on the list. Bookings of ours are called `glitch-spike-...` and customers `glitch_spike_...`.
 - **S8 stopped halfway:** delete the booking STAFF TEST by hand in the ggLeap admin. The scripts never delete it, because you made it.
 - **"Another spike is running" but none is,** after a crash: delete the file that the message names (`running`, in `fixtures/ggleap/raw-private/state`), and only that file. Then run `pnpm spike cleanup`.
 - **ggLeap refused the token:** check the token in `.env.local`.
