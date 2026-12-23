@@ -25,9 +25,20 @@ test.describe("the sign-in callback", () => {
     test(`never leaves the site for next=${next}`, async ({ request, baseURL }) => {
       const response = await request.get("/auth/callback", { params: { next }, maxRedirects: 0 });
       expect(response.status()).toBe(307);
-      expect(response.headers().location).toBe(`${baseURL}/ar?sign_in=failed`);
+      expect(response.headers().location).toBe(`${baseURL}/?sign_in=failed`);
     });
   }
+
+  test("a failed sign-in without a page to go back to keeps the chosen language", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto("/auth/callback?error=access_denied");
+    expect(page.url()).toBe(`${baseURL}/ar?sign_in=failed`);
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: siteAddress() }]);
+    await page.goto("/auth/callback?error=access_denied");
+    expect(page.url()).toBe(`${baseURL}/en?sign_in=failed`);
+  });
 });
 
 type Session = { access_token: string; refresh_token: string; expires_at: number };

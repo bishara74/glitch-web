@@ -375,6 +375,17 @@ export type Database = {
       };
     };
     Functions: {
+      begin_tick: {
+        Args: { p_at?: string; p_jobs: Json; p_tick: string };
+        Returns: {
+          due: string[];
+          started_at: string;
+        }[];
+      };
+      finish_tick: {
+        Args: { p_at?: string; p_release: boolean; p_results: Json; p_tick: string };
+        Returns: boolean;
+      };
       gg_acquire_token: {
         Args: { p_at?: string; p_lease: string; p_rejected?: string };
         Returns: {
