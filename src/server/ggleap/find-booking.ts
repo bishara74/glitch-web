@@ -60,8 +60,6 @@ export async function findBookingByCode(
   const inName = new RegExp(`(?<![\\p{L}\\p{N}])${escaped(code)}(?![\\p{L}\\p{N}])`, "u");
   const byName = bookings.filter((booking) => inName.test(booking.Name));
   const matches =
-    byName.length > 0
-      ? byName
-      : bookings.filter((booking) => booking.Metadata?.glitch_id === code);
+    byName.length > 0 ? byName : bookings.filter((booking) => booking.Metadata?.glitch_id === code);
   return ok(matches.find((booking) => !booking.Deleted) ?? matches[0] ?? null);
 }
