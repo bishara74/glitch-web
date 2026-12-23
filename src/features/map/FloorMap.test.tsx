@@ -66,7 +66,7 @@ describe("the map", () => {
 
   it.each([
     ["ar", "محطة R1، سباق، فاضية", "اعرض سباق", "سباق"],
-    ["en", "Station R1, Steering wheel (racing), free", "Show Steering wheel (racing)", "Racing"],
+    ["en", "Station R1, Steering wheel (racing), free", "Show Racing", "Racing"],
   ] as const)("in %s names the racing seat in full and labels it briefly", (locale, ...names) => {
     show(locale);
     const [station, zone, label] = names;
