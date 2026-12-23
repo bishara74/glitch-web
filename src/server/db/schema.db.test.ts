@@ -20,20 +20,68 @@ describe("every table and function", () => {
     expect(open).toEqual([]);
   });
 
-  it("grants visitors nothing but reading", async () => {
-    const rows = await rowsOf<{ name: string }>(
-      `select distinct table_name || ' ' || privilege_type as name
-       from information_schema.role_column_grants
-       where grantee in ('anon', 'PUBLIC') and table_schema in ('public', 'private')
-       order by name`,
+  /** "zones SELECT", or "zones UPDATE (name_ar, tier)" where only some columns are granted. */
+  async function rightsOf(role: "anon" | "authenticated"): Promise<string[]> {
+    const rows = await rowsOf<{ line: string }>(
+      `with rights as (
+         select c.relname as name, p.privilege, has_table_privilege($1, c.oid, p.privilege) as whole,
+                (select string_agg(a.attname, ', ' order by a.attname collate "C")
+                 from pg_attribute a
+                 where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                   and p.privilege in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+                   and has_column_privilege($1, c.oid, a.attnum, p.privilege)) as columns
+         from pg_class c
+         cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                                 'REFERENCES', 'TRIGGER', 'MAINTAIN']) as p(privilege)
+         where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
+           and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       )
+       select name || ' ' || privilege || case when whole then '' else ' (' || columns || ')' end as line
+       from rights where whole or columns is not null`,
+      [role],
     );
-    expect(rows.map(({ name }) => name)).toEqual([
+    return rows.map(({ line }) => line).sort();
+  }
+
+  it("grants visitors nothing but reading", async () => {
+    expect(await rightsOf("anon")).toEqual([
       "closures SELECT",
       "opening_hours SELECT",
       "settings_public SELECT",
       "stations SELECT",
       "zones SELECT",
     ]);
+  });
+
+  it("grants signed-in people exactly these tables and columns", async () => {
+    expect(await rightsOf("authenticated")).toEqual([
+      "closures DELETE",
+      "closures INSERT (date, reason)",
+      "closures SELECT",
+      "closures UPDATE (date, reason)",
+      "opening_hours SELECT",
+      "opening_hours UPDATE (closed, closes, opens)",
+      "profiles SELECT",
+      "profiles UPDATE (full_name, locale, whatsapp_opt_in)",
+      "settings SELECT",
+      "settings UPDATE",
+      "settings_public SELECT",
+      "stations SELECT",
+      "stations UPDATE (active, device, ggleap_device_uuid, label, zone_id)",
+      "zones SELECT",
+      "zones UPDATE (device, floor, name_ar, name_en, tier, whole_room)",
+    ]);
+  });
+
+  it("pins the search path of every security definer function to nothing", async () => {
+    const definers = await rowsOf<{ name: string; safe: boolean }>(
+      `select pronamespace::regnamespace::text || '.' || proname as name,
+              coalesce(proconfig @> array['search_path=""'], false) as safe
+       from pg_proc
+       where prosecdef and pronamespace in ('public'::regnamespace, 'private'::regnamespace)`,
+    );
+    expect(definers.length).toBeGreaterThan(0);
+    expect(definers.filter(({ safe }) => !safe)).toEqual([]);
   });
 
   it("lets signed-in people run only these functions, and visitors none", async () => {
@@ -172,6 +220,7 @@ describe("a new sign-in account", () => {
   it.each([
     ["no name", {}, null],
     ["a blank name", { full_name: "   " }, null],
+    ["a blank first name field", { full_name: "  ", name: "Lina" }, "Lina"],
     ["a name that is too long", { name: "x".repeat(500) }, "x".repeat(100)],
   ])("is not blocked by %s", async (_case, metadata, full_name) => {
     const { id } = await db.createPerson("customer", metadata);
@@ -215,6 +264,11 @@ describe("triggers and checks", () => {
   });
 
   it.each([
+    [
+      "a name made only of spaces",
+      "insert into public.profiles (id, full_name) values (gen_random_uuid(), '   ')",
+      "23514",
+    ],
     ["a second settings row", "insert into public.settings (id) values (2)", "23514"],
     [
       "a PC in a PS5 zone",

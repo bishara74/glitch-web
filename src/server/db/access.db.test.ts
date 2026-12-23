@@ -269,6 +269,14 @@ describe("roles", () => {
     await db.admin("update public.profiles set deleted_at = now() where id = $1", [id]);
     expect(await reach(people[role], "select * from public.settings")).toBe(0);
   });
+
+  it("a deleted owner changes no settings and no roles", async () => {
+    const { owner } = people;
+    await db.admin("update public.profiles set deleted_at = now() where id = $1", [owner.id]);
+    expect(await reach(owner, "update public.settings set booking_enabled = false")).toBe(0);
+    expect(await reach(owner, change, [otherCustomer.id])).toBe(refused);
+    expect(await roleOf(otherCustomer)).toBe("customer");
+  });
 });
 
 describe("server code", () => {

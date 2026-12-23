@@ -43,7 +43,7 @@ $$;
 -- ---------------------------------------------------------------------------
 create table public.profiles (
   id                    uuid primary key references auth.users (id) on delete cascade,
-  full_name             text check (char_length(full_name) between 1 and 100),
+  full_name             text check (char_length(full_name) <= 100 and btrim(full_name) <> ''),
   phone_e164            text unique check (phone_e164 ~ '^\+[1-9][0-9]{6,14}$'),
   phone_verified_at     timestamptz,
   whatsapp_e164         text check (whatsapp_e164 ~ '^\+[1-9][0-9]{6,14}$'),
@@ -98,11 +98,10 @@ begin
   insert into public.profiles (id, full_name)
   values (
     new.id,
-    nullif(left(btrim(coalesce(
-      new.raw_user_meta_data ->> 'full_name',
-      new.raw_user_meta_data ->> 'name',
-      ''
-    )), 100), '')
+    left(coalesce(
+      nullif(btrim(new.raw_user_meta_data ->> 'full_name'), ''),
+      nullif(btrim(new.raw_user_meta_data ->> 'name'), '')
+    ), 100)
   );
   return new;
 end;
