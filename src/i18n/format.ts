@@ -1,63 +1,21 @@
+import { addDays, clockTime, dayOf, utcNoon, type Clock, type Day } from "@/lib/time";
 import type { Locale } from "./locales";
 
-/** The center's clock. The reader's own time zone never matters. */
-export const timeZone = "Asia/Hebron";
-
-/** A calendar day in Bethlehem, as YYYY-MM-DD. */
-export type Day = `${number}-${number}-${number}`;
+export { addDays, dayOf, timeZone, type Day } from "@/lib/time";
 
 // Levantine month names, and Western digits whatever the browser prefers.
 const tags: Record<Locale, string> = { ar: "ar-PS-u-nu-latn", en: "en-GB-u-nu-latn" };
 
-const clock = new Intl.DateTimeFormat("en-GB-u-nu-latn", {
-  timeZone,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-const calendar = new Intl.DateTimeFormat("en-US-u-nu-latn", {
-  timeZone,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-/** The day it is in Bethlehem at this moment. */
-export function dayOf(moment: Date): Day {
-  const parts = Object.fromEntries(
-    calendar.formatToParts(moment).map(({ type, value }) => [type, Number(value)]),
-  );
-  return toDay(new Date(Date.UTC(parts.year ?? 0, (parts.month ?? 1) - 1, parts.day)));
-}
-
-/** Counts calendar days, so a day of 23 or 25 hours is still one day. */
-export function addDays(day: Day, count: number): Day {
-  const date = noon(day);
-  date.setUTCDate(date.getUTCDate() + count);
-  return toDay(date);
-}
-
-function toDay(date: Date): Day {
-  return date.toISOString().slice(0, 10) as Day;
-}
-
-/** A Day has no hour, so it is formatted in UTC, away from any clock change. */
-function noon(day: Day): Date {
-  const date = new Date(`${day}T12:00:00Z`);
-  // JavaScript reads 30 February as 2 March, so the day has to come back unchanged.
-  if (Number.isNaN(date.getTime()) || toDay(date) !== day)
-    throw new RangeError(`Not a day: ${day}`);
-  return date;
-}
-
+/** A Day has no hour, so it is formatted in UTC. */
 function inWords(day: Day, locale: Locale, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(tags[locale], { ...options, timeZone: "UTC" }).format(noon(day));
+  return new Intl.DateTimeFormat(tags[locale], { ...options, timeZone: "UTC" }).format(
+    utcNoon(day),
+  );
 }
 
-/** 20:00 */
-export function formatTime(moment: Date): string {
-  return clock.format(moment);
+/** 20:00. Pass the center's schedule where there is one, so an offset an owner forces counts. */
+export function formatTime(moment: Date, clock?: Clock): string {
+  return clockTime(moment, clock);
 }
 
 /**
@@ -69,8 +27,8 @@ export function leftToRight(text: string): string {
 }
 
 /** 20:00–22:00, safe inside an Arabic sentence. */
-export function formatTimeRange(start: Date, end: Date): string {
-  return leftToRight(`${formatTime(start)}–${formatTime(end)}`);
+export function formatTimeRange(start: Date, end: Date, clock?: Clock): string {
+  return leftToRight(`${formatTime(start, clock)}–${formatTime(end, clock)}`);
 }
 
 /** 19 تشرين الثاني · 19 November */
@@ -107,7 +65,7 @@ export function formatDayName(day: Day, { now, locale, t }: DayNameOptions): str
 /** For the date button: the name alone for near days, otherwise الأحد 22 · Sun 22 */
 export function formatDayButton(day: Day, options: DayNameOptions): string {
   const name = formatDayName(day, options);
-  return nearDay(day, options.now) ? name : `${name} ${noon(day).getUTCDate()}`;
+  return nearDay(day, options.now) ? name : `${name} ${utcNoon(day).getUTCDate()}`;
 }
 
 /** 1,200 in both languages. */
