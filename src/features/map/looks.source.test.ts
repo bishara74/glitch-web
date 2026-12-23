@@ -7,10 +7,10 @@ import { sourceView, type SourceSettings } from "./testing";
 
 /* Every filter, on days with different bookings, with and without picks: ours equals the design's. */
 
-const picked: StationId[] = ["pc-01", "pc-03", "pc-20", "pc-21", "ps-1", "ps-7"];
-const pickedInSource = [1, 3, 20, 21, "P1", "P7"];
+const picked: StationId[] = ["pc-01", "pc-03", "pc-20", "pc-21", "ps-1", "ps-7", "race-1"];
+const pickedInSource = [1, 3, 20, 21, "P1", "P7", "R1"];
 
-const filters = ([null, "pc", "ps5"] as const).flatMap((device) =>
+const filters = ([null, "pc", "ps5", "race"] as const).flatMap((device) =>
   ([null, "regular", "vip"] as const).map((tier): MapFilter => ({ device, tier })),
 );
 const cases = filters.flatMap((filter) =>
@@ -72,7 +72,7 @@ describe.each(cases)("$device $tier, day $day, picks $withPicks", (settings) => 
 describe("the camera stands where the design's does", () => {
   const sizes = [
     { w: 358, h: 498 },
-    { w: 680, h: 500 },
+    { w: 680, h: 540 },
     { w: 288, h: 420 },
   ];
   const views: [MapView, SourceSettings][] = [

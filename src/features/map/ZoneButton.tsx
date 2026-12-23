@@ -15,11 +15,12 @@ export function ZoneButton({ zone, look, canPick }: ZoneButtonProps) {
   const direction = directionOf(useLocale());
   const { id, x, y, w, h } = zone;
   const name = t(`zoneNames.${id}`);
+  const longName = id === "racing" ? t("racingLong") : name;
   return (
     <button
       type="button"
       disabled={!canPick}
-      aria-label={t("showZone", { zone: name })}
+      aria-label={t("showZone", { zone: longName })}
       className="map-zone"
       data-look={look}
       style={{ left: x, top: y, width: w, height: h }}
@@ -33,7 +34,7 @@ export function ZoneButton({ zone, look, canPick }: ZoneButtonProps) {
         </svg>
       )}
       {look === "lit" && (
-        <span aria-hidden="true" className="map-bars">
+        <span aria-hidden="true" className="map-bars" data-zone={id}>
           <span style={{ width: 16 }} />
           <span style={{ width: 10 }} />
           <span style={{ width: 22 }} />

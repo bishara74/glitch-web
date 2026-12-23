@@ -61,9 +61,11 @@
       "pc-vip-1": "VIP 1",
       "pc-vip-2": "VIP 2",
       "ps5-regular": "PS5",
+      "racing": "Racing",
       "ps5-vip-1": "VIP PS5 1",
       "ps5-vip-2": "VIP PS5 2"
     },
+    "racingLong": "Steering wheel (racing)",
     "showZone": "Show {zone}",
     "station": "Station {number}, {zone}, {state}",
     "stateFree": "free",

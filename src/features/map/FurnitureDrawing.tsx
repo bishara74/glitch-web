@@ -1,7 +1,7 @@
 import { furniture, lineWidths, type Shape } from "./furniture";
 import { plates, type Zone } from "./geometry";
 
-/** Walls, bar, tables and the rest: drawn, never named or pressed. */
+/** Walls, tables, the café TV and the rest: drawn, never named or pressed. */
 export function FurnitureDrawing({ floor }: { floor: Zone["floor"] }) {
   const { w, h } = plates[floor];
   return (
@@ -28,8 +28,6 @@ function Piece({ shape }: { shape: Shape }) {
   switch (shape.kind) {
     case "rect":
       return <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} />;
-    case "circle":
-      return <circle cx={shape.cx} cy={shape.cy} r={shape.r} />;
     case "path":
       return <path d={shape.d} />;
   }

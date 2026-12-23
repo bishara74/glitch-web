@@ -3,7 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { locales } from "@/i18n/locales";
 import { type Box, compare, type Difference, scale } from "./compare";
-import { designFolder, outputFolder, readPicture, writeComparison } from "./pictures";
+import { designFile, outputFolder, readPicture, writeComparison } from "./pictures";
 import { designNow, type Screen, screens } from "./screens";
 
 /* `pnpm design:compare`. It measures and never fails because of a difference. */
@@ -11,12 +11,15 @@ import { designNow, type Screen, screens } from "./screens";
 const sizes = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   desktop: { viewport: { width: 1440, height: 900 } },
+  /** High enough for a large floor. */
+  map: { viewport: { width: 1440, height: 1000 } },
 };
 const listedBoxes = 12;
 
 async function openPage(browser: Browser, screen: Screen, baseURL?: string): Promise<Page> {
+  const device = /^(?:phone|desktop)/.exec(screen.picture)?.[0] as "phone" | "desktop" | undefined;
   const context = await browser.newContext({
-    ...(screen.picture.startsWith("phone") ? sizes.phone : sizes.desktop),
+    ...sizes[device ?? "map"],
     baseURL,
     deviceScaleFactor: scale,
     timezoneId: "Asia/Hebron",
@@ -75,11 +78,11 @@ function describe(
 }
 
 for (const screen of screens) {
-  for (const locale of locales) {
+  for (const locale of screen.picture.includes("*") ? locales : (["en"] as const)) {
     const name = screen.picture.replace("*", locale);
     test(name, async ({ browser, baseURL }) => {
-      const designFile = `${designFolder}/${name}.png`;
-      expect(existsSync(designFile), `${designFile} exists`).toBe(true);
+      const original = designFile(name);
+      expect(existsSync(original), `${original} exists`).toBe(true);
       const appFile = `${outputFolder}/${name}.png`;
       const comparisonFile = `${outputFolder}/${name}.compare.png`;
       await mkdir(outputFolder, { recursive: true });
@@ -97,7 +100,7 @@ for (const screen of screens) {
       const place = crop && screen.element ? await placeOnPage(page, screen.element, crop) : crop;
       const picture = await takePicture(page, appFile);
       const [design, app] = await Promise.all([
-        readPicture(designFile, crop),
+        readPicture(original, crop),
         readPicture(picture, place),
       ]);
       const difference = compare(design, app);

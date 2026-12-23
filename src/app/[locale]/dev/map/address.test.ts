@@ -18,7 +18,7 @@ describe("the address of the map page", () => {
   });
 
   it("keeps a desktop on the whole center", () => {
-    expect(readAddress({ d: "pc", w: "680", h: "500" })).toMatchObject({
+    expect(readAddress({ d: "pc", w: "680", h: "540" })).toMatchObject({
       view: "center",
       onCard: true,
     });

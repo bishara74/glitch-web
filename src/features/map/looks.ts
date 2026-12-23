@@ -33,7 +33,7 @@ export interface StationLook {
   /** The light from the screen to the seat. */
   beam: "soft" | "strong" | null;
   isGlowing: boolean;
-  /** An occupied VIP room says under its sofa until when. */
+  /** An occupied VIP room says in its middle until when. */
   hasTag: boolean;
 }
 

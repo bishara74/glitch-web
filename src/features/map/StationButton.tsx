@@ -36,7 +36,7 @@ export function StationButton({ station, state, look, isReachable }: StationButt
         aria-pressed={paint === "picked"}
         aria-label={t("station", {
           number: label,
-          zone: t(`zoneNames.${zone}`),
+          zone: zone === "racing" ? t("racingLong") : t(`zoneNames.${zone}`),
           state: look.hasTag ? tag : t(stateKeys[paint]),
         })}
         className="map-station"
@@ -49,21 +49,21 @@ export function StationButton({ station, state, look, isReachable }: StationButt
       >
         <StationDrawing glyph={glyph} beam={look.beam} isHatched={paint === "booked"} />
         <span
-          className={`map-number ${glyph.statusTag ? "type-number-map-lg" : "type-number-map"}`}
+          className={`map-number ${glyph.room ? "type-number-map-lg" : "type-number-map"}`}
           style={{ left: glyph.number.x, top: glyph.number.y }}
         >
           {label}
         </span>
       </button>
       {/* Beside the button: inside, its words would count as the button's visible label. */}
-      {look.hasTag && glyph.statusTag && (
+      {look.hasTag && glyph.room && (
         <span
           dir={direction}
           aria-hidden="true"
           className="map-tag type-status"
           data-paint={paint}
           data-dimmed={look.isDimmed || undefined}
-          style={{ left: x + glyph.statusTag.x, top: y + glyph.statusTag.y }}
+          style={{ left: x + glyph.room.statusTag.x, top: y + glyph.room.statusTag.y }}
         >
           <span className="map-tag-dot" />
           {tag}

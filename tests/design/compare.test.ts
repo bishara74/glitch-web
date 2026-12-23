@@ -4,10 +4,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { locales } from "@/i18n/locales";
 import { type Box, compare, type Pixels } from "./compare";
 import { findGaps } from "./coverage";
-import { designFolder, readPicture } from "./pictures";
+import { designFile, designFolder, readPicture } from "./pictures";
 import { screens } from "./screens";
 
-/** Both floors of the map, with 41 numbers, thin lines and hatches. */
+/** Both floors of the map, with 42 numbers, thin lines and hatches. */
 const map: Box = { x: 16, y: 310, w: 358, h: 310 };
 const night = [0x0e, 0x14, 0x16];
 const line = [0x2e, 0x3b, 0x40];
@@ -102,7 +102,7 @@ describe("comparing two pictures", () => {
 
 it("every screen in the list has its picture in both languages", () => {
   const files = screens.flatMap(({ picture }) =>
-    locales.map((locale) => `${designFolder}/${picture.replace("*", locale)}.png`),
+    locales.map((locale) => designFile(picture.replace("*", locale))),
   );
   expect(files.filter((file) => !existsSync(file))).toEqual([]);
 });

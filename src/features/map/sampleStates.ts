@@ -16,15 +16,18 @@ const booked = {
 };
 const playingToday = ["11", "12", "26", "30", "P4", "P6"];
 
-/** `day` counts from the first day: 0 to 6. */
-export function sampleStates(day: number): StationStates {
+/** `day` counts from the first day: 0 to 6. `more` holds labels of stations to take as well. */
+export function sampleStates(
+  day: number,
+  more: { booked: string[]; playing: string[] } = { booked: [], playing: [] },
+): StationStates {
   const date = addDays(sampleToday, day);
   const taken = day === 0 ? booked.today : day % 2 ? booked.odd : booked.even;
   const stateOf = (label: string): StationState => {
-    if (taken.includes(label)) {
+    if (taken.includes(label) || more.booked.includes(label)) {
       return { kind: "booked", from: `${date}T20:00:00+02:00`, to: `${date}T22:00:00+02:00` };
     }
-    if (day === 0 && playingToday.includes(label)) {
+    if ((day === 0 && playingToday.includes(label)) || more.playing.includes(label)) {
       return { kind: "playing", until: `${date}T21:00:00+02:00` };
     }
     return { kind: "free" };

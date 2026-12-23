@@ -15,7 +15,9 @@ export interface Camera {
   scale: number;
 }
 
-/** Room left for the floor buttons under a single floor. */
+/** From this width on, stations are large enough to press while the whole center shows. */
+export const roomyWidth = 600;
+/** Height of the floor and day buttons, which lie over the foot of a phone's map. */
 const buttonRoom = 56;
 const roundLitZones = 10;
 const largestScale = 1.7;
@@ -28,13 +30,20 @@ export function cameraFor(view: MapView, lit: readonly Zone[], size: Size): Came
       Math.max(...lit.map(({ floor, x, w }) => plates[floor].x + x + w)) + roundLitZones;
     const bottom =
       Math.max(...lit.map(({ floor, y, h }) => plates[floor].y + y + h)) + roundLitZones;
-    return fit({ x: left, y: top, w: right - left, h: bottom - top }, size, largestScale);
+    const part = { x: left, y: top, w: right - left, h: bottom - top };
+    const camera = fit(part, size, largestScale);
+    const reachesButtons = size.w < roomyWidth && part.h * camera.scale > size.h - buttonRoom;
+    return reachesButtons ? fit(part, aboveButtons(size), largestScale) : camera;
   }
   if (view === 0 || view === 1) {
     const { label, w } = plates[view];
-    return fit({ ...label, w, h: world.h }, { w: size.w, h: size.h - buttonRoom });
+    return fit({ ...label, w, h: world.h }, aboveButtons(size));
   }
   return fit({ x: 0, y: 0, ...world }, size);
+}
+
+function aboveButtons({ w, h }: Size): Size {
+  return { w, h: h - buttonRoom };
 }
 
 /** Shows this part of the world as large as it goes, in the middle of the window. */

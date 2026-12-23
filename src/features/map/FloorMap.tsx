@@ -1,4 +1,4 @@
-import { cameraFor, type MapView, type Size } from "./camera";
+import { cameraFor, roomyWidth, type MapView, type Size } from "./camera";
 import { world, zones, type StationId } from "./geometry";
 import { isLit, type MapFilter } from "./looks";
 import { Plate } from "./Plate";
@@ -13,9 +13,6 @@ export interface FloorMapProps {
   /** The window onto the map, in pixels. */
   size: Size;
 }
-
-/** From this width on, stations are large enough to press while the whole center shows. */
-const roomyWidth = 600;
 
 /** Always left to right, like the building. Its labels follow the language. */
 export function FloorMap({ states, picked, filter, view, size }: FloorMapProps) {

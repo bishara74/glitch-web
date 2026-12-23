@@ -32,8 +32,8 @@ const placed = stations.map(({ id, zone, x, y, glyph }) => ({
 }));
 
 describe("the zones", () => {
-  it("are six, inside their plate and clear of each other", () => {
-    expect(zones).toHaveLength(6);
+  it("are seven, inside their plate and clear of each other", () => {
+    expect(zones).toHaveLength(7);
     for (const zone of zones) {
       expect(isInside(zone, { ...plates[zone.floor], x: 0, y: 0 }), zone.id).toBe(true);
       const neighbours = zones.filter(({ id, floor }) => id !== zone.id && floor === zone.floor);
@@ -58,6 +58,7 @@ describe("the stations", () => {
     ["pc-vip-1", pcs(15, 24)],
     ["pc-vip-2", pcs(25, 34)],
     ["ps5-regular", ["P1", "P2", "P3", "P4", "P5"]],
+    ["racing", ["R1"]],
     ["ps5-vip-1", ["P6"]],
     ["ps5-vip-2", ["P7"]],
   ])("of %s carry the right labels", (zone, labels) => {
@@ -65,8 +66,8 @@ describe("the stations", () => {
     expect(inZone.map(({ label }) => label).sort()).toEqual(labels);
   });
 
-  it("are 41, each inside its zone", () => {
-    expect(placed).toHaveLength(41);
+  it("are 42, each inside its zone", () => {
+    expect(placed).toHaveLength(42);
     for (const { id, zone, box } of placed) {
       const room = zones.find((candidate) => candidate.id === zone);
       expect(room && isInside(box, room), id).toBe(true);
@@ -95,9 +96,10 @@ describe("reading a station from the address bar", () => {
   it("knows ids", () => {
     expect(isStationId("pc-07")).toBe(true);
     expect(isStationId("ps-6")).toBe(true);
+    expect(isStationId("race-1")).toBe(true);
   });
 
-  it.each(["", "07", "P6", "pc-7", "pc-35", "ps-8", "PC-07", "toString"])("refuses %j", (value) => {
+  it.each(["", "07", "P6", "pc-7", "pc-35", "ps-8", "R1", "PC-07", "toString"])("refuses %j", (value) => {
     expect(isStationId(value)).toBe(false);
   });
 

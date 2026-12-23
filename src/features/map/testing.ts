@@ -9,6 +9,8 @@ export interface SourceZone {
   br: string;
   vipOn: boolean;
   barsOn: boolean;
+  barsStyle: string;
+  aria: string;
   locked: boolean;
 }
 
@@ -25,6 +27,11 @@ export interface SourceStation {
   armA: Box;
   armB: Box;
   seat: string;
+  wheel: string;
+  couch: string;
+  seams: string;
+  bean: string;
+  beanFold: string;
   beam: string;
   beamOp: number;
   nx: number;
@@ -51,10 +58,10 @@ export interface SourceView {
   upperStations: SourceStation[];
 }
 
-/** The settings of the design's map. PCs are picked by number, PS5s by name. */
+/** The settings of the design's map. PCs are picked by number, the others by name. */
 export interface SourceSettings {
   lang?: "ar" | "en";
-  device?: "" | "pc" | "ps5";
+  device?: "" | "pc" | "ps5" | "race";
   tier?: "" | "regular" | "vip";
   focus?: boolean;
   floor?: "" | "g" | "u";

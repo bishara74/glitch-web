@@ -5,7 +5,6 @@ The owner approved this design and wants the app to look **exactly** like it. It
 - `screens/`: a picture of every screen and state, taken from the canvas ("Version 3") on 23 Dec 2026. **Look at these first.**
 - `map/`: both floors, large, with nothing chosen.
 - `Main-phone.dc.html`, `Desktop.dc.html`, `Map.dc.html`: the source. Take exact sizes, colours, positions, timings and Arabic wording from here. They need a viewer that is not in the project, so read them; they don't open in a browser.
-- `previous/Map.dc.html`: Version 2 of the map. Only a test still reads it. **Never build from it.** T-015 deletes the folder.
 - `tokens.json`: the design tokens. Where the source uses a value the tokens lack, the source wins.
 - `logo/`: `glitch-mark.svg` (phone, 36 × 36 px, and the confirmation screen), `glitch-wordmark-en.svg` and `glitch-wordmark-ar.svg` (desktop, 28 px high).
 

@@ -70,8 +70,8 @@
     stroke: var(--color-line);
   }
 
-  .map-furniture [data-look="opening"] {
-    fill: var(--color-night);
+  .map-furniture [data-look="screen"] {
+    fill: var(--map-furniture);
   }
 
   .map-furniture [data-look="solid"] {
@@ -148,6 +148,15 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 2px;
+  }
+
+  /* The racing seat's TV stands where the bars of the other zones are. */
+  .map-bars[data-zone="racing"] {
+    right: auto;
+    left: 6px;
+    top: auto;
+    bottom: 7px;
+    align-items: flex-start;
   }
 
   .map-bars > span {
@@ -227,6 +236,14 @@
     fill: var(--frame);
   }
 
+  .map-fold {
+    stroke: var(--frame);
+  }
+
+  .map-wheel {
+    stroke: var(--seat-edge);
+  }
+
   .map-seat {
     stroke: var(--seat-edge);
   }
@@ -251,7 +268,7 @@
     text-align: center;
   }
 
-  /* Under the sofa of an occupied room. */
+  /* In the middle of an occupied room. */
   .map-tag {
     position: absolute;
     transform: translateX(-50%);

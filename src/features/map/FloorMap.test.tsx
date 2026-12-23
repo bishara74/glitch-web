@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import ar from "../../../messages/ar.json";
 import en from "../../../messages/en.json";
 import { FloorMap, type FloorMapProps } from "./FloorMap";
+import { stations, zones } from "./geometry";
 import { sampleStates } from "./sampleStates";
 import type { StationState } from "./stationState";
 
 afterEach(cleanup);
 
 const phone = { w: 358, h: 498 };
-const desktop = { w: 680, h: 500 };
+const desktop = { w: 680, h: 540 };
 const none = { device: null, tier: null };
 
 function show(locale: "ar" | "en", props: Partial<FloorMapProps> = {}) {
@@ -32,14 +33,14 @@ describe("the map", () => {
   it.each([
     ["ar", "الطابق الأرضي", "الطابق الأول"],
     ["en", "Ground floor", "First floor"],
-  ] as const)("in %s has 39 stations downstairs and 2 upstairs", (locale, ground, first) => {
+  ] as const)("in %s has 40 stations downstairs and 2 upstairs", (locale, ground, first) => {
     show(locale);
     const stationName = locale === "ar" ? /^محطة/ : /^Station/;
     const on = (floor: string) =>
       within(screen.getByRole("group", { name: floor })).getAllByRole("button", {
         name: stationName,
       });
-    expect(on(ground)).toHaveLength(39);
+    expect(on(ground)).toHaveLength(40);
     expect(on(first)).toHaveLength(2);
   });
 
@@ -61,6 +62,21 @@ describe("the map", () => {
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
+  });
+
+  it.each([
+    ["ar", "محطة R1، سباق، فاضية", "اعرض سباق", "سباق"],
+    ["en", "Station R1, Steering wheel (racing), free", "Show Steering wheel (racing)", "Racing"],
+  ] as const)("in %s names the racing seat in full and labels it briefly", (locale, ...names) => {
+    show(locale);
+    const [station, zone, label] = names;
+    expect(screen.getByRole("button", { name: station })).toHaveTextContent("R1");
+    expect(screen.getByRole("button", { name: zone })).toHaveTextContent(label);
+  });
+
+  it("has a button for every zone and station and for nothing else, so none for the café", () => {
+    show("en");
+    expect(screen.getAllByRole("button")).toHaveLength(zones.length + stations.length);
   });
 
   it("lets only free and picked stations of a lit zone be pressed", () => {
