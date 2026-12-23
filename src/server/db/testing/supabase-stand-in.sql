@@ -52,8 +52,7 @@ create table cron.job (
   schedule text not null, command text not null, jobname text unique, active boolean default true
 );
 create table cron.job_run_details (
-  runid bigint generated always as identity primary key,
-  jobid bigint, status text, start_time timestamptz, end_time timestamptz
+  runid bigint primary key, jobid bigint, status text, start_time timestamptz, end_time timestamptz
 );
 create function cron.schedule(job_name text, schedule text, command text)
 returns bigint language sql as $$

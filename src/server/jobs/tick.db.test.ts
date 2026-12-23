@@ -266,10 +266,10 @@ describe("the schedule", () => {
 
   it("the clean-up removes old records and keeps new ones", async () => {
     await db.admin(`
-      insert into cron.job_run_details (jobid, status, start_time, end_time)
-        values (-1, 'succeeded', now() - interval '25 hours', now() - interval '25 hours'),
-               (-1, 'running', now() - interval '25 hours', null),
-               (-1, 'succeeded', now() - interval '23 hours', now() - interval '23 hours');
+      insert into cron.job_run_details (runid, jobid, status, start_time, end_time)
+        values (-1, -1, 'succeeded', now() - interval '25 hours', now() - interval '25 hours'),
+               (-2, -1, 'running', now() - interval '25 hours', null),
+               (-3, -1, 'succeeded', now() - interval '23 hours', now() - interval '23 hours');
       insert into net._http_response (id, status_code, created)
         values (-1, 200, now() - interval '7 hours'), (-2, 200, now() - interval '5 hours');
       select private.clean_tick_history();`);
