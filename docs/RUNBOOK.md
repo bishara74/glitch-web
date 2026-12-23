@@ -29,23 +29,39 @@ Go through this list before the site opens, and again after anyone changes a sig
 
 **In Supabase, under Authentication, then Sign In / Providers**
 
-1. Leave **Allow new users to sign up** on. With it off, new customers can't sign in with Google.
-2. Open **Email**. Turn **Confirm email** on and save. It stays on always, even though the next step turns email sign-in off.
-3. Turn the **Email** provider itself off. The app never uses email and password.
-4. Open **Google**. Turn it on, and paste the client ID and the client secret.
+Keep this order. It makes sure that nobody can sign up before addresses are confirmed.
 
-Why **Confirm email** matters: everyone on `OWNER_EMAILS` becomes an owner when they sign in, and the app trusts Supabase to have confirmed the address. With it off, anyone could register an owner's email, or change their own email to it, and become an owner.
+1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off.
+2. Press **Save changes**.
+3. In the list of providers, open **Email**. Turn **Enable email provider** off and save. The app never uses email and password.
+4. Back on the main form, turn **Allow new users to sign up** on. With it off, new customers can't sign in with Google.
+5. Press **Save changes**.
+6. In the list of providers, open **Google**. Turn **Enable Sign in with Google** on.
+7. Paste the client ID under **Client IDs** and the client secret under **Client Secret (for OAuth)**. Save.
+
+**Confirm email** stays on always, even though the Email provider is off. Everyone on `OWNER_EMAILS` becomes an owner when they sign in, and the app trusts Supabase to have confirmed the address. With it off, anyone could register an owner's email, or change their own email to it, and become an owner.
 
 **In Supabase, under Authentication, then URL Configuration**
 
 1. Set **Site URL** to the site's address: `https://<our-domain>`.
 2. Under **Redirect URLs**, add `https://<our-domain>/auth/callback**`. Keep the `**`: the page to return to travels in that address, and without it Supabase refuses the address.
 
-**On the host (Vercel), for Production**
+**Before you set `OWNER_EMAILS`: look for false accounts**
 
-1. Set `OWNER_EMAILS` to the owners' Google addresses, separated by commas.
-2. Set `NEXT_PUBLIC_SITE_URL` to `https://<our-domain>`. The `https` also makes the browser send the session cookie over https only.
+Do this if **Confirm email** was ever off in this project, even for a moment, or if you aren't sure. An account made in that time stays marked as confirmed. The owner's first Google sign-in would join that account and make it an owner, and the stranger who made it could still get in.
+
+1. In Supabase, open **Authentication**, then **Users**.
+2. Search for the address of each owner.
+3. Delete every account with that address that the owner didn't make with Google. If the account shows any provider besides Google, delete it too. The owner simply signs in again.
+
+If the site is already open, ask for help before you delete: the account may hold real data.
+
+**On the host (Vercel)**
+
+1. For Production, set `OWNER_EMAILS` to the owners' Google addresses, separated by commas.
+2. For Production, set `NEXT_PUBLIC_SITE_URL` to `https://<our-domain>`. The `https` also makes the browser send the session cookie over https only.
 3. Deploy again. New values work only after a new build.
+4. In the project's settings, open **Deployment Protection**. Keep **Vercel Authentication** on, with **Standard Protection**. Every old deployment keeps its own address and its old `OWNER_EMAILS`. This setting closes those addresses to strangers.
 
 **Last, sign in once on the site with a real Google account.** Our tests use a stand-in for Google, so this is the only check of that part.
 
@@ -55,23 +71,16 @@ Do it in this order. Otherwise the person's next sign-in makes them an owner aga
 
 1. On the host, remove their email from `OWNER_EMAILS`.
 2. Deploy again.
-3. Another owner changes their role. The Staff screen for this comes with T-037.
+3. Check that **Deployment Protection** is on, as described above. Old deployments still have the old list, and a sign-in through one of them would make the person an owner again.
+4. Another owner changes their role.
+
+**Step 4 has no screen yet.** The Staff screen comes with T-037. If you need it before then, ask for help. Don't change the role in the database yourself: that skips the check that keeps at least one owner.
 
 The database refuses to remove the last owner. Make someone else an owner first.
 
 ## The clock
 
 Every 30 seconds the database calls the app at `/api/jobs/tick`, and the app does the work that is due. It does nothing until the two values below are in Supabase's Vault.
-
-**Turn it on**
-
-1. On the host, check that `JOB_SECRET` is set and the app is deployed.
-2. In Supabase, open the **Vault** page, under Integrations. Don't use the SQL Editor for this: it can keep the secret in its history.
-3. Add a secret named `app_url`. Its value is the site's final production address, with `https://` and no path, such as `https://<our-domain>`.
-4. Add a secret named `job_secret`. Its value is exactly the `JOB_SECRET` from the host.
-5. Check that it runs, as below.
-
-`app_url` must be the final address, not one that sends visitors on to another (for example from `<our-domain>` to `www.<our-domain>`). The database would follow, but its POST turns into a GET on the way, and the app refuses that.
 
 **Check before the site opens**
 
@@ -84,18 +93,45 @@ Anyone can read the publishable key in the site's code. The Data API must theref
 5. First ask for something that is open, to see that the address and the key are right. Run this in PowerShell, on one line, with your own `<project-ref>` and `<publishable-key>`. The answer must be `200`:
 
    ```powershell
-   curl.exe -s -o NUL -w "%{http_code}" -H "apikey: <publishable-key>" -H "Accept-Profile: public" "https://<project-ref>.supabase.co/rest/v1/stations?limit=1"
+   curl.exe -s -o NUL -w "%{http_code}\n" -H "apikey: <publishable-key>" -H "Accept-Profile: public" "https://<project-ref>.supabase.co/rest/v1/stations?limit=1"
    ```
 
 6. Then ask for a closed schema, with the same address and key. The answer must be `406`, which means refused:
 
    ```powershell
-   curl.exe -s -o NUL -w "%{http_code}" -H "apikey: <publishable-key>" -H "Accept-Profile: net" "https://<project-ref>.supabase.co/rest/v1/http_request_queue?limit=1"
+   curl.exe -s -o NUL -w "%{http_code}\n" -H "apikey: <publishable-key>" -H "Accept-Profile: net" "https://<project-ref>.supabase.co/rest/v1/http_request_queue?limit=1"
    ```
 
-7. Run the second command three more times, with `vault`, `cron` and `private` in place of `net`. Each answer must be `406`.
+7. Run the second command four more times, with `vault`, `cron`, `private` and `graphql_public` in place of `net`. Each answer must be `406`.
 
 If step 5 doesn't answer `200`, correct the address or the key before you go on: a `406` proves nothing until then. If step 6 or 7 answers anything but `406`, the schema may be open. Don't open the site, and go back to step 2.
+
+**Make the secret**
+
+`JOB_SECRET` on the host and `job_secret` in Vault must be the same text, at least 32 random characters. The host may not show it to you again after you save it. So make one, and put it in both places before you do anything else.
+
+This PowerShell command makes one and copies it. It shows nothing, and the secret doesn't end up in PowerShell's history:
+
+```powershell
+& { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) } | Set-Clipboard
+```
+
+Don't copy anything else until the secret is in both places. Afterwards, copy some other text, so the secret leaves the clipboard. If Windows keeps a clipboard history (Windows key + V), delete it there too.
+
+**Turn it on**
+
+1. Make a secret with the command above.
+2. On the host, set `JOB_SECRET` for Production: paste and save.
+3. In Supabase, open **Integrations**, then **Vault**. Don't use the SQL Editor for this: it can keep the secret in its history.
+4. Add a secret named `job_secret`: paste the same text and save.
+5. On the host, deploy again.
+6. In Vault, add a secret named `app_url`. Its value is the site's final production address, with `https://` and no path, such as `https://<our-domain>`.
+7. Check that it runs, as below.
+
+`app_url` must be the final address, not one that sends visitors on to another (for example from `<our-domain>` to `www.<our-domain>`). The call would not arrive as it should, and the app would refuse it with 401 or 405:
+
+- With a redirect of type 307 or 308, the secret is dropped on the way to the other address, so the answer is 401.
+- With type 301 or 302, the POST turns into a GET, so the answer is 405.
 
 **Is it running?** Run this in the SQL Editor:
 
@@ -115,7 +151,7 @@ from net._http_response order by created desc limit 5;
 
 | What you see | What it means |
 |---|---|
-| 401 | `job_secret` in Vault and `JOB_SECRET` on the host are different |
+| 401 | `job_secret` in Vault and `JOB_SECRET` on the host are different, or `app_url` sends visitors on to another address |
 | 405 | `app_url` sends visitors on to another address |
 | 503 | The app can't reach the database |
 | No status code | The app was not reached. Read `error_msg` |
@@ -145,11 +181,15 @@ When there are no new rows, check these in order:
 
 **Change the secret**
 
-1. Change `JOB_SECRET` on the host.
-2. Deploy again.
-3. Change `job_secret` in Vault to the same value.
+1. Make a new secret with the command under "Make the secret".
+2. On the host, change `JOB_SECRET`: paste and save.
+3. Deploy again, and wait until it is live. Don't copy anything else meanwhile.
+4. In Vault, change `job_secret`: paste the same text and save.
+5. Copy some other text, so the secret leaves the clipboard.
 
-Between steps 2 and 3 the app answers 401 and the clock stands still. No work is done twice.
+Between steps 3 and 4 the app answers 401 and the clock stands still. No work is done twice.
+
+If you lose the secret on the way, start again with a new one. Nothing breaks: the clock only waits.
 
 **Pause it:** delete `app_url` from Vault. Add it again to go on.
 
