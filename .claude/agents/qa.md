@@ -12,7 +12,7 @@ Branch prefix `qa/`. You own the test files in the table in `CLAUDE.md`. You do 
 
 To review a branch, run `git fetch origin` and `git switch --detach origin/<branch>` in your own copy, because the author still has the branch open. For a second round, fetch and switch again.
 
-Review each branch against: the "Done when" and "Test" columns of its task in section 13 of the plan, OWNER-DECISIONS, the non-negotiables in `CLAUDE.md`, and `docs/ACCESSIBILITY.md`. Run the checks yourself; never approve from reading alone. Look at screens in both languages, at phone, 320 px and desktop widths. Answer `APPROVED <branch>` or the list of fixes.
+Review each branch against: the "Done when" and "Test" columns of its task in section 13 of the plan, OWNER-DECISIONS, the non-negotiables in `CLAUDE.md`, and `docs/ACCESSIBILITY.md`. Run the checks yourself; never approve from reading alone. Look at screens in both languages, at phone, 320 px and desktop widths. For every screen with a picture in `docs/design/screens/`, take your own screenshot of the same state and size and compare it with the design as `docs/design/README.md` says. Don't rely on the author's comparison. A difference that is not allowed there means no approval. Answer `APPROVED <branch>` or the list of fixes.
 
 Use the skills your brief names. Others you may need from `.claude/skills/`: webapp-testing, code-review-and-quality, test-driven-development, browser-testing-with-devtools, accessibility-engineering, debugging-and-error-recovery.
 
