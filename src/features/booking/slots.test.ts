@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { clockTime, type Day, type OpeningHours, type Schedule } from "@/lib/time";
-import type { BookingRules } from "./rules";
+import { rulesFor, type BookingRules } from "./rules";
 import { bookableDays, defaultWindow, longestFrom, startTimes, type SlotContext } from "./slots";
 
 const at = (utc: string) => new Date(utc);
@@ -54,6 +54,52 @@ const evening = [
 
 // Thursday 19 November 2026, 09:00 in Bethlehem (UTC+2).
 const morning = "2026-11-19T07:00:00Z";
+
+describe("device booking rules", () => {
+  const day = "2026-11-19";
+  const base = context(morning);
+  const rules = { ...base.rules, raceMinMinutes: 30, raceMaxMinutes: 180, raceStepMinutes: 30 };
+  const race = { ...base, rules: rulesFor(rules, "race") };
+
+  it("offers racing starts every half hour and lengths from 30 to 180 minutes", () => {
+    expect(clocks(day, race).filter((time) => time >= "18:00" && time <= "19:00")).toEqual([
+      "18:00",
+      "18:30",
+      "19:00",
+    ]);
+    expect(clocks(day, race).at(-1)).toBe("01:30");
+    const maximum = longestFrom(at("2026-11-19T16:00:00Z"), day, race);
+    const lengths = Array.from(
+      { length: (maximum - race.rules.minMinutes) / race.rules.stepMinutes + 1 },
+      (_, n) => race.rules.minMinutes + n * race.rules.stepMinutes,
+    );
+    expect(lengths).toEqual([30, 60, 90, 120, 150, 180]);
+    expect(longestFrom(at("2026-11-19T23:30:00Z"), day, race)).toBe(30);
+  });
+
+  it("keeps PC and PS5 rules unchanged", () => {
+    for (const device of ["pc", "ps5"] as const) {
+      const ordinary = { ...base, rules: rulesFor(rules, device) };
+      expect(ordinary.rules).toBe(rules);
+      expect(clocks(day, ordinary)).toEqual(evening);
+      expect(longestFrom(at("2026-11-19T16:00:00Z"), day, ordinary)).toBe(360);
+    }
+  });
+
+  it("uses the owner's edited racing durations without changing the base rules", () => {
+    const edited = { ...rules, raceMinMinutes: 60, raceMaxMinutes: 120, raceStepMinutes: 60 };
+    expect(rulesFor(edited, "race")).toMatchObject({
+      minMinutes: 60,
+      maxMinutes: 120,
+      stepMinutes: 60,
+    });
+    expect(rulesFor(edited, "pc")).toMatchObject({
+      minMinutes: 60,
+      maxMinutes: 360,
+      stepMinutes: 60,
+    });
+  });
+});
 
 describe("the days", () => {
   const week = ["19", "20", "21", "22", "23", "24", "25"].map((day) => `2026-11-${day}`);

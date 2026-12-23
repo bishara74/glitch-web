@@ -128,3 +128,5 @@ One or two lines each, newest last.
 - 2026-12-24 · T-015: the racing zone has a short name on the map (`map.zoneNames.racing`) and a long one in the spoken name of R1 (`map.racingLong`). The zone's button says "Show Racing", not the long name as in the design's source: axe wants the visible word in the name, and "(racing)" does not count.
 - 2026-12-24 · T-015: `/dev/map` takes `booked=R1` and `playing=R1` besides the pictures' data, because no approved picture shows the racing seat taken. Axe runs on both.
 - 2026-12-24 · T-015: in `tests/design/screens.ts` several entries may use one picture when each has a `part`. The two large floors of `docs/design/map/` are compared too, in English only, as they were taken.
+- 2026-12-23 · T-073: `rulesFor` maps `raceMinMinutes`, `raceMaxMinutes` and `raceStepMinutes` to the existing slot rules. `MapSnapshot.prices` pairs `ils` with `person-hour` or `seat-half-hour` to make the billing unit explicit.
+- 2026-12-23 · T-073: the fake PS4 R1 is console 8. The live job treats racing as a console-linked station. Until T-015 draws R1, snapshot and feed IDs include it, while `geometry.db.test.ts` leaves out the racing rows.

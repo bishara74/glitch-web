@@ -1,7 +1,9 @@
 import { z } from "zod";
-import type { BookingRules } from "@/features/booking/rules";
+import type { DeviceBookingRules } from "@/features/booking/rules";
 import type { Day, Schedule } from "@/lib/time";
 import { stations, zones, type StationId, type ZoneId } from "./geometry";
+
+export type ZonePrice = { ils: number; unit: "person-hour" | "seat-half-hour" };
 
 /** Everything the map needs, as of one moment. All times are ISO texts in UTC. */
 export type MapSnapshot = {
@@ -17,9 +19,9 @@ export type MapSnapshot = {
   busy: { id: string; stationId: StationId; from: string; to: string }[];
   /** Inactive, or not linked to a ggLeap device. */
   closedStations: StationId[];
-  /** The price per person per hour. */
-  hourlyIls: Record<ZoneId, number>;
-  rules: BookingRules;
+  /** The price and billing unit for each zone. R1 is priced per seat per half hour. */
+  prices: Record<ZoneId, ZonePrice>;
+  rules: DeviceBookingRules;
   schedule: Schedule;
 };
 
@@ -57,11 +59,17 @@ export const mapSnapshot = z.object({
   live: z.partialRecord(stationId, liveState),
   busy: z.array(busyRange),
   closedStations: z.array(stationId),
-  hourlyIls: z.record(zoneId, z.number().nonnegative()),
+  prices: z.record(
+    zoneId,
+    z.object({ ils: z.number().nonnegative(), unit: z.enum(["person-hour", "seat-half-hour"]) }),
+  ),
   rules: z.object({
     minMinutes: count,
     maxMinutes: count,
     stepMinutes: count,
+    raceMinMinutes: z.int().positive(),
+    raceMaxMinutes: z.int().positive(),
+    raceStepMinutes: z.int().positive(),
     horizonDays: count,
     leadMinutes: count,
     walkinBufferMinutes: count,

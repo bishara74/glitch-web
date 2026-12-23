@@ -20,3 +20,21 @@ export type BookingRules = {
   /** `booking_enabled`: the switch for online booking. The times are the same without it. */
   bookingEnabled: boolean;
 };
+
+/** The public rules include a separate duration and step for the racing seat. */
+export type DeviceBookingRules = BookingRules & {
+  raceMinMinutes: number;
+  raceMaxMinutes: number;
+  raceStepMinutes: number;
+};
+
+/** Select the rules before calculating starts or lengths, using the same slot logic for every seat. */
+export function rulesFor(rules: DeviceBookingRules, device: "pc" | "ps5" | "race"): BookingRules {
+  if (device !== "race") return rules;
+  return {
+    ...rules,
+    minMinutes: rules.raceMinMinutes,
+    maxMinutes: rules.raceMaxMinutes,
+    stepMinutes: rules.raceStepMinutes,
+  };
+}

@@ -29,6 +29,13 @@ describe("a change of station_live", () => {
     const change = mapChange.parse(payload("station_live", "DELETE", {}, { station_id: "pc-07" }));
     expect(change).toEqual({ table: "station_live", at, stationId: "pc-07", live: null });
   });
+
+  it("carries R1's live state before it is drawn on the map", () => {
+    const change = mapChange.parse(
+      payload("station_live", "INSERT", { ...row, station_id: "race-1" }),
+    );
+    expect(change).toEqual({ table: "station_live", at, stationId: "race-1", live });
+  });
 });
 
 describe("a change of station_busy", () => {
@@ -43,6 +50,18 @@ describe("a change of station_busy", () => {
   it("DELETE says which range is gone", () => {
     const change = mapChange.parse(payload("station_busy", "DELETE", {}, { id }));
     expect(change).toEqual({ table: "station_busy", at, id, busy: null });
+  });
+
+  it("carries R1's booked range", () => {
+    const change = mapChange.parse(
+      payload("station_busy", "INSERT", { ...row, station_id: "race-1" }),
+    );
+    expect(change).toEqual({
+      table: "station_busy",
+      at,
+      id,
+      busy: { id, stationId: "race-1", from, to },
+    });
   });
 });
 

@@ -12,7 +12,7 @@ export const fakeIds = {
   employee: fixedId(0, 2),
   /** PC 1 to 34. */
   machine: (n: number) => fixedId(1, n),
-  /** PS5 1 to 7: P1 to P7 on our map. */
+  /** PS5 1 to 7: P1 to P7 on our map. Console 8 is R1, a PS4. */
   console: (n: number) => fixedId(2, n),
   pcGroup: (name: PcGroup) => pcGroups[name],
   /** Level 1 (Rookie) to 5 (Legend). */
@@ -82,10 +82,10 @@ export const seedMachines = (now: number): Machine[] =>
   }));
 
 export const seedConsoles = (): Console[] =>
-  numbers(7).map((n) => ({
+  numbers(8).map((n) => ({
     uuid: fakeIds.console(n),
-    name: `PS5 ${n}`,
-    type: "Ps5",
+    name: n === 8 ? "R1" : `PS5 ${n}`,
+    type: n === 8 ? "Ps4" : "Ps5",
     deleted: false,
     users: [],
     guests: [],
