@@ -29,6 +29,12 @@ export class ApiError extends Error {
 export const invalid = (property: string, message: string) =>
   new ApiError(400, "ValidationFailed", message, [{ PropertyName: property, Message: message }]);
 
+/** Something the fake did not expect. Real servers answer 500 then, and so does this one. */
+export function unexpected(error: unknown): Response {
+  console.error("Fake ggLeap:", error);
+  return new ApiError(500, "InternalError", "The fake ggLeap failed").toResponse();
+}
+
 export const notFound = (what: string) => new ApiError(404, "NotFound", `${what} was not found`);
 
 export function schemaError(error: z.ZodError): ApiError {

@@ -32,6 +32,12 @@ export function startOf(input: {
   return input.StartLocal ? fromLocalText(input.StartLocal) : undefined;
 }
 
+/** GUESS (S1): ggLeap refuses a start in the past, and one more than a year ahead. */
+export function checkStart(start: number, now: number): void {
+  if (start < now) throw invalid("Start", "Start is in the past");
+  if (start > now + 366 * 86_400_000) throw invalid("Start", "Start is more than a year ahead");
+}
+
 /** Throws unless the devices and the customer exist and every PC is free. */
 export function checkBooking(state: State, booking: Booking, allowOverlap = false): void {
   const { machines, consoles } = booking;

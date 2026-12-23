@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  correlationIdEndpoints,
   endpoints,
   machineStates,
   newBookingSchema,
@@ -20,6 +21,7 @@ export type Controls = {
   reset: () => void;
 };
 
+const YEAR_SECONDS = 366 * 86_400;
 const count = z.int().min(1).default(1);
 const endpoint = z.enum(Object.keys(endpoints) as EndpointName[]).optional();
 const byUuidOrName = { uuid: z.string().optional(), name: z.string().optional() };
@@ -58,7 +60,7 @@ const routes: Record<string, (rawBody: unknown, controls: Controls) => unknown> 
   clock: route(
     z.strictObject({
       now: z.iso.datetime({ offset: true }).optional(),
-      advanceSeconds: z.number().optional(),
+      advanceSeconds: z.number().min(-YEAR_SECONDS).max(YEAR_SECONDS).optional(),
       freeze: z.boolean().optional(),
     }),
     ({ now, advanceSeconds, freeze }, { clock }) => {
@@ -81,9 +83,14 @@ const routes: Record<string, (rawBody: unknown, controls: Controls) => unknown> 
   ),
 
   fail: route(
-    z.strictObject({ status: z.int().min(400).max(599), count, endpoint }),
-    ({ status, count, endpoint }, { faults }) => {
-      faults.failure = { status, left: count, endpoint };
+    z.strictObject({
+      status: z.int().min(400).max(599),
+      count,
+      endpoint,
+      afterWrite: z.boolean().default(false),
+    }),
+    ({ status, count, endpoint, afterWrite }, { faults }) => {
+      faults.failure = { status, left: count, endpoint, afterWrite };
     },
   ),
 
@@ -160,6 +167,13 @@ const routes: Record<string, (rawBody: unknown, controls: Controls) => unknown> 
   limits: route(
     z.strictObject({ perMinute: positive, perDay: positive, authPerMinute: positive }),
     (limits, { limiter }) => limiter.change(limits),
+  ),
+
+  replay: route(
+    z.strictObject({ endpoint: z.enum(correlationIdEndpoints), on: z.boolean() }),
+    ({ endpoint, on }, { state }) => {
+      state.replay[endpoint] = on;
+    },
   ),
 
   metadata: route(z.strictObject({ returned: z.boolean() }), ({ returned }, { state }) => {

@@ -107,7 +107,11 @@ export const seedGroups = (): UserGroup[] =>
     productDiscount,
   }));
 
-/** Invented people. glitch_test starts with no balance and no coins. */
+/**
+ * Invented people. glitch_test starts with no balance and no coins.
+ * Phones: +1 202 555 0100 to 0199 are reserved for fiction, so nobody can own them. Any +970 or
+ * +972 mobile might be a real person's. They pass our stored format, "+" and 7 to 15 digits.
+ */
 export const seedUsers = (now: number): User[] =>
   (
     [
@@ -124,7 +128,7 @@ export const seedUsers = (now: number): User[] =>
     firstName,
     lastName,
     email: `${username}@example.test`,
-    phone: `+97059000000${i + 1}`,
+    phone: `+1202555010${i + 1}`,
     balance,
     coins,
     groupUuid: fakeIds.group(level),

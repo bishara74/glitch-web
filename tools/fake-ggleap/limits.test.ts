@@ -50,9 +50,9 @@ describe("the limits", () => {
     expect(refused.status).toBe(429);
     expect((await errorOf(refused)).ErrorCode).toBe("RateLimitExceeded");
 
-    // At 60 s only the sign-in has left the window, so there is room for one call.
+    // At 60 s the sign-in has left the window, but the refused call has not. Neither does the
+    // next one: whoever keeps trying stays shut out.
     await control("clock", { advanceSeconds: 30 });
-    expect((await send(read, {})).status).toBe(200);
     expect((await send(read, {})).status).toBe(429);
     await control("clock", { advanceSeconds: 30 });
     expect((await send(read, {})).status).toBe(200);
@@ -86,10 +86,12 @@ describe("the limits", () => {
     expect((await send(read, {})).status).toBe(200);
   });
 
-  it("do not count calls refused for a bad JWT", async () => {
+  it("count calls refused for a bad JWT", async () => {
     const { send } = await startFake();
-    for (let i = 0; i < 30; i++) await send(read, {}, { jwt: "made-up" });
-    expect((await send(read, {})).status).toBe(200);
+    for (let i = 0; i < 19; i++) {
+      expect((await send(read, {}, { jwt: "made-up" })).status).toBe(401);
+    }
+    expect((await send(read, {})).status).toBe(429);
   });
 
   it("start fresh, with the starting clock, after reset()", async () => {

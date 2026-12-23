@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { unexpected } from "./errors";
 import { createFakeGgleap, DroppedResponseError, type FakeGgleap } from "./handler";
 
 async function toRequest(message: IncomingMessage): Promise<Request> {
@@ -21,8 +22,13 @@ export function createFakeServer(fake: FakeGgleap = createFakeGgleap()): Server 
       response.writeHead(answer.status, Object.fromEntries(answer.headers));
       response.end(Buffer.from(await answer.arrayBuffer()));
     } catch (error) {
-      if (!(error instanceof DroppedResponseError)) console.error(error);
-      message.socket.destroy();
+      if (error instanceof DroppedResponseError || response.headersSent) {
+        message.socket.destroy();
+        return;
+      }
+      const answer = unexpected(error);
+      response.writeHead(answer.status, Object.fromEntries(answer.headers));
+      response.end(await answer.text());
     }
   });
 }

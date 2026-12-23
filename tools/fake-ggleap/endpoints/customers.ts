@@ -31,7 +31,7 @@ export const customerEndpoints = {
     Exists: state.users.some((user) => same(user.username, Username)),
   })),
 
-  // GUESS (S9): a taken username or email comes back as 200 with Errors.
+  // GUESS (S9): a taken username or email, or a password under 2 characters, is a 200 with Errors.
   ...define("users/create", ({ User: input }, { state, now }) => {
     const errors: string[] = [];
     if (state.users.some((user) => same(user.username, input.Username))) {
@@ -40,9 +40,10 @@ export const customerEndpoints = {
     if (state.users.some((user) => same(user.email, input.Email))) {
       errors.push("Email is already in use");
     }
+    if ((input.Password ?? "").length < 2) errors.push("Password is too short");
     if (errors.length > 0) return { UserUuid: "", Errors: errors };
 
-    // The password is checked for nothing and kept nowhere.
+    // The password is kept nowhere.
     const user: User = {
       uuid: crypto.randomUUID(),
       username: input.Username,

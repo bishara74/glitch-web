@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { endpoints, type EndpointName, type GgLeapRequest } from "../../src/server/ggleap/schemas";
 import { fakeIds } from "./seed";
-import { startFake } from "./test-client";
+import { errorOf, NOON, startFake } from "./test-client";
 
 const booking = {
   Name: "GLITCH",
@@ -31,7 +31,7 @@ const samples: {
     Duration: 120,
   }),
   "bookings/finish": ({ call }) =>
-    call("bookings/create", { Booking: { ...booking, Start: "2026-12-23T09:30:00Z" } }),
+    call("bookings/create", { Booking: { ...booking, Start: NOON } }),
   "bookings/delete": async ({ call }) => ({
     ...(await call("bookings/create", { Booking: booking })),
     Reason: "Canceled",
@@ -77,11 +77,48 @@ describe("every endpoint", () => {
     expect((await send("bookings/create", typo)).status).toBe(400);
   });
 
+  it("refuses a body that is not sent as JSON", async () => {
+    const { fake, signIn } = await startFake();
+    const authorization = `Bearer ${await signIn()}`;
+    const sendAs = (type: string) =>
+      fake.fetch(
+        new Request("http://fake.test/bookings/create", {
+          method: "POST",
+          headers: { authorization, "content-type": type },
+          body: JSON.stringify({ Booking: booking }),
+        }),
+      );
+    expect((await sendAs("text/plain")).status).toBe(415);
+    expect((await sendAs("application/json; charset=utf-8")).status).toBe(200);
+  });
+
+  it("answers 500 with a JSON body when the fake itself fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { send } = await startFake({
+      sleep: () => Promise.reject(new Error("broken")),
+    }).then(async (fake) => {
+      await fake.control("latency", { ms: 1 });
+      return fake;
+    });
+    const response = await send("machines/get-all", {});
+    expect(response.status).toBe(500);
+    expect((await errorOf(response)).ErrorCode).toBe("InternalError");
+    log.mockRestore();
+  });
+
   it("answers 404 for an unknown path and 405 for the wrong method", async () => {
     const { fake } = await startFake();
     const get = (path: string) => fake.fetch(new Request(`http://fake.test/${path}`));
     expect((await get("no/such-endpoint")).status).toBe(404);
     expect((await get("bookings/create")).status).toBe(405);
+  });
+});
+
+describe("request schemas", () => {
+  it("never reset a password without a temporary one", () => {
+    const { request } = endpoints["users/reset-password"];
+    expect(request.safeParse({ Uuid: "u" }).success).toBe(false);
+    expect(request.safeParse({ Uuid: "u", TemporaryPassword: "" }).success).toBe(false);
   });
 });
 

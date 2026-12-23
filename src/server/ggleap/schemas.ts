@@ -142,8 +142,13 @@ const guestName = z.string().min(1).max(30);
 const otp = z.string().regex(/^[0-9]{4}$/);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
-/** Center-local time, so no "Z". GUESS (S1): the spec gives no pattern. */
-const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/);
+/**
+ * Center-local time, so no "Z". GUESS (S1): the spec gives no pattern.
+ * The date and the time must exist: no 30 February, no 24:00.
+ */
+const localDateTime = z.iso
+  .datetime({ local: true })
+  .refine((text) => !text.endsWith("Z"), { error: "Local time has no Z" });
 
 /** The spec says create takes 1 to 4320 minutes. GUESS (S1): update has the same bounds. */
 const bookingMinutes = z.int().min(1).max(4320);
@@ -344,13 +349,14 @@ const createUserResponse = z.object({ UserUuid: z.string(), Errors: z.array(z.st
 
 /**
  * Sets a temporary sign-in; ggLeap's answer carries nothing to send the customer.
- * The spec: WITHOUT TemporaryPassword the player signs in with NO password. Always send one.
+ * The spec makes TemporaryPassword optional, and WITHOUT it the player signs in with NO password.
+ * So it is required here.
  */
 const resetPasswordRequest = z.strictObject({
   Uuid: id,
   /** 5 minutes to 7 days; 60 when left out. */
   ExpiresInMinutes: z.int().nullish(),
-  TemporaryPassword: z.string().nullish(),
+  TemporaryPassword: z.string().min(1),
 });
 /** A failure arrives here, with status 200 (GUESS S9). */
 const resetPasswordResponse = z.object({
@@ -638,10 +644,11 @@ export const endpoints = {
 export type EndpointName = keyof typeof endpoints;
 
 /** These need an `X-Correlation-Id` header. The spec: "Can be used as idempotency key". */
-export const correlationIdEndpoints: readonly EndpointName[] = [
+export const correlationIdEndpoints = [
   "users/create",
   "users/add-balance",
-];
+] as const satisfies readonly EndpointName[];
+export type CorrelationIdEndpoint = (typeof correlationIdEndpoints)[number];
 
 /** What a caller passes in. */
 export type GgLeapRequest<N extends EndpointName> = z.input<(typeof endpoints)[N]["request"]>;

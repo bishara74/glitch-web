@@ -1,0 +1,237 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { setUpTestDatabase } from "./testing/database";
+import { readSeed } from "./testing/drivers";
+
+const db = setUpTestDatabase();
+
+async function rowsOf<Row>(sql: string, params?: unknown[]): Promise<Row[]> {
+  return (await db.admin<Row>(sql, params)).rows;
+}
+
+// These read the catalog, so they also cover the tables of later migrations.
+describe("every table and function", () => {
+  it("has Row Level Security on every table", async () => {
+    const open = await rowsOf(
+      `select relname from pg_class
+       where relnamespace in ('public'::regnamespace, 'private'::regnamespace)
+         and relkind in ('r', 'p') and not relrowsecurity`,
+    );
+    expect(open).toEqual([]);
+  });
+
+  it("grants visitors nothing but reading", async () => {
+    const rows = await rowsOf<{ name: string }>(
+      `select distinct table_name || ' ' || privilege_type as name
+       from information_schema.role_column_grants
+       where grantee in ('anon', 'PUBLIC') and table_schema in ('public', 'private')
+       order by name`,
+    );
+    expect(rows.map(({ name }) => name)).toEqual([
+      "closures SELECT",
+      "opening_hours SELECT",
+      "settings_public SELECT",
+      "stations SELECT",
+      "zones SELECT",
+    ]);
+  });
+
+  it("lets signed-in people run only these functions, and visitors none", async () => {
+    const callable = async (role: string) => {
+      const rows = await rowsOf<{ name: string }>(
+        `select pronamespace::regnamespace::text || '.' || proname as name from pg_proc
+         where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+           and has_function_privilege($1, oid, 'execute')
+         order by name`,
+        [role],
+      );
+      return rows.map(({ name }) => name);
+    };
+    expect(await callable("anon")).toEqual([]);
+    expect(await callable("authenticated")).toEqual([
+      "private.is_owner",
+      "private.is_staff",
+      "public.set_profile_role",
+    ]);
+  });
+
+  it("keeps a new table and function closed until they are granted", async () => {
+    await db.admin("create table public.brand_new (id int)");
+    await db.admin("create function public.brand_new_fn() returns int language sql as 'select 1'");
+    const refused = { code: "42501" };
+    for (const actor of ["anonymous", "server"] as const) {
+      await expect(db.as(actor, "select * from public.brand_new")).rejects.toMatchObject(refused);
+      await expect(db.as(actor, "select public.brand_new_fn()")).rejects.toMatchObject(refused);
+    }
+  });
+});
+
+describe("the seed", () => {
+  it("has 6 zones with the right stations", async () => {
+    const zones = await rowsOf(
+      `select concat_ws(' ', z.id, z.device, z.tier, 'floor', z.floor, 'whole', z.whole_room,
+                        count(s.id), min(s.label), max(s.label)) as line
+       from public.zones z join public.stations s on s.zone_id = z.id
+       group by z.id order by z.id`,
+    );
+    expect(zones).toEqual(
+      [
+        "pc-regular pc regular floor 0 whole f 14 01 14",
+        "pc-vip-1 pc vip floor 0 whole t 10 15 24",
+        "pc-vip-2 pc vip floor 0 whole t 10 25 34",
+        "ps5-regular ps5 regular floor 0 whole f 5 P1 P5",
+        "ps5-vip-1 ps5 vip floor 1 whole f 1 P6 P6",
+        "ps5-vip-2 ps5 vip floor 1 whole f 1 P7 P7",
+      ].map((line) => ({ line })),
+    );
+  });
+
+  it("has 41 stations, pc-01 to pc-34 and ps-1 to ps-7, with matching labels", async () => {
+    const numbers = (count: number) => Array.from({ length: count }, (_, index) => index + 1);
+    const pcs = numbers(34).map((n) => String(n).padStart(2, "0"));
+    const expected = [
+      ...pcs.map((label) => ({ id: `pc-${label}`, label, active: true })),
+      ...numbers(7).map((n) => ({ id: `ps-${n}`, label: `P${n}`, active: true })),
+    ];
+    const sql = 'select id, label, active from public.stations order by id collate "C"';
+    expect(expected).toHaveLength(41);
+    expect(await rowsOf(sql)).toEqual(expected);
+  });
+
+  it("has the default rules, with the owner's changes", async () => {
+    const [settings] = await rowsOf<{ rules: unknown }>(
+      `select to_jsonb(s) - 'created_at' - 'updated_at' as rules from public.settings s`,
+    );
+    expect(settings?.rules).toEqual({
+      id: 1,
+      min_booking_minutes: 60,
+      max_booking_minutes: 360,
+      slot_step_minutes: 60,
+      booking_horizon_days: 7,
+      lead_time_minutes: 10,
+      cancel_cutoff_minutes: 45,
+      no_show_minutes: 15,
+      reminder_minutes_before: 60,
+      push_starting_minutes_before: 10,
+      hold_minutes: 10,
+      max_stations_per_booking: 10,
+      max_active_bookings: 2,
+      walkin_buffer_minutes: 60,
+      strikes_enabled: false,
+      strike_limit: 3,
+      strike_window_days: 30,
+      strike_pause_days: 7,
+      low_balance_threshold_ils: 10,
+      show_price_estimate: true,
+      booking_enabled: true,
+      whatsapp_enabled: true,
+      push_enabled: true,
+      sync_enabled: true,
+      utc_offset_override_minutes: null,
+    });
+  });
+
+  it("opens 12:00 to 02:00 every day", async () => {
+    const hours = await rowsOf(
+      `select weekday::int, opens::text, closes::text, closed
+       from public.opening_hours order by weekday`,
+    );
+    const day = { opens: "12:00:00", closes: "02:00:00", closed: false };
+    expect(hours).toEqual([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, ...day })));
+  });
+
+  it("can run again without adding rows or undoing an owner's edits", async () => {
+    await db.admin("update public.stations set label = 'A1' where id = 'pc-01'");
+    await db.admin("update public.settings set hold_minutes = 20");
+    await db.admin(await readSeed());
+    const [after] = await rowsOf(
+      `select (select count(*)::int from public.zones) as zones,
+              (select count(*)::int from public.stations) as stations,
+              (select count(*)::int from public.opening_hours) as weekdays,
+              (select label from public.stations where id = 'pc-01') as label,
+              (select hold_minutes from public.settings) as hold`,
+    );
+    expect(after).toEqual({ zones: 6, stations: 41, weekdays: 7, label: "A1", hold: 20 });
+  });
+});
+
+describe("a new sign-in account", () => {
+  const profile = (id: string) =>
+    rowsOf(
+      `select full_name, phone_e164, role::text, locale::text, whatsapp_opt_in
+       from public.profiles where id = $1`,
+      [id],
+    );
+  const fresh = { phone_e164: null, role: "customer", locale: "ar", whatsapp_opt_in: false };
+
+  it("gets a customer profile, named as at Google", async () => {
+    const { id } = await db.createPerson("customer", { full_name: "  لينا خوري " });
+    expect(await profile(id)).toEqual([{ ...fresh, full_name: "لينا خوري" }]);
+  });
+
+  it.each([
+    ["no name", {}, null],
+    ["a blank name", { full_name: "   " }, null],
+    ["a name that is too long", { name: "x".repeat(500) }, "x".repeat(100)],
+  ])("is not blocked by %s", async (_case, metadata, full_name) => {
+    const { id } = await db.createPerson("customer", metadata);
+    expect(await profile(id)).toEqual([{ ...fresh, full_name }]);
+  });
+
+  it("takes its profile with it when it is deleted", async () => {
+    const { id } = await db.createPerson();
+    await db.admin("delete from auth.users where id = $1", [id]);
+    expect(await profile(id)).toEqual([]);
+  });
+});
+
+describe("triggers and checks", () => {
+  it.each(["zones", "stations", "settings", "opening_hours", "profiles", "closures"])(
+    "%s keeps updated_at current",
+    async (table) => {
+      await db.createPerson();
+      await db.admin("insert into public.closures (date) values ('2030-01-01')");
+      const [row] = await rowsOf(
+        `with changed as (
+           update public.${table} set updated_at = '2020-01-01' returning updated_at
+         ) select bool_and(updated_at = now()) as current from changed`,
+      );
+      expect(row).toEqual({ current: true });
+    },
+  );
+
+  it("stamps WhatsApp consent when given and clears it when withdrawn", async () => {
+    const person = await db.createPerson();
+    const set = (value: boolean) =>
+      db.as(person, `update public.profiles set whatsapp_opt_in = ${value}`);
+    const stamped = () =>
+      rowsOf("select whatsapp_opt_in_at = now() as now from public.profiles where id = $1", [
+        person.id,
+      ]);
+    await set(true);
+    expect(await stamped()).toEqual([{ now: true }]);
+    await set(false);
+    expect(await stamped()).toEqual([{ now: null }]);
+  });
+
+  it.each([
+    ["a second settings row", "insert into public.settings (id) values (2)", "23514"],
+    [
+      "a PC in a PS5 zone",
+      "update public.stations set zone_id = 'ps5-regular' where id = 'pc-01'",
+      "23503",
+    ],
+    [
+      "a longest booking under the shortest",
+      "update public.settings set max_booking_minutes = 30",
+      "23514",
+    ],
+    [
+      "two stations with one label",
+      "update public.stations set label = '02' where id = 'pc-01'",
+      "23505",
+    ],
+  ])("refuses %s", async (_case, sql, code) => {
+    await expect(db.as("server", sql)).rejects.toMatchObject({ code });
+  });
+});

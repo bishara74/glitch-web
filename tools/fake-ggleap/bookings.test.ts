@@ -18,6 +18,8 @@ function newBooking(changes: Partial<GgLeapNewBooking> = {}): GgLeapNewBooking {
   };
 }
 
+const local = (StartLocal: string) => ({ Start: undefined, StartLocal });
+
 type Fake = Awaited<ReturnType<typeof startFake>>;
 const create = (fake: Fake, changes?: Partial<GgLeapNewBooking>) =>
   fake.send("bookings/create", { Booking: newBooking(changes) });
@@ -95,6 +97,13 @@ describe("bookings/create", () => {
     ["an unknown customer", { UserUuid: "nope" }],
     ["no start", { Start: undefined }],
     ["two starts", { StartLocal: "2026-12-23T20:00:00" }],
+    ["a month that does not exist", local("2026-13-45T99:99")],
+    ["an hour that does not exist", local("2026-12-23T25:00:00")],
+    ["a day that does not exist", local("2026-02-30T10:00")],
+    ["24:00", local("2026-12-23T24:00")],
+    ["a local start with a Z", local("2026-12-23T20:00:00Z")],
+    ["a start in the past", { Start: "2026-12-23T09:59:00Z" }],
+    ["a start more than a year ahead", { Start: "2028-01-01T10:00:00Z" }],
     ["a start without a zone", { Start: "2026-12-23T18:00:00" }],
     ["a length over 3 days", { Duration: 4321 }],
     ["an empty name", { Name: "" }],
@@ -168,6 +177,16 @@ describe("bookings/update", () => {
     });
   });
 
+  it("extends a running booking but moves none into the past", async () => {
+    const fake = await startFake({ now: "2026-12-23T18:00:00Z" });
+    const { BookingUuid } = await fake.call("bookings/create", { Booking: newBooking() });
+    await fake.control("clock", { advanceSeconds: 600 });
+    await fake.signIn();
+    await fake.call("bookings/update", { BookingUuid, Duration: 180 });
+    const past = { BookingUuid, Start: "2026-12-23T17:00:00Z" };
+    expect((await fake.send("bookings/update", past)).status).toBe(400);
+  });
+
   it("changes nothing when the new place is taken", async () => {
     const fake = await startFake();
     await create(fake, { Machines: [pc(2)] });
@@ -191,8 +210,10 @@ describe("bookings/delete and finish", () => {
   });
 
   it("ends a running booking at the next quarter hour and frees the PC at once", async () => {
-    const fake = await startFake({ now: "2026-12-23T18:20:00Z" });
+    const fake = await startFake({ now: "2026-12-23T18:00:00Z" });
     const { BookingUuid } = await fake.call("bookings/create", { Booking: newBooking() });
+    await fake.control("clock", { advanceSeconds: 20 * 60 });
+    await fake.signIn();
     await fake.call("bookings/finish", { BookingUuid });
     const [booking] = await list(fake);
     expect(booking).toMatchObject({ Duration: 30, Deleted: false });

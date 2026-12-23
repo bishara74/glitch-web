@@ -26,6 +26,7 @@ describe("/__control", () => {
     const { control } = await startFake();
     expect((await control("nope")).status).toBe(404);
     expect((await control("clock", { advanceSeconds: "a lot" })).status).toBe(400);
+    expect((await control("clock", { advanceSeconds: 1e300 })).status).toBe(400);
     expect((await control("limits", { perminute: 5 })).status).toBe(400);
   });
 });
@@ -91,6 +92,15 @@ describe("fail", () => {
     expect((await call("bookings/get-bookings", day)).Bookings).toEqual([]);
   });
 
+  it("can fail after the write landed, and then waits for a write that lands", async () => {
+    const { control, call, send } = await startFake();
+    await control("fail", { status: 502, afterWrite: true });
+    expect((await call("bookings/get-bookings", day)).Bookings).toEqual([]);
+    expect((await send("bookings/create", { Booking: booking })).status).toBe(502);
+    expect((await call("bookings/get-bookings", day)).Bookings).toHaveLength(1);
+    expect((await send("bookings/create", { Booking: booking })).status).toBe(409);
+  });
+
   it("can wait for one endpoint", async () => {
     const { control, send } = await startFake();
     await control("fail", { status: 500, count: 1, endpoint: "coins/all-balances" });
@@ -113,9 +123,23 @@ describe("drop-response", () => {
     expect((await send("bookings/create", { Booking: booking })).status).toBe(409);
   });
 
+  it("waits for a write that lands", async () => {
+    const { control, send } = await startFake();
+    const signUp = (Username: string) =>
+      send("users/create", { User: { Username, Password: "xy" } }, { correlationId: Username });
+    await signUp("first_one");
+    await control("drop-response", { count: 1 });
+    const nowhere = { Booking: { ...booking, Machines: ["nope"] } };
+    expect((await send("bookings/create", nowhere)).status).toBe(400);
+    expect((await signUp("glitch_test")).status).toBe(200); // 200 with Errors
+    expect((await signUp("first_one")).status).toBe(200); // a replay
+    await expect(signUp("second_one")).rejects.toThrow(DroppedResponseError);
+  });
+
   it("lets a retry with the same X-Correlation-Id through without paying twice", async () => {
     const { control, call, send } = await startFake();
     const topUp = { Uuid: user, Amount: 50, PaymentMethod: "Cash" } as const;
+    await control("replay", { endpoint: "users/add-balance", on: true });
     await control("drop-response", { count: 1, endpoint: "users/add-balance" });
     await expect(send("users/add-balance", topUp, { correlationId: "k" })).rejects.toThrow();
     await call("users/add-balance", topUp, { correlationId: "k" });
@@ -189,7 +213,7 @@ describe("limits", () => {
     expect((await send("machines/get-all", {})).status).toBe(200);
     expect((await send("machines/get-all", {})).status).toBe(200);
     expect((await send("machines/get-all", {})).status).toBe(429);
-    await control("limits", { perMinute: 50, perDay: 4 });
+    await control("limits", { perMinute: 50, perDay: 5 });
     expect((await send("machines/get-all", {})).status).toBe(200);
     expect((await send("machines/get-all", {})).status).toBe(429);
   });

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   correlationIdEndpoints,
   endpoints,
@@ -10,7 +11,7 @@ import { customerEndpoints } from "./endpoints/customers";
 import { define, type Runner } from "./endpoints/define";
 import { deviceEndpoints } from "./endpoints/devices";
 import { moneyEndpoints } from "./endpoints/money";
-import { ApiError, DroppedResponseError, invalid, notFound } from "./errors";
+import { ApiError, DroppedResponseError, invalid, notFound, unexpected } from "./errors";
 import { Faults } from "./faults";
 import { isAuthorized, issueJwt } from "./jwt";
 import { Limiter } from "./limiter";
@@ -56,6 +57,27 @@ function readJson(text: string): unknown {
   }
 }
 
+/** GUESS (S1): ggLeap wants the content type that the spec names. */
+function readBody(request: Request, text: string): unknown {
+  if (!/^application\/json\s*(;|$)/i.test(request.headers.get("content-type") ?? "")) {
+    throw new ApiError(415, "UnsupportedMediaType", "Send application/json");
+  }
+  return readJson(text);
+}
+
+/** A 200 that says nothing was done: a refused sign-up or password reset, or no PC to move to. */
+const refusedAnswer = z.union([
+  z.object({ Errors: z.array(z.string()).min(1) }),
+  z.object({ Error: z.string() }),
+  z
+    .object({
+      Bookings: z.array(z.unknown()),
+      NotReassignedBookings: z.record(z.string(), z.unknown()),
+    })
+    .refine((moved) => Object.keys(moved.NotReassignedBookings).length === moved.Bookings.length),
+]);
+const reportsFailure = (answer: unknown) => refusedAnswer.safeParse(answer).success;
+
 function findEndpoint(path: string, method: string): EndpointName {
   if (!Object.hasOwn(endpoints, path)) throw notFound(`The endpoint /${path}`);
   const name = path as EndpointName;
@@ -91,17 +113,34 @@ export function createFakeGgleap(options: FakeGgleapOptions = {}): FakeGgleap {
     ...moneyEndpoints,
   };
 
-  /** Runs the endpoint once per X-Correlation-Id, where the spec asks for that header. */
-  function runOnce(name: EndpointName, input: unknown, correlationId: string | null): unknown {
+  /** Runs an endpoint. The input is checked first, whatever the X-Correlation-Id says. */
+  function runEndpoint(name: EndpointName, rawInput: unknown, correlationId: string | null) {
     const { state } = center;
-    const run = () => runners[name](input, { state, now: clock.now() });
-    if (!correlationIdEndpoints.includes(name)) return run();
-    // GUESS (S9, S10): without the header the call is refused, and a repeat gets the first answer.
-    if (!correlationId)
+    const { input, run } = runners[name](rawInput);
+    const runNow = () => {
+      const answer = run({ state, now: clock.now() });
+      return { answer, changedSomething: !reportsFailure(answer) };
+    };
+    const endpoint = correlationIdEndpoints.find((item) => item === name);
+    if (!endpoint) return runNow();
+
+    // GUESS (S9, S10): without the header the call is refused.
+    if (!correlationId) {
       throw invalid("X-Correlation-Id", "The X-Correlation-Id header is required");
+    }
+    if (!state.replay[endpoint]) return runNow();
+
+    // GUESS (S10): the same id with the same input gets the first answer, with another input a 409.
     const key = `${name} ${correlationId}`;
-    if (!state.answered.has(key)) state.answered.set(key, run());
-    return state.answered.get(key);
+    const inputText = JSON.stringify(input);
+    const first = state.answered.get(key);
+    if (first && first.input !== inputText) {
+      throw new ApiError(409, "CorrelationIdReused", "This X-Correlation-Id had another body");
+    }
+    if (first) return { answer: first.answer, changedSomething: false };
+    const result = runNow();
+    state.answered.set(key, { input: inputText, answer: result.answer });
+    return result;
   }
 
   async function callApi(path: string, url: URL, request: Request): Promise<Response> {
@@ -111,27 +150,26 @@ export function createFakeGgleap(options: FakeGgleapOptions = {}): FakeGgleap {
     // From here to the answer nothing waits, so two calls cannot mix.
     const { limiter, faults } = center;
     const now = clock.now();
+    limiter.take(now, name === AUTH);
     if (name !== AUTH && !isAuthorized(request.headers.get("authorization"), now)) {
       throw new ApiError(401, "Unauthorized", "The JWT is missing, wrong or expired");
     }
-    limiter.take(now, name === AUTH);
-    faults.failIfTold(name);
-    const dropped = faults.takeDrop(name);
+    faults.before(name);
     const latency = faults.takeLatency(name);
 
-    let response: Response;
+    const answerNow = (): Response => {
+      const input = request.method === "POST" ? readBody(request, text) : readQuery(url);
+      const correlationId = request.headers.get("x-correlation-id");
+      const { answer, changedSomething } = runEndpoint(name, input, correlationId);
+      faults.after(name, changedSomething);
+      return answer === undefined ? new Response(null, { status: 204 }) : Response.json(answer);
+    };
     try {
-      const input = request.method === "POST" ? readJson(text) : readQuery(url);
-      const answer = runOnce(name, input, request.headers.get("x-correlation-id"));
-      response = answer === undefined ? new Response(null, { status: 204 }) : Response.json(answer);
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      response = error.toResponse();
+      return answerNow();
+    } finally {
+      // The write has landed by now, as when a real answer comes too late.
+      if (latency > 0) await sleep(latency);
     }
-    // The write has landed by now, as when a real answer comes too late.
-    if (latency > 0) await sleep(latency);
-    if (dropped) throw new DroppedResponseError();
-    return response;
   }
 
   async function callControl(name: string, request: Request): Promise<Response> {
@@ -143,15 +181,16 @@ export function createFakeGgleap(options: FakeGgleapOptions = {}): FakeGgleap {
   return {
     reset,
     async fetch(request) {
-      const url = new URL(request.url);
-      const path = url.pathname.replace(/^\/+/, "");
       try {
+        const url = new URL(request.url);
+        const path = url.pathname.replace(/^\/+/, "");
         return path.startsWith(CONTROL)
           ? await callControl(path.slice(CONTROL.length), request)
           : await callApi(path, url, request);
       } catch (error) {
         if (error instanceof ApiError) return error.toResponse();
-        throw error;
+        if (error instanceof DroppedResponseError) throw error;
+        return unexpected(error);
       }
     },
   };

@@ -35,7 +35,7 @@ describe("the starting state", () => {
 describe("customers", () => {
   it("are created once, and then found by username in any case", async () => {
     const { call } = await startFake();
-    const made = await call("users/create", { User: { Username: "Sami99", Password: "x" } });
+    const made = await call("users/create", { User: { Username: "Sami99", Password: "xy" } });
     expect(made.Errors).toEqual([]);
     expect(await call("users/check-username", { Username: "sami99" })).toEqual({ Exists: true });
     const { User } = await call("users/user-details", { Username: "sami99" });
@@ -44,16 +44,34 @@ describe("customers", () => {
 
   it("get a list of errors, not a failed status, for a taken username", async () => {
     const { call } = await startFake();
-    const refused = await call("users/create", { User: { Username: "GLITCH_test" } });
+    const refused = await call("users/create", {
+      User: { Username: "GLITCH_test", Password: "xy" },
+    });
     expect(refused.UserUuid).toBe("");
     expect(refused.Errors).toHaveLength(1);
   });
 
   it("are created only once for one X-Correlation-Id, which is required", async () => {
     const { call, send } = await startFake();
-    const input = { User: { Username: "new_player" } };
+    const input = { User: { Username: "new_player", Password: "xy" } };
     expect((await send("users/create", input, { correlationId: null })).status).toBe(400);
     const first = await call("users/create", input, { correlationId: "k1" });
+    expect(await call("users/create", input, { correlationId: "k1" })).toEqual(first);
+    const changed = { User: { Username: "other_player", Password: "xy" } };
+    expect((await send("users/create", changed, { correlationId: "k1" })).status).toBe(409);
+  });
+
+  it.each([undefined, "", "x"])("are refused with the password %j", async (Password) => {
+    const { call } = await startFake();
+    const refused = await call("users/create", { User: { Username: "new_player", Password } });
+    expect(refused.Errors).toEqual(["Password is too short"]);
+  });
+
+  it("get the same refusal for the same X-Correlation-Id", async () => {
+    const { call } = await startFake();
+    const input = { User: { Username: "glitch_test", Password: "xy" } };
+    const first = await call("users/create", input, { correlationId: "k1" });
+    expect(first.Errors).toHaveLength(1);
     expect(await call("users/create", input, { correlationId: "k1" })).toEqual(first);
   });
 
@@ -89,8 +107,27 @@ describe("customers", () => {
 describe("money", () => {
   const topUp = { Uuid: user, Amount: 20, PaymentMethod: "Cash" } as const;
 
-  it("adds balance once per X-Correlation-Id and writes it to the history", async () => {
-    const { call, send } = await startFake();
+  it("pays twice for a blind retry, whatever the X-Correlation-Id", async () => {
+    const { call } = await startFake();
+    await call("users/add-balance", topUp, { correlationId: "k1" });
+    await call("users/add-balance", topUp, { correlationId: "k1" });
+    expect((await call("users/user-details", { Uuid: user })).User?.Balance).toBe(40);
+  });
+
+  it("with replay on, refuses another amount or a wrong body under a used id", async () => {
+    const { call, control, send } = await startFake();
+    await control("replay", { endpoint: "users/add-balance", on: true });
+    await call("users/add-balance", topUp, { correlationId: "k1" });
+    const again = (change: object) =>
+      send("users/add-balance", { ...topUp, ...change }, { correlationId: "k1" });
+    expect((await again({ Amount: 30 })).status).toBe(409);
+    expect((await again({ Amount: "a lot" })).status).toBe(400);
+    expect((await call("users/user-details", { Uuid: user })).User?.Balance).toBe(20);
+  });
+
+  it("with replay on, adds balance once per id and writes it to the history", async () => {
+    const { call, control, send } = await startFake();
+    await control("replay", { endpoint: "users/add-balance", on: true });
     await call("users/add-balance", topUp, { correlationId: "k1" });
     await call("users/add-balance", topUp, { correlationId: "k1" });
     expect((await send("users/add-balance", topUp, { correlationId: null })).status).toBe(400);
@@ -100,9 +137,9 @@ describe("money", () => {
     expect(Transactions[0]?.Details).toMatchObject({ TotalGross: 20, User: { Uuid: user } });
   });
 
-  it("refuses zero, a minus and an unknown customer", async () => {
+  it("refuses zero, a minus, a third decimal and an unknown customer", async () => {
     const { send } = await startFake();
-    for (const change of [{ Amount: 0 }, { Amount: -5 }, { Uuid: "nope" }]) {
+    for (const change of [{ Amount: 0 }, { Amount: -5 }, { Amount: 1.005 }, { Uuid: "nope" }]) {
       expect((await send("users/add-balance", { ...topUp, ...change })).status).toBe(400);
     }
   });
@@ -123,6 +160,13 @@ describe("money", () => {
     });
     expect(amounts(rest)).toEqual([1]);
     expect(rest.PaginationToken).toBeNull();
+  });
+
+  it("refuses a page token it did not give out", async () => {
+    const { send } = await startFake();
+    for (const PaginationToken of ["page-from--5", "page-from-", "page-from-1e3", "nope"]) {
+      expect((await send("transactions/history", { PaginationToken })).status).toBe(400);
+    }
   });
 
   it("lists prices, with game passes as offers", async () => {

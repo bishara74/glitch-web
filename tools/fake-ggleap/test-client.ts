@@ -38,7 +38,7 @@ export async function startFake(options: FakeGgleapOptions = {}) {
     const headers = new Headers();
     const token = other === undefined ? jwt : other;
     if (token !== null) headers.set("authorization", `Bearer ${token}`);
-    if (correlationIdEndpoints.includes(name) && correlationId !== null) {
+    if (correlationIdEndpoints.some((item) => item === name) && correlationId !== null) {
       headers.set("x-correlation-id", correlationId ?? crypto.randomUUID());
     }
     return fake.fetch(toRequest(name, input as object, headers));

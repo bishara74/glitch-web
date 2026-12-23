@@ -1,6 +1,13 @@
 import type { z } from "zod";
 import type { bookingSchema } from "../../../src/server/ggleap/schemas";
-import { addBooking, bookedMachines, checkBooking, endOf, startOf } from "../booking-rules";
+import {
+  addBooking,
+  bookedMachines,
+  checkBooking,
+  checkStart,
+  endOf,
+  startOf,
+} from "../booking-rules";
 import { localMidnight, toLocalText, toUtcText } from "../center-time";
 import { invalid, notFound } from "../errors";
 import { fakeIds, type Machine } from "../seed";
@@ -90,16 +97,19 @@ export const bookingEndpoints = {
     return { Bookings: found.map((booking) => describeBooking(state, booking, input)) };
   }),
 
-  ...define("bookings/create", ({ Booking }, { state, now }) => ({
-    BookingUuid: addBooking(state, now, Booking, "PublicApi"),
-  })),
+  ...define("bookings/create", ({ Booking }, { state, now }) => {
+    checkStart(startOf(Booking) ?? now, now);
+    return { BookingUuid: addBooking(state, now, Booking, "PublicApi") };
+  }),
 
   ...define("bookings/update", (input, { state, now }) => {
     const booking = findBooking(state, input.BookingUuid);
     if (booking.finishedAt !== null) throw invalid("BookingUuid", "The booking is finished");
+    const start = startOf(input) ?? booking.start;
+    if (start !== booking.start) checkStart(start, now);
     change(state, booking, {
       name: input.Name ?? booking.name,
-      start: startOf(input) ?? booking.start,
+      start,
       minutes: input.Duration ?? booking.minutes,
       machines: input.Machines ?? booking.machines,
       consoles: input.ConsoleUuids ?? booking.consoles,

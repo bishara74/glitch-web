@@ -21,7 +21,7 @@ async function handle(request: Request): Promise<Response> {
       new Request(url, {
         method: request.method,
         headers: request.headers,
-        body: request.method === "GET" ? undefined : await request.text(),
+        body: ["GET", "HEAD"].includes(request.method) ? undefined : await request.text(),
       }),
     );
   } catch (error) {
@@ -31,4 +31,13 @@ async function handle(request: Request): Promise<Response> {
   }
 }
 
-export { handle as GET, handle as POST };
+// Every method, so that with the flag off nothing shows that the route exists.
+export {
+  handle as DELETE,
+  handle as GET,
+  handle as HEAD,
+  handle as OPTIONS,
+  handle as PATCH,
+  handle as POST,
+  handle as PUT,
+};

@@ -13,7 +13,11 @@ beforeAll(async () => {
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 const post = (path: string, body: object, headers: Record<string, string> = {}) =>
-  fetch(`${base}/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+  fetch(`${base}/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
 
 describe("the Node server", () => {
   it("serves the fake over HTTP and cuts the connection for a dropped response", async () => {
@@ -24,7 +28,7 @@ describe("the Node server", () => {
     expect((await balances()).status).toBe(200);
 
     await post("__control/drop-response", {});
-    const newUser = { User: { Username: "over_http" } };
+    const newUser = { User: { Username: "over_http", Password: "xy" } };
     await expect(post("users/create", newUser, headers)).rejects.toThrow("fetch failed");
 
     const exists = await fetch(`${base}/users/check-username?Username=over_http`, { headers });

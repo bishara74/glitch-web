@@ -7,8 +7,8 @@ const basicPlan = { perMinute: 20, perDay: 10_000, authPerMinute: 5 };
 export type Limits = typeof basicPlan;
 
 /**
- * GUESS (S2): the minute is any 60 seconds in a row (the strictest reading), refused calls do
- * not count, and both refusals are a 429.
+ * GUESS (S2): the minute is any 60 seconds in a row, refused calls count too (also those with a
+ * bad JWT), and both refusals are a 429. These are the harder readings.
  */
 export class Limiter {
   private limits: Limits = { ...basicPlan };
@@ -33,17 +33,18 @@ export class Limiter {
     this.calls = this.calls.filter(inWindow);
     this.signIns = this.signIns.filter(inWindow);
 
-    if (this.today >= this.limits.perDay) {
-      throw new ApiError(429, "QuotaExceeded", "Daily quota exceeded. It resets at midnight UTC.");
-    }
-    if (
-      this.calls.length >= this.limits.perMinute ||
-      (isSignIn && this.signIns.length >= this.limits.authPerMinute)
-    ) {
-      throw new ApiError(429, "RateLimitExceeded", "Too many requests in a minute");
-    }
     this.today += 1;
     this.calls.push(now);
     if (isSignIn) this.signIns.push(now);
+
+    if (this.today > this.limits.perDay) {
+      throw new ApiError(429, "QuotaExceeded", "Daily quota exceeded. It resets at midnight UTC.");
+    }
+    if (
+      this.calls.length > this.limits.perMinute ||
+      (isSignIn && this.signIns.length > this.limits.authPerMinute)
+    ) {
+      throw new ApiError(429, "RateLimitExceeded", "Too many requests in a minute");
+    }
   }
 }

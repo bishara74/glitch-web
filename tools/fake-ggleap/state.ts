@@ -1,4 +1,4 @@
-import type { bookingDeleteReasons } from "../../src/server/ggleap/schemas";
+import type { bookingDeleteReasons, CorrelationIdEndpoint } from "../../src/server/ggleap/schemas";
 import {
   seedConsoles,
   seedGroups,
@@ -56,8 +56,10 @@ export type State = {
   bookings: Booking[];
   sessions: Session[];
   topUps: TopUp[];
-  /** Answers already given, by endpoint and X-Correlation-Id. */
-  answered: Map<string, unknown>;
+  /** Answers already given, by endpoint and X-Correlation-Id, with the input they were for. */
+  answered: Map<string, { input: string; answer: unknown }>;
+  /** Whether a repeated X-Correlation-Id gets the first answer, instead of running again. */
+  replay: Record<CorrelationIdEndpoint, boolean>;
   /** False as in the spec: no Metadata in booking answers. Spike S1 settles it. */
   returnMetadata: boolean;
 };
@@ -71,6 +73,8 @@ export const newState = (now: number): State => ({
   sessions: [],
   topUps: [],
   answered: new Map(),
+  // Top-ups start without it, so that a blind retry pays twice and a test can see it.
+  replay: { "users/create": true, "users/add-balance": false },
   returnMetadata: false,
 });
 

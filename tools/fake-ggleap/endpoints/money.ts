@@ -43,12 +43,16 @@ const describeTopUp = ({ uuid, number, at, amount, employeeUuid, user }: TopUp) 
   );
 
 export const moneyEndpoints = {
-  // GUESS (S10): EmployeeUuid may be left out, and only amounts above zero are accepted.
+  // GUESS (S10): EmployeeUuid may be left out, and only amounts above zero
+  // with at most two decimals are accepted.
   ...define("users/add-balance", (input, { state, now }) => {
     const user = findUser(state, input.Uuid);
     if (!user) throw invalid("Uuid", "The user was not found");
     if (input.Amount <= 0) throw invalid("Amount", "Amount must be above zero");
-    user.balance += input.Amount;
+    if (Number(input.Amount.toFixed(2)) !== input.Amount) {
+      throw invalid("Amount", "Amount has more than two decimals");
+    }
+    user.balance = Number((user.balance + input.Amount).toFixed(2));
     state.topUps.push({
       uuid: crypto.randomUUID(),
       number: state.topUps.length + 1,
