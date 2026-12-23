@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatTime } from "@/i18n/format";
 import { directionOf } from "@/i18n/locales";
@@ -49,8 +50,15 @@ export function StationButton(props: StationButtonProps) {
         data-dimmed={look.isDimmed || undefined}
         data-amber-screen={look.hasAmberScreen || undefined}
         data-glowing={look.isGlowing || undefined}
+        data-powered={look.powerDelayMs !== null || undefined}
         data-reachable={isReachable || undefined}
-        style={{ left: x, top: y, width: glyph.w, height: glyph.h }}
+        style={{
+          left: x,
+          top: y,
+          width: glyph.w,
+          height: glyph.h,
+          ...powerDelay(look.powerDelayMs),
+        }}
       >
         <StationDrawing glyph={glyph} beam={look.beam} isHatched={paint === "booked"} />
         <span
@@ -76,6 +84,10 @@ export function StationButton(props: StationButtonProps) {
       )}
     </>
   );
+}
+
+function powerDelay(ms: number | null): CSSProperties {
+  return ms === null ? {} : ({ "--power-delay": `${ms}ms` } as CSSProperties);
 }
 
 /** "Playing · free at 21:00", or only what is known. */
