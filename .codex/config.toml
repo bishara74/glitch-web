@@ -1,0 +1,4 @@
+# Shared Codex settings for this project. The agents are in .codex/agents/.
+[agents]
+max_threads = 2
+max_depth = 1
