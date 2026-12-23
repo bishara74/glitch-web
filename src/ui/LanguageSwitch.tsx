@@ -35,7 +35,7 @@ export function LanguageSwitch() {
         locale={locale}
         lang={locale}
         aria-label={name}
-        className="type-body grid min-h-11 min-w-11 place-items-center px-3 font-semibold inset-ring inset-ring-line"
+        className="type-body edge grid min-h-11 min-w-11 place-items-center px-3 font-semibold inset-ring inset-ring-line"
       >
         {label}
       </Link>

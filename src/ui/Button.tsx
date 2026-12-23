@@ -12,7 +12,7 @@ import { cut } from "./cut";
 export type ButtonKind = "main" | "secondary" | "quiet" | "danger";
 
 const shape: Record<ButtonKind, string> = {
-  main: `type-action min-h-13 px-6 py-3 ${cut("md")}`,
+  main: `type-action edge min-h-13 px-6 py-3 ${cut("md")}`,
   secondary: "type-ui edge min-h-13 px-5 py-3 font-semibold",
   danger: "type-ui edge min-h-13 px-5 py-3 font-semibold",
   quiet: "type-body min-h-11 px-1 font-medium underline underline-offset-4",
@@ -111,7 +111,7 @@ export function IconButton({ label, icon, plain, className = "", ...rest }: Icon
       type="button"
       {...rest}
       aria-label={label}
-      className={`press grid size-11 flex-none cursor-pointer place-items-center text-ink hover:bg-line-quiet ${
+      className={`press edge grid size-11 flex-none cursor-pointer place-items-center text-ink hover:bg-line-quiet ${
         plain ? "" : "bg-surface-raised"
       } ${className}`}
     >

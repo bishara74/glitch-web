@@ -18,6 +18,9 @@ const languages = [
     twice: "جرّب تضغط مرتين",
     offline: "بدون إنترنت",
     remove: "شيل المحطة",
+    details: "تفاصيل حجز",
+    cancel: "الغي حجز",
+    list: "حجوزاتك",
   },
   {
     locale: "en",
@@ -33,6 +36,9 @@ const languages = [
     twice: "Try pressing twice",
     offline: "Offline",
     remove: "Remove station",
+    details: "Details of booking",
+    cancel: "Cancel booking",
+    list: "Your bookings",
   },
 ];
 
@@ -153,6 +159,88 @@ for (const text of languages) {
       });
     }
 
+    test("selecting text and letting go beside the sheet keeps it open", async ({ page }) => {
+      await page.getByRole("button", { name: text.openSheet }).click();
+      const sheet = page.getByRole("dialog", { name: text.sheetTitle });
+      const field = sheet.getByRole("textbox");
+      await field.fill("Rami Khoury");
+      await field.scrollIntoViewIfNeeded();
+      const box = await field.boundingBox();
+      if (!box) throw new Error("No field");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(10, 10, { steps: 5 });
+      await page.mouse.up();
+      await expect(sheet).toBeVisible();
+      await page.mouse.click(10, 10);
+      await expect(sheet).toBeHidden();
+    });
+
+    test("focus comes back when the sheet and the question over it close at once", async ({
+      page,
+    }) => {
+      const opener = page.getByRole("button", { name: `${text.details} 4822` });
+      await opener.click();
+      await page.getByRole("button", { name: `${text.cancel} 4822` }).click();
+      const question = page.getByRole("dialog", { name: text.dialogTitle });
+      await question.getByRole("button", { name: `${text.cancel} 4822` }).click();
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    });
+
+    test("closing only the question gives focus back inside the sheet", async ({ page }) => {
+      await page.getByRole("button", { name: `${text.details} 4822` }).click();
+      const ask = page.locator(".sheet[open]").getByRole("button", { name: `${text.cancel} 4822` });
+      await ask.click();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
+      await expect(ask).toBeFocused();
+    });
+
+    test("focus goes to the list when the answer removes the button that asked", async ({
+      page,
+    }) => {
+      const ask = page.getByRole("button", { name: `${text.cancel} 4823` });
+      await ask.click();
+      await page
+        .locator("dialog[open]")
+        .getByRole("button", { name: `${text.cancel} 4823` })
+        .click();
+      await expect(ask).toHaveCount(0);
+      await expect(page.getByRole("group", { name: text.list })).toBeFocused();
+    });
+
+    test("forced colours draw a border round every button but the quiet ones", async ({ page }) => {
+      await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+      const bare = () =>
+        page.evaluate(() => {
+          const root = document.querySelector("dialog[open]") ?? document;
+          const quiet = (element: Element) =>
+            getComputedStyle(element).textDecorationLine === "underline";
+          const things = [
+            ...root.querySelectorAll("button, input:not([type=radio]), .rounded-1, [data-piece] a"),
+          ].filter((element) => element.checkVisibility() && !quiet(element));
+          return {
+            looked: things.length,
+            bare: things
+              .filter((element) => {
+                const { borderTopStyle, borderTopWidth } = getComputedStyle(element);
+                return borderTopStyle === "none" || borderTopWidth === "0px";
+              })
+              .map((element) => element.outerHTML.slice(0, 160)),
+          };
+        });
+      const whole = await bare();
+      expect(whole.looked).toBeGreaterThan(25);
+      expect(whole.bare).toEqual([]);
+      for (const opener of [text.openSheet, text.openDialog]) {
+        await page.getByRole("button", { name: opener }).click();
+        await expect(page.locator("dialog[open]")).toBeVisible();
+        expect((await bare()).bare).toEqual([]);
+        await page.keyboard.press("Escape");
+      }
+    });
+
     test("the sheet makes room for the keyboard of an iPhone", async ({ page }) => {
       await page.getByRole("button", { name: text.openSheet }).click();
       const sheet = page.getByRole("dialog", { name: text.sheetTitle });
@@ -242,13 +330,7 @@ for (const text of languages) {
       expect(sideways).toBeLessThanOrEqual(0);
     });
 
-    test("the focus ring is whole on fields, filters and the button in a sheet", async ({
-      page,
-    }) => {
-      await page.locator("[data-piece=field] input").first().focus();
-      expect(await missingRingSides(page.locator("[data-piece=field] .field").first(), 10)).toEqual(
-        [],
-      );
+    test("the focus ring is whole on filters and the button in a sheet", async ({ page }) => {
       await page.getByRole("radio", { name: "PC" }).focus();
       await page.keyboard.press(text.towardsNext);
       const filters = page.locator("[data-piece=segmented] fieldset").first();

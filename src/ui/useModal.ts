@@ -3,11 +3,13 @@
 import {
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
   type RefObject,
   type SyntheticEvent,
   useEffect,
   useRef,
 } from "react";
+import { returnFocus } from "./returnFocus";
 
 const FOCUSABLE =
   "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -17,16 +19,28 @@ interface Modal {
   onCancel: (event: SyntheticEvent<HTMLDialogElement>) => void;
   onClose: (event: SyntheticEvent<HTMLDialogElement>) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDialogElement>) => void;
+  onPointerDown: (event: PointerEvent<HTMLDialogElement>) => void;
   onClick: (event: MouseEvent<HTMLDialogElement>) => void;
 }
 
 /**
- * A native <dialog>: the browser makes the page behind it inert, puts it on top and gives focus
- * back. This adds what it leaves out: `open` as a prop, Tab going round inside instead of out to
- * the browser's bars, and a press beside it as a way out.
+ * A native <dialog>: the browser makes the page behind it inert, puts it on top. This
+ * adds what it leaves out: `open` as a prop, Tab going round inside instead of out to the
+ * browser's bars, a press beside it as a way out, and focus that finds its way back when several
+ * layers close at once or the button that opened it is gone (`returnTo`).
  */
-export function useModal(open: boolean, close: () => void): Modal {
+export function useModal(
+  open: boolean,
+  close: () => void,
+  returnTo?: RefObject<HTMLElement | null>,
+): Modal {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedBeside = useRef(false);
+  const fallback = useRef(returnTo);
+
+  useEffect(() => {
+    fallback.current = returnTo;
+  }, [returnTo]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -35,8 +49,7 @@ export function useModal(open: boolean, close: () => void): Modal {
     dialog.showModal();
     return () => {
       dialog.close();
-      // The browser does this too, except when the dialog has just left the page.
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      returnFocus(opener, () => fallback.current?.current ?? null);
     };
   }, [open]);
 
@@ -56,9 +69,13 @@ export function useModal(open: boolean, close: () => void): Modal {
     onKeyDown(event) {
       if (event.key === "Tab" && ref.current) keepInside(event, ref.current);
     },
-    onClick(event) {
+    onPointerDown(event) {
       // Only the backdrop reports the dialog itself: the content covers all of its box.
-      if (event.target === ref.current) close();
+      pressedBeside.current = event.target === ref.current;
+    },
+    onClick(event) {
+      // Selecting text in a field and letting go outside also ends in a click on the backdrop.
+      if (event.target === ref.current && pressedBeside.current) close();
     },
   };
 }

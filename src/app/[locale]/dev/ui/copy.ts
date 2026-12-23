@@ -30,7 +30,12 @@ const ar = {
     back: "رجوع",
     account: "حسابي",
   },
-  segmented: { device: "نوع الجهاز", zone: "نوع المكان", regular: "عادي" },
+  segmented: {
+    device: "نوع الجهاز",
+    zone: "نوع المكان",
+    regular: "عادي",
+    clearHint: "اضغط كمان مرة لتشيل الاختيار",
+  },
   chip: {
     taken: "، محجوز",
     remove: "شيل المحطة",
@@ -74,6 +79,13 @@ const ar = {
     keep: "خلّي الحجز",
     cancel: "الغي الحجز",
   },
+  cancelling: {
+    details: "تفاصيل حجز",
+    booking: "حجز",
+    cancel: "الغي حجز",
+    body: "المحطات بترجع فاضية لغيرك.",
+    list: "حجوزاتك",
+  },
   skeleton: "عم نحمّل حجوزاتك",
   offline: {
     toggle: "بدون إنترنت",
@@ -115,7 +127,12 @@ const en: Copy = {
     back: "Back",
     account: "My account",
   },
-  segmented: { device: "Device", zone: "Zone", regular: "Regular" },
+  segmented: {
+    device: "Device",
+    zone: "Zone",
+    regular: "Regular",
+    clearHint: "Press again to clear",
+  },
   chip: { taken: ", taken", remove: "Remove station", picked: "Your stations", times: "Starts at" },
   stepper: {
     label: "How long",
@@ -153,6 +170,13 @@ const en: Copy = {
     body: "Stations 20, 21 and 22 go back to being free for others.",
     keep: "Keep the booking",
     cancel: "Cancel the booking",
+  },
+  cancelling: {
+    details: "Details of booking",
+    booking: "Booking",
+    cancel: "Cancel booking",
+    body: "The stations go back to being free for others.",
+    list: "Your bookings",
   },
   skeleton: "Loading your bookings",
   offline: {

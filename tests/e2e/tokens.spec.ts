@@ -100,8 +100,8 @@ for (const { locale, dir, title, fonts } of pages) {
     });
 
     test("a weight class beside a type style wins", async ({ page }) => {
-      await page.goto(`/${locale}/dev/tokens`);
-      const label = page.locator("label.type-note.font-semibold");
+      await page.goto(`/${locale}/dev/ui`);
+      const label = page.locator("label.type-note.font-semibold").first();
       await expect(label).toHaveCSS("font-size", "14px");
       await expect(label).toHaveCSS("font-weight", "600");
     });
@@ -144,14 +144,5 @@ for (const { locale, dir, title, fonts } of pages) {
         expect(await missingRingSides(link, cut)).toEqual([]);
       });
     }
-
-    test("a cut box shows the whole ring for the input inside it", async ({ page }) => {
-      await page.goto(`/${locale}/dev/tokens`);
-      const box = page.locator("[data-cut-field]");
-      expect(await missingRingSides(box, 10)).not.toEqual([]);
-      await page.getByRole("textbox").focus();
-      expect(await missingRingSides(box, 10)).toEqual([]);
-      await expect(page.getByRole("textbox")).toHaveCSS("outline-style", "none");
-    });
   });
 }

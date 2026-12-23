@@ -1,5 +1,4 @@
 import { type ComponentProps, useId } from "react";
-import { cut } from "./cut";
 
 interface FieldProps extends Omit<ComponentProps<"input">, "aria-invalid" | "aria-describedby"> {
   label: string;
@@ -29,21 +28,17 @@ export function Field({
       <label htmlFor={id} className="type-note font-semibold">
         {label}
       </label>
-      <span
-        className={`field block bg-surface in-data-surface:bg-bg ${error ? "cut-edge-danger" : ""} cut-edge ${cut("md", { ring: "within" })}`}
-      >
-        <input
-          type="text"
-          {...input}
-          id={id}
-          dir={leftToRight ? "ltr" : input.dir}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={described || undefined}
-          className={`type-ui block min-h-13 w-full bg-transparent px-3.5 font-medium placeholder:text-ink-muted ${
-            leftToRight ? "rtl:text-end" : ""
-          }`}
-        />
-      </span>
+      <input
+        type="text"
+        {...input}
+        id={id}
+        dir={leftToRight ? "ltr" : input.dir}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={described || undefined}
+        className={`type-ui edge block min-h-13 w-full bg-surface px-3.5 font-medium placeholder:text-ink-muted in-data-surface:bg-bg ${
+          error ? "inset-ring-2 inset-ring-danger" : "inset-ring inset-ring-line"
+        } ${leftToRight ? "rtl:text-end" : ""}`}
+      />
       {/* Red words on charcoal are 4.49:1, too little: there the red edge says it and the words are
           white. The region is always there, so a screen reader is already listening when an error arrives. */}
       <div aria-live="polite" className="-mt-1.5 not-empty:mt-0">

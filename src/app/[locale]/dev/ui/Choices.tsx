@@ -24,6 +24,7 @@ export function Filters({ text }: { text: Copy["segmented"] }) {
         value={device}
         onChange={setDevice}
         clearable
+        clearHint={text.clearHint}
         className="flex-[1_1_8.5rem]"
       />
       <Segmented
@@ -35,6 +36,7 @@ export function Filters({ text }: { text: Copy["segmented"] }) {
         value={zone}
         onChange={setZone}
         clearable
+        clearHint={text.clearHint}
         className="flex-[1_1_8.5rem]"
       />
     </div>

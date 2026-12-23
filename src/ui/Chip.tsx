@@ -28,7 +28,7 @@ export function Chip({ pressed, taken = false, className = "", ...rest }: ChipPr
 }
 
 const station =
-  "type-number-chip grid min-h-12 min-w-12 place-items-center rounded-1 bg-amber px-2 text-on-amber lg:type-number-chip-lg lg:min-h-13 lg:min-w-13";
+  "type-number-chip edge grid min-h-12 min-w-12 place-items-center rounded-1 bg-amber px-2 text-on-amber lg:type-number-chip-lg lg:min-h-13 lg:min-w-13";
 
 /** A picked station, in amber. */
 export function StationChip({ number }: { number: string }) {
@@ -52,7 +52,7 @@ export function RemovableStationChip({ number, removeLabel, onRemove }: Removabl
       type="button"
       aria-label={removeLabel}
       onClick={onRemove}
-      className={`${station} press edge cursor-pointer`}
+      className={`${station} press cursor-pointer`}
     >
       {number}
     </button>

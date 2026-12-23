@@ -14,24 +14,6 @@
     }
   }
 
-  /* The edge of a cut box, drawn along the cut too. inset-ring alone leaves the 45° side open. */
-  .cut-edge {
-    --edge: var(--color-line);
-    --edge-width: 1px;
-    box-shadow: inset 0 0 0 var(--edge-width) var(--edge);
-    /* A 45° gradient starts in the bottom-left corner; the cut runs cut × √½ away from it. */
-    background-image: linear-gradient(
-      45deg,
-      var(--edge) calc(var(--cut) * 0.7071 + var(--edge-width)),
-      transparent 0
-    );
-  }
-
-  .cut-edge-danger {
-    --edge: var(--color-danger);
-    --edge-width: 2px;
-  }
-
   /* Busy: a bar crosses the foot of the button. The label stays, so the width does too. */
   .working {
     position: relative;
@@ -184,7 +166,6 @@
   /* Windows high contrast drops fills and shadows, so edges and choices need real ones. */
   @media (forced-colors: active) {
     .edge,
-    .field,
     .selectable,
     .sheet,
     .dialog {

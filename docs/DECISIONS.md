@@ -69,3 +69,6 @@ One or two lines each, newest last.
 - 2026-12-23 · T-005: Button has a `danger` kind for the staff screens: a red 2px edge with white words, because `danger` on `surface` is 4.49:1. Field errors inside a card or sheet are white with a red edge for the same reason, and red on night.
 - 2026-12-23 · T-005: `@testing-library/user-event` added for component tests. jsdom has no `showModal`, so Sheet and Dialog are tested in a real browser (`tests/e2e/pieces.spec.ts`).
 - 2026-12-23 · T-005: the viewport covers the phone's whole screen (`viewportFit: "cover"`) and Android shrinks it for the keyboard; `.page-room` and the Sheet keep text out of the notch and home bar.
+- 2026-12-23 · T-005: inputs are plain rectangles, as the canvas draws them. The plan and `tokens.json` list inputs under the 10px cut; the drawing wins.
+- 2026-12-23 · T-005: `danger` is for errors and for the outline of destructive buttons.
+- 2026-12-23 · T-005: when the button that opened a Sheet or Dialog is gone, focus goes to its `returnTo`. Every dev page calls `closedOnLiveSite()` itself: a check in the layout alone leaves the page's words in the 404's source.

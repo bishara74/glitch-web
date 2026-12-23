@@ -22,6 +22,7 @@ function Devices({ clearable }: { clearable?: boolean }) {
       value={device}
       onChange={setDevice}
       clearable={clearable}
+      clearHint="Press again to clear"
     />
   );
 }
@@ -43,11 +44,15 @@ describe("Segmented", () => {
     const { unmount } = render(<Devices />);
     await userEvent.dblClick(screen.getByText("PC"));
     expect(screen.getByRole("radio", { name: "PC" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "PC" })).not.toHaveAccessibleDescription();
     unmount();
 
     render(<Devices clearable />);
     await userEvent.click(screen.getByText("PC"));
-    expect(screen.getByRole("radio", { name: "PC" })).toBeChecked();
+    const pc = screen.getByRole("radio", { name: "PC" });
+    expect(pc).toBeChecked();
+    expect(pc).toHaveAccessibleDescription("Press again to clear");
+    expect(screen.getByRole("radio", { name: "PS5" })).not.toHaveAccessibleDescription();
     await userEvent.click(screen.getByText("PC"));
     expect(screen.getByRole("radio", { name: "PC" })).not.toBeChecked();
   });
@@ -109,6 +114,17 @@ describe("Stepper", () => {
     expect(screen.getByText("1 hours")).toBeInTheDocument();
     expect(shorter).toHaveAttribute("aria-disabled", "true");
     expect(longer).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("comes back inside when the limits have moved past the value", async () => {
+    const change = vi.fn();
+    const words = { label: "How long", lessLabel: "Shorter", moreLabel: "Longer", valueText: "" };
+    const { rerender } = render(<Stepper {...words} value={6} min={1} max={3} onChange={change} />);
+    await userEvent.click(screen.getByRole("button", { name: "Shorter" }));
+    expect(change).toHaveBeenLastCalledWith(3);
+    rerender(<Stepper {...words} value={1} min={3} max={6} onChange={change} />);
+    await userEvent.click(screen.getByRole("button", { name: "Longer" }));
+    expect(change).toHaveBeenLastCalledWith(3);
   });
 
   it("never steps past a limit, and reads the new value out", async () => {

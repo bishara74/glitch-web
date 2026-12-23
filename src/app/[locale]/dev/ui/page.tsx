@@ -6,12 +6,15 @@ import { PageFrame } from "@/ui/PageFrame";
 import { Loading, Skeleton } from "@/ui/Skeleton";
 import { Buttons } from "./Buttons";
 import { Duration, Filters, PickedStations, Times } from "./Choices";
+import { closedOnLiveSite, isLiveSite } from "../closedOnLiveSite";
 import { copy } from "./copy";
 import { Fields, LoginCard } from "./Fields";
 import { Layers } from "./Layers";
 import { Offline } from "./Offline";
 
-export const metadata: Metadata = { title: "GLITCH interface pieces" };
+export function generateMetadata(): Metadata {
+  return isLiveSite() ? {} : { title: "GLITCH interface pieces" };
+}
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -40,6 +43,7 @@ function LoadingBooking() {
 }
 
 export default async function PiecesPage() {
+  closedOnLiveSite();
   const text = copy[await getLocale()];
   return (
     <PageFrame>

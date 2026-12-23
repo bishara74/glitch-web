@@ -48,6 +48,8 @@ function StepButton({ label, atLimit, onPress, children }: StepButtonProps) {
 
 export function Stepper(props: StepperProps) {
   const { label, value, valueText, min, max, step = 1, onChange } = props;
+  // The value can lie outside the limits: they move when a nearby booking shortens the evening.
+  const change = (next: number) => onChange(Math.min(max, Math.max(min, next)));
   return (
     <div
       role="group"
@@ -57,7 +59,7 @@ export function Stepper(props: StepperProps) {
       <StepButton
         label={props.lessLabel}
         atLimit={value <= min}
-        onPress={() => onChange(Math.max(min, value - step))}
+        onPress={() => change(value - step)}
       >
         <MinusIcon size={20} />
       </StepButton>
@@ -67,7 +69,7 @@ export function Stepper(props: StepperProps) {
       <StepButton
         label={props.moreLabel}
         atLimit={value >= max}
-        onPress={() => onChange(Math.min(max, value + step))}
+        onPress={() => change(value + step)}
       >
         <PlusIcon size={20} />
       </StepButton>

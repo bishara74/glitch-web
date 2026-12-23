@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type RefObject, useId } from "react";
 import { Button } from "./Button";
 import { useKeyboardRoom } from "./useKeyboardRoom";
 import { useModal } from "./useModal";
@@ -9,6 +9,11 @@ interface SheetProps {
   open: boolean;
   /** Escape, a press beside the sheet, and the button in its corner all ask for this. */
   onClose: () => void;
+  /**
+   * Where focus goes when the button that opened it is gone, as when its booking was removed: the
+   * list, with tabIndex={-1}. Remove the button before closing, or in the same update.
+   */
+  returnTo?: RefObject<HTMLElement | null>;
   title: string;
   /** The word in the corner that closes it: "Change stations". It gets the focus first. */
   closeLabel: string;
@@ -21,9 +26,17 @@ interface SheetProps {
  * Slides up from the bottom of the screen. Only its middle scrolls, until large text or a keyboard
  * leaves too little room for that: then all of it does.
  */
-export function Sheet({ open, onClose, title, closeLabel, footer, children }: SheetProps) {
+export function Sheet({
+  open,
+  onClose,
+  returnTo,
+  title,
+  closeLabel,
+  footer,
+  children,
+}: SheetProps) {
   const titleId = useId();
-  const modal = useModal(open, onClose);
+  const modal = useModal(open, onClose, returnTo);
   useKeyboardRoom(modal.ref, open);
   return (
     <dialog {...modal} aria-labelledby={titleId} data-surface="" className="sheet">

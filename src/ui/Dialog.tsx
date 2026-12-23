@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type RefObject, useId } from "react";
 import { CutCard } from "./CutCard";
 import { useModal } from "./useModal";
 
@@ -8,6 +8,11 @@ interface DialogProps {
   open: boolean;
   /** Escape and a press beside the dialog ask for this: always the harmless answer. */
   onClose: () => void;
+  /**
+   * Where focus goes when the button that opened it is gone, as when its booking was removed: the
+   * list, with tabIndex={-1}. Remove the button before closing, or in the same update.
+   */
+  returnTo?: RefObject<HTMLElement | null>;
   title: string;
   /** What will happen, in a sentence or two. Read out together with the title. */
   children: ReactNode;
@@ -16,9 +21,9 @@ interface DialogProps {
 }
 
 /** A short question in the middle of the screen. Anything longer belongs in a Sheet. */
-export function Dialog({ open, onClose, title, children, actions }: DialogProps) {
+export function Dialog({ open, onClose, returnTo, title, children, actions }: DialogProps) {
   const id = useId();
-  const modal = useModal(open, onClose);
+  const modal = useModal(open, onClose, returnTo);
   return (
     <dialog
       {...modal}

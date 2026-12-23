@@ -12,6 +12,8 @@ interface SegmentedProps<Value extends string> {
   onChange: (value: Value | null) => void;
   /** Pressing the chosen one again clears it, as in the map's filters. */
   clearable?: boolean;
+  /** With `clearable`, read out on the chosen one: "Press again to clear". */
+  clearHint?: string;
   className?: string;
 }
 
@@ -22,14 +24,21 @@ export function Segmented<Value extends string>({
   value,
   onChange,
   clearable = false,
+  clearHint,
   className = "",
 }: SegmentedProps<Value>) {
   const name = useId();
+  const hinted = clearable && Boolean(clearHint);
   return (
     <fieldset
       className={`flex min-w-0 flex-wrap gap-1 bg-surface-raised p-1 ${cut("sm", { ring: "within" })} ${className}`}
     >
       <legend className="sr-only">{label}</legend>
+      {hinted && (
+        <span id={`${name}-hint`} hidden>
+          {clearHint}
+        </span>
+      )}
       {options.map((option) => (
         <label
           key={option.value}
@@ -40,6 +49,7 @@ export function Segmented<Value extends string>({
             name={name}
             value={option.value}
             checked={value === option.value}
+            aria-describedby={hinted && value === option.value ? `${name}-hint` : undefined}
             onChange={() => onChange(option.value)}
             onClick={() => {
               if (clearable && value === option.value) onChange(null);

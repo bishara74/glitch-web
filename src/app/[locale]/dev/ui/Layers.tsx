@@ -7,6 +7,7 @@ import { StationChip } from "@/ui/Chip";
 import { Dialog } from "@/ui/Dialog";
 import { Field } from "@/ui/Field";
 import { Sheet } from "@/ui/Sheet";
+import { CancelInList, CancelInSheet } from "./Cancelling";
 import { Duration, Times } from "./Choices";
 import type { Copy } from "./copy";
 
@@ -71,6 +72,8 @@ export function Layers({ text }: { text: Copy }) {
       <Button kind="secondary" onClick={() => setOpen("dialog")}>
         {text.dialog.open}
       </Button>
+      <CancelInSheet text={text} />
+      <CancelInList text={text} />
       <ExampleSheet text={text} open={open === "sheet"} close={close} />
       <Dialog
         open={open === "dialog"}

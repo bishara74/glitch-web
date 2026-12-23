@@ -26,11 +26,29 @@ export async function lostText(page: Page, root = "body"): Promise<string[]> {
     const start = document.querySelector(selector);
     if (!start) throw new Error(`Nothing on the page matches ${selector}`);
 
-    // Such text sits in a 1px box on purpose.
+    // An element with `display: contents` has no box, so ask the first one round it that has.
+    const isShown = (element: Element) => {
+      let box: Element | null = element;
+      while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
+      const shown = box?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      return Boolean(shown) && getComputedStyle(element).visibility === "visible";
+    };
+
+    // A tiny box hides its text only when it clips. A 0×0 pin for a map label does not, and
+    // `display: contents` has no box at all.
+    const hidesTiny = (box: Element) => {
+      const { width, height } = box.getBoundingClientRect();
+      if (width > 1 && height > 1) return false;
+      const { display, overflowX, overflowY, clipPath } = getComputedStyle(box);
+      if (display === "contents") return false;
+      return clipPath !== "none" || overflowX !== "visible" || overflowY !== "visible";
+    };
+
+    // Text for screen readers only sits in a clipping 1px box.
     const forScreenReaders = (element: Element) => {
       for (let box: Element | null = element; box; box = box.parentElement) {
         const { width, height } = box.getBoundingClientRect();
-        if (width <= 1 && height <= 1) return true;
+        if (width <= 1 && height <= 1 && hidesTiny(box)) return true;
       }
       return false;
     };
@@ -57,7 +75,7 @@ export async function lostText(page: Page, root = "body"): Promise<string[]> {
       const parent = node.parentElement;
       if (!(node instanceof Text) || !node.data.trim() || !parent) continue;
       if (parent.closest("script, style, noscript")) continue;
-      if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      if (!isShown(parent)) continue;
       if (forScreenReaders(parent)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
@@ -83,8 +101,9 @@ export async function lostText(page: Page, root = "body"): Promise<string[]> {
       for (let box = line.node.parentElement; box; box = box.parentElement) {
         const style = getComputedStyle(box);
         const area = box.getBoundingClientRect();
-        // Text for screen readers only sits in a 1px box.
-        if (area.width <= 1 || area.height <= 1) break;
+        if (style.display === "contents") continue;
+        // Folded away on purpose.
+        if (hidesTiny(box)) break;
         if (/auto|scroll/.test(style.overflow)) break;
         if (box === document.body || box === document.documentElement) break;
         if (style.overflow === "visible" && style.clipPath === "none") continue;
