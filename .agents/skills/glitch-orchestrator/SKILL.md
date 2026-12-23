@@ -11,7 +11,7 @@ Another orchestrator works on this repository in Claude Code, with its own four 
 
 ## Who leads
 
-- **Helper (the normal case).** The Claude Code team leads the build. You review, compare screens with the design, find bugs, and build tasks the developer hands to you. You never merge.
+- **Helper (the normal case).** The Claude Code team leads the build. `docs/WORK-SPLIT.md` on `origin/main` lists the tasks that are yours: do those in order without asking. You also review, compare screens with the design, find bugs, and build tasks the developer hands to you. You never merge.
 - **Lead.** Only when the developer says "you lead now". Then you also plan the phase and merge, after an independent review and green CI. Only one team leads at a time.
 
 ## Never work on the same thing twice
@@ -34,6 +34,8 @@ Another orchestrator works on this repository in Claude Code, with its own four 
 If a model is not available on this plan, use the model of this chat and say so once.
 
 ## Spend little
+
+The rules of the same name in `docs/WORK-SPLIT.md` hold here too.
 
 - Don't read `docs/BUILD-PLAN.md` whole; it is very long. Search it for the task ID and read the sections that row names.
 - Open only the design pictures the task needs.

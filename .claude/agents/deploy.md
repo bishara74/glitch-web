@@ -1,7 +1,8 @@
 ---
 name: deploy
 description: "Prepares GLITCH's hosting, CI, security headers, runbook and go-live checklist."
-model: inherit
+model: sonnet
+effort: medium
 isolation: worktree
 disallowedTools: Agent, SendMessage
 ---

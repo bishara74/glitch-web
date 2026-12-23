@@ -1,6 +1,6 @@
 # GLITCH web app — rules for every session
 
-GLITCH (جلِتش) is a gaming center in Bethlehem: 34 PCs and 7 PS5s on two floors. This app lets customers pick their seats on a floor map and book them; ggLeap runs the center.
+GLITCH (جلِتش) is a gaming center in Bethlehem: 34 PCs, 7 PS5s and one racing seat on two floors. This app lets customers pick their seats on a floor map and book them; ggLeap runs the center.
 
 @AGENTS.md
 
@@ -8,9 +8,10 @@ GLITCH (جلِتش) is a gaming center in Bethlehem: 34 PCs and 7 PS5s on two fl
 
 1. `docs/OWNER-DECISIONS.md` — the owner's decisions. **They override everything else.**
 2. `docs/BUILD-PLAN.md` — the full plan. Find your task in section 13 and read the sections it names.
-3. `docs/design/` — the approved design ("Version 2" on the canvas). Start with its `README.md` and the pictures in `screens/`. `Map.dc.html` is the floor map, `Main-phone.dc.html` the phone flow, `Desktop.dc.html` the desktop page, `tokens.json` the design tokens. For anything visual, these win over the plan.
-4. `docs/FLOOR-PLANS.md`, `docs/ACCESSIBILITY.md`, `docs/GGLEAP-API.md`.
-5. Next.js 16 has breaking changes: read the guide in `node_modules/next/dist/docs/` before using an API.
+3. `docs/design/` — the approved design (Version 3). Start with its `README.md` and the pictures in `screens/`. `Map.dc.html` is the floor map, `Main-phone.dc.html` the phone flow, `Desktop.dc.html` the desktop page, `tokens.json` the design tokens. For anything visual, these win over the plan.
+4. `docs/WORK-SPLIT.md`: which team and which model does what right now.
+5. `docs/FLOOR-PLANS.md`, `docs/ACCESSIBILITY.md`, `docs/GGLEAP-API.md`.
+6. Next.js 16 has breaking changes: read the guide in `node_modules/next/dist/docs/` before using an API.
 
 ## Non-negotiables
 

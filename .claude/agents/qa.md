@@ -1,7 +1,8 @@
 ---
 name: qa
 description: "Tests GLITCH and reviews every pull request before it merges. Use after any role finishes a task."
-model: inherit
+model: sonnet
+effort: medium
 isolation: worktree
 disallowedTools: Agent, SendMessage
 ---
