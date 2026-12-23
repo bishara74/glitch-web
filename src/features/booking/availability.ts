@@ -1,5 +1,5 @@
 import { stations, type StationId } from "@/features/map/geometry";
-import type { MapSnapshot } from "@/features/map/snapshot";
+import type { MapSnapshot, MapStationId } from "@/features/map/snapshot";
 import type { BookingWindow } from "./slots";
 
 // A copy of the two types in src/features/map/stationState.ts, until T-015 brings that file.
@@ -21,9 +21,9 @@ export function stationStates(
   const end = window.end.getTime();
   const startsSoon = start - now.getTime() <= snapshot.rules.walkinBufferMinutes * minute;
 
-  const closed = new Set<StationId>(snapshot.closedStations);
+  const closed = new Set<MapStationId>(snapshot.closedStations);
   // Of several ranges in the window, the one that begins first is shown.
-  const booked = new Map<StationId, MapSnapshot["busy"][number]>();
+  const booked = new Map<MapStationId, MapSnapshot["busy"][number]>();
   for (const range of snapshot.busy) {
     // A range that ends when the window starts, or starts when it ends, only touches it.
     if (Date.parse(range.from) >= end || Date.parse(range.to) <= start) continue;

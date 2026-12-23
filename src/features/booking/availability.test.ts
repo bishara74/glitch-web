@@ -14,18 +14,22 @@ const quiet: MapSnapshot = {
   live: {},
   busy: [],
   closedStations: [],
-  hourlyIls: {
-    "pc-regular": 8,
-    "pc-vip-1": 12,
-    "pc-vip-2": 12,
-    "ps5-regular": 10,
-    "ps5-vip-1": 15,
-    "ps5-vip-2": 15,
+  prices: {
+    "pc-regular": { ils: 8, unit: "person-hour" },
+    "pc-vip-1": { ils: 12, unit: "person-hour" },
+    "pc-vip-2": { ils: 12, unit: "person-hour" },
+    "ps5-regular": { ils: 10, unit: "person-hour" },
+    "ps5-vip-1": { ils: 15, unit: "person-hour" },
+    "ps5-vip-2": { ils: 15, unit: "person-hour" },
+    racing: { ils: 10, unit: "seat-half-hour" },
   },
   rules: {
     minMinutes: 60,
     maxMinutes: 360,
     stepMinutes: 60,
+    raceMinMinutes: 30,
+    raceMaxMinutes: 180,
+    raceStepMinutes: 30,
     horizonDays: 7,
     leadMinutes: 10,
     walkinBufferMinutes: 60,
@@ -54,7 +58,7 @@ const playing = (busyUntil: string | null = null) => ({
 const free = { kind: "free" };
 const closed = { kind: "booked", from: null, to: null };
 
-it("says something about each of the 41 stations", () => {
+it("says something about each station drawn on the map", () => {
   const states = stationStates(quiet, { start: at(30), end: at(90) }, now);
   expect(Object.keys(states)).toEqual(stations.map(({ id }) => id));
   expect(new Set(Object.values(states).map(({ kind }) => kind))).toEqual(new Set(["free"]));

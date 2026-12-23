@@ -6,15 +6,19 @@ import { startFake } from "./test-client";
 const user = fakeIds.testUser;
 
 describe("the starting state", () => {
-  it("has 34 PCs, 7 PS5s, 5 levels and 6 customers with glitch_test", async () => {
+  it("has 34 PCs, 7 PS5s, R1 on a PS4, 5 levels and 6 customers with glitch_test", async () => {
     const { call } = await startFake();
     const { Machines } = await call("machines/get-all", {});
     const { Devices } = await call("consoles/get-all", {});
     const { Groups } = await call("user-groups/list_v2", {});
     expect(Machines).toHaveLength(34);
     expect(new Set(Machines.map((machine) => machine.State))).toEqual(new Set(["ReadyForUser"]));
-    expect(Devices).toHaveLength(7);
-    expect(new Set(Devices.map((device) => device.Type))).toEqual(new Set(["Ps5"]));
+    expect(Devices.filter(({ Type }) => Type === "Ps5")).toHaveLength(7);
+    expect(Devices).toHaveLength(8);
+    expect(Devices.find(({ Uuid }) => Uuid === fakeIds.console(8))).toMatchObject({
+      Name: "R1",
+      Type: "Ps4",
+    });
     expect(Groups.map((group) => group.Name)).toEqual([
       "Rookie",
       "Player",

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { mapSnapshot, type MapSnapshot } from "@/features/map/snapshot";
 import { adminClient } from "@/server/db/admin";
 import { withDeadline } from "@/server/db/deadline";
-import { hourlyIls } from "./prices";
+import { prices } from "./prices";
 
 /**
  * One read of the database serves everybody who asks this server within this time of its start. It
@@ -18,7 +18,7 @@ async function askDatabase(): Promise<MapSnapshot> {
   const { data } = await withDeadline(sharedForSeconds * 1000, async (signal) =>
     adminClient(signal).rpc("map_snapshot").abortSignal(signal).throwOnError(),
   );
-  return mapSnapshot.parse({ ...(data as object), hourlyIls });
+  return mapSnapshot.parse({ ...(data as object), prices });
 }
 
 function startReading() {

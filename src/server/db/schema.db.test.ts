@@ -137,7 +137,7 @@ describe("every table and function", () => {
 });
 
 describe("the seed", () => {
-  it("has 6 zones with the right stations", async () => {
+  it("has 7 zones with the right stations", async () => {
     const zones = await rowsOf(
       `select concat_ws(' ', z.id, z.device, z.tier, 'floor', z.floor, 'whole', z.whole_room,
                         count(s.id), min(s.label), max(s.label)) as line
@@ -152,19 +152,21 @@ describe("the seed", () => {
         "ps5-regular ps5 regular floor 0 whole f 5 P1 P5",
         "ps5-vip-1 ps5 vip floor 1 whole f 1 P6 P6",
         "ps5-vip-2 ps5 vip floor 1 whole f 1 P7 P7",
+        "racing race regular floor 0 whole f 1 R1 R1",
       ].map((line) => ({ line })),
     );
   });
 
-  it("has 41 stations, pc-01 to pc-34 and ps-1 to ps-7, with matching labels", async () => {
+  it("has 42 stations, pc-01 to pc-34, ps-1 to ps-7 and race-1, with matching labels", async () => {
     const numbers = (count: number) => Array.from({ length: count }, (_, index) => index + 1);
     const pcs = numbers(34).map((n) => String(n).padStart(2, "0"));
     const expected = [
       ...pcs.map((label) => ({ id: `pc-${label}`, label, active: true })),
       ...numbers(7).map((n) => ({ id: `ps-${n}`, label: `P${n}`, active: true })),
+      { id: "race-1", label: "R1", active: true },
     ];
     const sql = 'select id, label, active from public.stations order by id collate "C"';
-    expect(expected).toHaveLength(41);
+    expect(expected).toHaveLength(42);
     expect(await rowsOf(sql)).toEqual(expected);
   });
 
@@ -177,6 +179,9 @@ describe("the seed", () => {
       min_booking_minutes: 60,
       max_booking_minutes: 360,
       slot_step_minutes: 60,
+      race_min_booking_minutes: 30,
+      race_max_booking_minutes: 180,
+      race_slot_step_minutes: 30,
       booking_horizon_days: 7,
       lead_time_minutes: 10,
       cancel_cutoff_minutes: 45,
@@ -212,16 +217,24 @@ describe("the seed", () => {
 
   it("can run again without adding rows or undoing an owner's edits", async () => {
     await db.admin("update public.stations set label = 'A1' where id = 'pc-01'");
-    await db.admin("update public.settings set hold_minutes = 20");
+    await db.admin("update public.settings set hold_minutes = 20, race_max_booking_minutes = 120");
     await db.admin(await readSeed());
     const [after] = await rowsOf(
       `select (select count(*)::int from public.zones) as zones,
               (select count(*)::int from public.stations) as stations,
               (select count(*)::int from public.opening_hours) as weekdays,
               (select label from public.stations where id = 'pc-01') as label,
-              (select hold_minutes from public.settings) as hold`,
+              (select hold_minutes from public.settings) as hold,
+              (select race_max_booking_minutes from public.settings) as race_max`,
     );
-    expect(after).toEqual({ zones: 6, stations: 41, weekdays: 7, label: "A1", hold: 20 });
+    expect(after).toEqual({
+      zones: 7,
+      stations: 42,
+      weekdays: 7,
+      label: "A1",
+      hold: 20,
+      race_max: 120,
+    });
   });
 });
 
@@ -310,6 +323,13 @@ describe("triggers and checks", () => {
     [
       "a longest booking under the shortest",
       "update public.settings set max_booking_minutes = 30",
+      "23514",
+    ],
+    ["a zero racing minimum", "update public.settings set race_min_booking_minutes = 0", "23514"],
+    ["a zero racing step", "update public.settings set race_slot_step_minutes = 0", "23514"],
+    [
+      "a longest race booking under the shortest",
+      "update public.settings set race_max_booking_minutes = 15",
       "23514",
     ],
     [

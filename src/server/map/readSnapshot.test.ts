@@ -19,6 +19,9 @@ const fromDatabase = {
     minMinutes: 60,
     maxMinutes: 360,
     stepMinutes: 60,
+    raceMinMinutes: 30,
+    raceMaxMinutes: 180,
+    raceStepMinutes: 30,
     horizonDays: 7,
     leadMinutes: 10,
     walkinBufferMinutes: 60,
@@ -79,13 +82,14 @@ describe("GET /api/map/state", () => {
     expect(await answer?.json()).toEqual({
       ...fromDatabase,
       readAt: "2026-11-19T18:00:00.123Z",
-      hourlyIls: {
-        "pc-regular": 8,
-        "pc-vip-1": 12,
-        "pc-vip-2": 12,
-        "ps5-regular": 10,
-        "ps5-vip-1": 15,
-        "ps5-vip-2": 15,
+      prices: {
+        "pc-regular": { ils: 8, unit: "person-hour" },
+        "pc-vip-1": { ils: 12, unit: "person-hour" },
+        "pc-vip-2": { ils: 12, unit: "person-hour" },
+        "ps5-regular": { ils: 10, unit: "person-hour" },
+        "ps5-vip-1": { ils: 15, unit: "person-hour" },
+        "ps5-vip-2": { ils: 15, unit: "person-hour" },
+        racing: { ils: 10, unit: "seat-half-hour" },
       },
     });
   });

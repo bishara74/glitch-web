@@ -275,6 +275,9 @@ export type Database = {
           no_show_minutes: number;
           push_enabled: boolean;
           push_starting_minutes_before: number;
+          race_max_booking_minutes: number;
+          race_min_booking_minutes: number;
+          race_slot_step_minutes: number;
           reminder_minutes_before: number;
           show_price_estimate: boolean;
           slot_step_minutes: number;
@@ -305,6 +308,9 @@ export type Database = {
           no_show_minutes?: number;
           push_enabled?: boolean;
           push_starting_minutes_before?: number;
+          race_max_booking_minutes?: number;
+          race_min_booking_minutes?: number;
+          race_slot_step_minutes?: number;
           reminder_minutes_before?: number;
           show_price_estimate?: boolean;
           slot_step_minutes?: number;
@@ -334,6 +340,9 @@ export type Database = {
           no_show_minutes?: number;
           push_enabled?: boolean;
           push_starting_minutes_before?: number;
+          race_max_booking_minutes?: number;
+          race_min_booking_minutes?: number;
+          race_slot_step_minutes?: number;
           reminder_minutes_before?: number;
           show_price_estimate?: boolean;
           slot_step_minutes?: number;
@@ -553,6 +562,9 @@ export type Database = {
           max_stations_per_booking: number;
           min_booking_minutes: number;
           no_show_minutes: number;
+          race_max_booking_minutes: number;
+          race_min_booking_minutes: number;
+          race_slot_step_minutes: number;
           show_price_estimate: boolean;
           slot_step_minutes: number;
           utc_offset_override_minutes: number | null;
@@ -570,6 +582,9 @@ export type Database = {
           max_stations_per_booking?: number | null;
           min_booking_minutes?: number | null;
           no_show_minutes?: number | null;
+          race_max_booking_minutes?: number | null;
+          race_min_booking_minutes?: number | null;
+          race_slot_step_minutes?: number | null;
           show_price_estimate?: boolean | null;
           slot_step_minutes?: number | null;
           utc_offset_override_minutes?: number | null;
@@ -586,6 +601,9 @@ export type Database = {
           max_stations_per_booking?: number | null;
           min_booking_minutes?: number | null;
           no_show_minutes?: number | null;
+          race_max_booking_minutes?: number | null;
+          race_min_booking_minutes?: number | null;
+          race_slot_step_minutes?: number | null;
           show_price_estimate?: boolean | null;
           slot_step_minutes?: number | null;
           utc_offset_override_minutes?: number | null;
@@ -656,7 +674,7 @@ export type Database = {
     Enums: {
       app_locale: "ar" | "en";
       busy_kind: "booked" | "held" | "blocked";
-      device_kind: "pc" | "ps5";
+      device_kind: "pc" | "ps5" | "race";
       occupancy_kind: "booking" | "hold" | "block";
       station_live_state: "free" | "playing" | "offline";
       user_role: "customer" | "staff" | "owner";
@@ -774,7 +792,7 @@ export const Constants = {
     Enums: {
       app_locale: ["ar", "en"],
       busy_kind: ["booked", "held", "blocked"],
-      device_kind: ["pc", "ps5"],
+      device_kind: ["pc", "ps5", "race"],
       occupancy_kind: ["booking", "hold", "block"],
       station_live_state: ["free", "playing", "offline"],
       user_role: ["customer", "staff", "owner"],

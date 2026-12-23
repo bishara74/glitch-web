@@ -121,6 +121,19 @@ describe("the map follows ggLeap within one tick", () => {
       expect(await stations()).toEqual({ "ps-1": state });
     }
   });
+
+  it("when R1's linked PS4 is free, playing, then offline", async () => {
+    await link("race-1", fakeIds.console(8));
+    const { control, tick, nextTick } = setUp();
+    await tick();
+    expect(await stations()).toEqual({ "race-1": "free" });
+    await control("console", { name: "R1", users: [fakeIds.testUser] });
+    await nextTick();
+    expect(await stations()).toEqual({ "race-1": "playing" });
+    await control("console", { name: "R1", deleted: true });
+    await nextTick();
+    expect(await stations()).toEqual({ "race-1": "offline" });
+  });
 });
 
 describe("links between stations and devices", () => {
@@ -134,7 +147,7 @@ describe("links between stations and devices", () => {
               (select array_agg(name) from public.gg_machines where station_id = 'pc-01') as linked,
               (select count(*)::int from public.gg_machines where station_id is null) as unlinked`,
     );
-    expect(rows).toEqual([{ machines: 34, consoles: 7, linked: ["PC 01"], unlinked: 33 }]);
+    expect(rows).toEqual([{ machines: 34, consoles: 8, linked: ["PC 01"], unlinked: 33 }]);
   });
 
   it("a station that loses its device loses its row, and one that changes it follows the new one", async () => {
@@ -275,7 +288,7 @@ describe("when ggLeap fails", () => {
     await tick();
     expect(await stations()).toEqual({ "pc-01": "playing", "ps-1": "playing" });
     expect(await lastError()).toBe(
-      "Error: machines: 1 listed more than once; consoles: 7 listed more than once",
+      "Error: machines: 1 listed more than once; consoles: 8 listed more than once",
     );
   });
 

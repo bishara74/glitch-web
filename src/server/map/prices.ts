@@ -1,15 +1,16 @@
 import "server-only";
-import type { ZoneId } from "@/features/map/geometry";
+import type { MapZoneId, ZonePrice } from "@/features/map/snapshot";
 
 /**
- * The owner's sample prices, in shekels per person per hour (OWNER-DECISIONS Q4). They live here
- * until there is a table for them. Only the map's snapshot reads them.
+ * The owner's sample prices, in shekels (OWNER-DECISIONS Q4 and Racing seat). Only the map's
+ * snapshot reads them until there is a table for them.
  */
-export const hourlyIls: Record<ZoneId, number> = {
-  "pc-regular": 8,
-  "pc-vip-1": 12,
-  "pc-vip-2": 12,
-  "ps5-regular": 10,
-  "ps5-vip-1": 15,
-  "ps5-vip-2": 15,
+export const prices: Record<MapZoneId, ZonePrice> = {
+  "pc-regular": { ils: 8, unit: "person-hour" },
+  "pc-vip-1": { ils: 12, unit: "person-hour" },
+  "pc-vip-2": { ils: 12, unit: "person-hour" },
+  "ps5-regular": { ils: 10, unit: "person-hour" },
+  "ps5-vip-1": { ils: 15, unit: "person-hour" },
+  "ps5-vip-2": { ils: 15, unit: "person-hour" },
+  racing: { ils: 10, unit: "seat-half-hour" },
 };
