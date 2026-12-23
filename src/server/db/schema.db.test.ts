@@ -46,8 +46,10 @@ describe("every table and function", () => {
   it("grants visitors nothing but reading", async () => {
     expect(await rightsOf("anon")).toEqual([
       "closures SELECT",
+      "map_status SELECT",
       "opening_hours SELECT",
       "settings_public SELECT",
+      "station_live SELECT",
       "stations SELECT",
       "zones SELECT",
     ]);
@@ -59,7 +61,10 @@ describe("every table and function", () => {
       "closures INSERT (date, reason)",
       "closures SELECT",
       "closures UPDATE (date, reason)",
+      "gg_consoles SELECT",
+      "gg_machines SELECT",
       "gg_sync_state SELECT",
+      "map_status SELECT",
       "opening_hours SELECT",
       "opening_hours UPDATE (closed, closes, opens)",
       "profiles SELECT",
@@ -67,6 +72,7 @@ describe("every table and function", () => {
       "settings SELECT",
       "settings UPDATE",
       "settings_public SELECT",
+      "station_live SELECT",
       "stations SELECT",
       "stations UPDATE (active, device, ggleap_device_uuid, label, zone_id)",
       "zones SELECT",
