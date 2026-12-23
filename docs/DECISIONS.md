@@ -53,3 +53,5 @@ One or two lines each, newest last.
 - 2026-12-23 · T-010: from 9,500 calls a day the limiter refuses all background calls but the sign-in and one `/bookings/get-bookings` every 5 minutes, so work a customer waits for, such as a booking in the outbox, must be sent as `interactive`.
 - 2026-12-23 · T-010: log entries also hide names and email addresses and keep three items of a list, because an unreadable `/users/summaries` answer would otherwise write every customer to the log.
 - 2026-12-23 · T-010: `gg_sync_state` is in `public`, because staff read it through Row Level Security. The other shared tables are in `private`.
+- 2026-12-23 · `.gitleaks.toml` adds two rules to gitleaks' own: Supabase `sb_secret_` keys, and Postgres addresses with a password unless they point at localhost, 127.0.0.1 or [::1]. Also let through: a password that is a `${VARIABLE}`, and the made-up addresses in `local-address.test.ts`.
+- 2026-12-23 · `next.config.ts` refuses a secret key in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` whenever it loads, so `next dev` and `next start` stop too, not just the build. The rule lives in `src/lib/supabase-key.ts`, because `env.ts` is server-only.
