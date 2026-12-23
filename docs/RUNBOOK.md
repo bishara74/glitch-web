@@ -81,16 +81,21 @@ Anyone can read the publishable key in the site's code. The Data API must theref
 2. Look at **Exposed schemas**. `vault`, `net`, `cron` and `private` must not be there, now or later.
 3. If `graphql_public` is there, take it out. The app doesn't use it.
 4. Save.
-5. Run this in PowerShell, on one line. Put in your own `<project-ref>` and `<publishable-key>`:
+5. First ask for something that is open, to see that the address and the key are right. Run this in PowerShell, on one line, with your own `<project-ref>` and `<publishable-key>`. The answer must be `200`:
+
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" -H "apikey: <publishable-key>" -H "Accept-Profile: public" "https://<project-ref>.supabase.co/rest/v1/stations?limit=1"
+   ```
+
+6. Then ask for a closed schema, with the same address and key. The answer must be `406`, which means refused:
 
    ```powershell
    curl.exe -s -o NUL -w "%{http_code}" -H "apikey: <publishable-key>" -H "Accept-Profile: net" "https://<project-ref>.supabase.co/rest/v1/http_request_queue?limit=1"
    ```
 
-6. The answer must be `406`: the Data API refuses that schema.
-7. Run it again three times, with `vault`, `cron` and `private` in place of `net`. Each answer must be `406`.
+7. Run the second command three more times, with `vault`, `cron` and `private` in place of `net`. Each answer must be `406`.
 
-`401` means the key is wrong, and `000` means the address is wrong. Neither proves anything, so correct it and run it again. Any other answer means the schema may be open: don't open the site, and go back to step 2.
+If step 5 doesn't answer `200`, correct the address or the key before you go on: a `406` proves nothing until then. If step 6 or 7 answers anything but `406`, the schema may be open. Don't open the site, and go back to step 2.
 
 **Is it running?** Run this in the SQL Editor:
 
