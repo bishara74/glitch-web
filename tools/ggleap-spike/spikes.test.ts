@@ -129,6 +129,8 @@ describe("a crash in the middle", () => {
     const noYes = test.writes().length;
     expect(await runCleanUp(test.again(["no"]))).toBe(false);
     expect(test.writes()).toHaveLength(noYes);
+    // A call that was still on its way may land for 10 minutes.
+    await test.world.time.sleep(TEN_MINUTES);
     expect(await runCleanUp(test.again(["yes"]))).toBe(true);
     expect(await leftovers(test)).toEqual(nothing);
     expect(await runCleanUp(test.again([]))).toBe(true);
@@ -151,7 +153,6 @@ describe("a lost answer", () => {
     ["S7", "user-groups/apply-free-group"],
     ["S9", "users/create"],
     ["S9", "users/delete"],
-    ["S10", "users/add-balance"],
     ["S10", "transactions/refund"],
     ["S8", "bookings/delete"],
   ])("in %s to %s leaves nothing behind", async (name, endpoint) => {
@@ -171,7 +172,6 @@ describe("a write that lands after its answer was given up", () => {
     ["S4", "consoles/user-action"],
     ["S7", "user-groups/apply-free-group"],
     ["S9", "users/create"],
-    ["S10", "users/add-balance"],
   ])("in %s to %s leaves nothing behind", async (name, path) => {
     for (const ms of [1000, 4000, 25_000]) {
       const test = create({ answers: yes() });
@@ -183,6 +183,201 @@ describe("a write that lands after its answer was given up", () => {
       expect(await leftovers(test), `${ms} ms`).toEqual(nothing);
       expect(test.printed.join("\n")).not.toContain("NOT CLEANED UP");
     }
+  });
+});
+
+const TEN_MINUTES = 600_000;
+const waitText =
+  "Nothing is there now, but it may still arrive. Run `pnpm spike cleanup` in 10 minutes";
+const text = (test: TestWorld) => test.printed.join("\n");
+
+/** Staff at the counter: 1 ILS for the test customer. */
+const staffTopUp = (test: TestWorld) =>
+  test.look("users/add-balance", "", {
+    Uuid: fakeIds.testUser,
+    Amount: 1,
+    PaymentMethod: "Cash",
+    EmployeeUuid: fakeIds.employee,
+  });
+
+type Sold = {
+  TransactionUuid: string;
+  Type: string;
+  Status: string;
+  Items: Record<string, object>;
+};
+/** What the developer does in the admin: refunds every top-up that is still paid. */
+async function refundByHand(test: TestWorld): Promise<void> {
+  const { Transactions } = await test.look("transactions/history", "?Limit=50");
+  for (const { TransactionUuid, Type, Status, Items } of Transactions as Sold[]) {
+    if (Type !== "Sale" || Status !== "Paid") continue;
+    const Cart = Object.fromEntries(Object.keys(Items).map((key) => [key, 1]));
+    await test.look("transactions/refund", "", { TransactionUuid, Cart, PartialRefundAmounts: {} });
+  }
+}
+
+describe("a write that lands after the clean-up", () => {
+  it.each([
+    ["S1", "bookings/create"],
+    ["S3", "consoles/user-action"],
+    ["S7", "user-groups/apply-free-group"],
+    ["S9", "users/create"],
+    ["S10", "users/add-balance"],
+  ])("in %s to %s stays on the list for 10 minutes", async (name, path) => {
+    for (const ms of [35_000, 120_000]) {
+      const test = create({ answers: yes() });
+      test.landLate(path, ms);
+      expect(await runSpike(test.world, spike(name), options)).toBe(false);
+      expect(text(test)).toContain(waitText);
+      expect(text(test)).not.toContain("made is gone");
+      expect(test.read("clean")).toContain('"cleanedUp": false');
+
+      await test.world.time.sleep(ms); // While its sign-in still counts.
+      expect(test.landed()).toBe(1);
+      await test.world.time.sleep(TEN_MINUTES);
+      expect(await leftovers(test)).not.toEqual(nothing);
+      const world = test.again([]);
+      world.ask.question = async (asked) => {
+        if (asked.startsWith("Type")) return "yes";
+        await refundByHand(test); // Only S10 asks.
+        return "done";
+      };
+      expect(await runCleanUp(world)).toBe(true);
+      expect(await leftovers(test), `${ms} ms`).toEqual(nothing);
+    }
+  });
+
+  it("is kept before 10 minutes and dropped without a question after them", async () => {
+    for (const [name, path] of [
+      ["S1", "bookings/create"],
+      ["S3", "consoles/user-action"],
+      ["S7", "user-groups/apply-free-group"],
+      ["S9", "users/create"],
+      ["S10", "users/add-balance"],
+    ] as const) {
+      const test = create({ answers: yes() });
+      test.landLate(path, 10 * TEN_MINUTES);
+      expect(await runSpike(test.world, spike(name), options)).toBe(false);
+      // A person cannot say either that it will not arrive.
+      expect(await runCleanUp(test.again(["yes", "done", "done"])), name).toBe(false);
+      expect(text(test)).not.toContain("Everything is cleaned up");
+      await test.world.time.sleep(TEN_MINUTES);
+      expect(await runCleanUp(test.again(["yes"])), name).toBe(true);
+    }
+  });
+});
+
+describe("a top-up by staff at the same time", () => {
+  const refunds = (test: TestWorld) =>
+    test.sent.filter(({ path }) => path === "transactions/refund");
+
+  it("just before ours: a person decides, with the time and amount of both", async () => {
+    const test = create({ answers: ["yes", "no"] });
+    test.onCall(async ({ path }) => {
+      if (path === "users/add-balance") await staffTopUp(test);
+    });
+    expect(await runSpike(test.world, spike("S10"), options)).toBe(false);
+    expect(await runCleanUp(test.again(["yes", ""]))).toBe(false);
+    expect(refunds(test)).toEqual([]);
+    expect(text(test)).toMatch(
+      /not all are ours: 1 ILS on [^;]+, \d\d:\d\d; 1 ILS on [^;]+, \d\d:\d\d/,
+    );
+    expect((await leftovers(test)).balance).toBe(2);
+  });
+
+  it("while ours never landed: a person decides", async () => {
+    const test = create({ answers: ["yes", "no"] });
+    test.landLate("users/add-balance", 100 * TEN_MINUTES);
+    expect(await runSpike(test.world, spike("S10"), options)).toBe(false);
+    await staffTopUp(test);
+    expect(await runCleanUp(test.again(["yes", "done", "done"]))).toBe(false);
+    await test.world.time.sleep(TEN_MINUTES);
+    expect(await runCleanUp(test.again(["yes", ""]))).toBe(false);
+    expect(refunds(test)).toEqual([]);
+    expect((await leftovers(test)).balance).toBe(1);
+  });
+});
+
+describe("the word done", () => {
+  /** Two top-ups that ggLeap refuses to refund. */
+  async function stuck() {
+    const test = create({ answers: yes() });
+    test.onCall(async ({ path: endpoint }) => {
+      if (endpoint === "transactions/refund")
+        await test.control("fail", { endpoint, status: 503, count: 1 });
+    });
+    expect(await runSpike(test.world, spike("S10"), options)).toBe(false);
+    test.printed.length = 0;
+    return test;
+  }
+  const asked = (test: TestWorld) => test.printed.filter((line) => line.includes("type `done`"));
+
+  it("is asked for once each, with a number, the customer and the steps in order", async () => {
+    const test = await stuck();
+    expect(await runCleanUp(test.again(["yes"]))).toBe(false);
+    expect(asked(test)).toHaveLength(2);
+    expect(asked(test)[0]).toMatch(
+      /1 of 2[\s\S]*1\. Open the sales of glitch_test[\s\S]*2\. Refund it if[\s\S]*3\. Come back and type `done`/,
+    );
+    expect(asked(test)[1]).toContain("2 of 2");
+  });
+
+  it("is not the word yes", async () => {
+    const test = await stuck();
+    expect(await runCleanUp(test.again(yes()))).toBe(false);
+    expect(asked(test)).toHaveLength(2);
+    expect(text(test)).not.toContain("still shows");
+  });
+
+  it("counts only the second time while ggLeap still shows the sale as paid", async () => {
+    const test = await stuck();
+    expect(await runCleanUp(test.again(["yes", "done", "", "done", ""]))).toBe(false);
+    expect(text(test)).toMatch(/still shows as paid, and not refunded: 1 ILS on/);
+    expect(await runCleanUp(test.again(["yes", "done", "done", "done", "done"]))).toBe(true);
+  });
+
+  it("is checked for a booking, a customer and a console too", async () => {
+    for (const [name, endpoint, shown] of [
+      ["S8", "bookings/delete", 'still shows the booking "glitch-spike-s8-'],
+      ["S9", "users/delete", 'still shows the customer "glitch_spike_'],
+      ["S3", "consoles/user-action", "still shows the test customer on the test console"],
+    ] as const) {
+      const test = create({ answers: yes() });
+      let isBroken = false;
+      test.onCall(async ({ path, body }) => {
+        if (path !== endpoint || body.Action === "Login" || isBroken) return;
+        isBroken = true;
+        await test.control("fail", { endpoint, status: 503, count: 99 });
+      });
+      expect(await runSpike(test.world, spike(name), options), name).toBe(false);
+      expect(await runCleanUp(test.again(["yes", "done"])), name).toBe(false);
+      expect(text(test)).toContain(shown);
+    }
+  });
+
+  it("is not offered when ggLeap cannot be read", async () => {
+    const test = await stuck();
+    test.onCall(() => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await runCleanUp(test.again(["yes", "done", "done", "done", "done"]))).toBe(false);
+    expect(asked(test)).toEqual([]);
+    expect(text(test)).toContain("ggLeap could not be reached. Run this again later.");
+    expect(test.read("state")).toContain('"kind": "top-up"');
+  });
+
+  it("does not count when ggLeap goes away before the check", async () => {
+    const test = await stuck();
+    const world = test.again([]);
+    world.ask.question = async (question) => {
+      if (question.startsWith("Type")) return "yes";
+      test.onCall(() => {
+        throw new TypeError("fetch failed");
+      });
+      return "done";
+    };
+    expect(await runCleanUp(world)).toBe(false);
+    expect(test.read("state")).toContain('"kind": "top-up"');
   });
 });
 
@@ -208,9 +403,11 @@ describe("money that the clean-up is not sure of", () => {
   it("is refunded also when the customer spent it between a crash and the clean-up", async () => {
     const test = create({ answers: yes() });
     let hasCrashed = false;
+    let isPaid = false;
     test.onCall(({ path }) => {
+      if (isPaid) hasCrashed = true; // At the first call after ggLeap's yes.
       if (hasCrashed) return new Promise(() => undefined);
-      if (path === "users/add-balance") hasCrashed = true;
+      if (path === "users/add-balance") isPaid = true;
     });
     void runSpike(test.world, spike("S10"), options);
     while (!hasCrashed) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -289,18 +486,20 @@ it("has every change in the journal before it goes out", async () => {
     "user-groups/apply-free-group": "group",
     "consoles/user-action": "console-login",
   };
-  const seen = new Set<string>();
+  const seen = new Map<string, boolean>();
   for (const name of writing) {
     const test = create({ answers: yes() });
     test.onCall(({ path }) => {
       const kind = kinds[path];
       if (!kind || seen.has(path)) return;
-      seen.add(path);
-      expect(test.read("state"), path).toContain(`"kind": "${kind}"`);
+      // Checked after the run: an error in here would look like a lost connection.
+      seen.set(path, test.read("state").includes(`"kind": "${kind}"`));
     });
     expect(await runSpike(test.world, spike(name), options), test.printed.join("\n")).toBe(true);
   }
-  expect([...seen].sort()).toEqual(Object.keys(kinds).sort());
+  expect(Object.fromEntries(seen)).toEqual(
+    Object.fromEntries(Object.keys(kinds).map((path) => [path, true])),
+  );
 });
 
 it("names every change before the yes", async () => {

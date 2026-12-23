@@ -1,4 +1,5 @@
 import { join, relative } from "node:path";
+import { reportLeft, settleByHand } from "./by-hand";
 import { cleanUp, type Left } from "./cleanup";
 import { Kit, type Options, type Spike } from "./kit";
 import { saveOutcome } from "./save";
@@ -13,12 +14,6 @@ const stopText = (error: unknown): string => {
     error instanceof Error ? /ggleap-spike[\\/][\w\\/.-]+:\d+/.exec(error.stack ?? "") : null;
   return `The script itself failed (${error instanceof Error ? error.name : "error"} at ${where?.[0] ?? "?"}).`;
 };
-
-function reportLeft(print: World["print"], left: Left[]): void {
-  if (left.length === 0) return;
-  print("\nNOT CLEANED UP. Run `pnpm spike cleanup`. If it says the same again, do this by hand:");
-  left.forEach(({ todo }) => print(`  ! ${todo}`));
-}
 
 /** Runs one spike and always cleans up after it. True when it ran to the end and left nothing. */
 export async function runSpike(world: World, spike: Spike, options: Options): Promise<boolean> {
@@ -64,7 +59,7 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
         now: time.now,
         sleep: time.sleep,
       });
-      if (left.length === 0) print("Everything this script made is gone.");
+      if (journal.open.length === 0) print("Everything this script made is gone.");
     }
 
     const clean = join(folders.clean, spike.name);
@@ -72,7 +67,7 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
       spike,
       at,
       stoppedBy,
-      isCleanedUp: left.length === 0,
+      isCleanedUp: journal.open.length === 0,
       findings: kit.findings,
     };
     const saved = saveOutcome(clean, {
@@ -135,21 +130,13 @@ export async function runCleanUp(world: World): Promise<boolean> {
       print("No yes, so nothing was changed.");
       return false;
     }
-    const left = await cleanUp({
+    const undoTools = {
       calls: parts.cleanUpCalls,
       journal,
       now: time.now,
       sleep: time.sleep,
-    });
-    reportLeft(print, left);
-    let isClean = true;
-    for (const { key, todo } of left) {
-      const typed = await kit.ask(
-        `${todo}\nType "done" if you have checked this in ggLeap and it is fine now, or press Enter to keep it.`,
-      );
-      if (typed?.toLowerCase() === "done") journal.remove(key);
-      else isClean = false;
-    }
+    };
+    const isClean = await settleByHand(undoTools, kit, await cleanUp(undoTools));
     print(
       isClean ? "Everything is cleaned up." : "Something is left. Run the clean-up again later.",
     );

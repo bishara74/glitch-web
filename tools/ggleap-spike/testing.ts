@@ -146,7 +146,7 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
         .map((file) => readFileSync(file, "utf8"))
         .join("\n"),
     /** Asks the fake itself, past all of our code. */
-    async look(path: string, query = ""): Promise<Record<string, unknown>> {
+    async look(path: string, query = "", body?: object): Promise<Record<string, unknown>> {
       await control("limits", { perMinute: 1000, authPerMinute: 1000 });
       const signIn = await fake.fetch(
         new Request("http://fake.test/authorization/public-api/auth", {
@@ -156,9 +156,17 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
         }),
       );
       const { Jwt } = (await signIn.json()) as { Jwt: string };
-      const headers = { authorization: `Bearer ${Jwt}` };
-      const answer = await fake.fetch(new Request(`http://fake.test/${path}${query}`, { headers }));
-      return (await answer.json()) as Record<string, unknown>;
+      const headers = {
+        authorization: `Bearer ${Jwt}`,
+        "content-type": "application/json",
+        "x-correlation-id": crypto.randomUUID(),
+      };
+      const post = body && { method: "POST", body: JSON.stringify(body) };
+      const url = `http://fake.test/${path}${query}`;
+      const answer = await fake.fetch(new Request(url, { headers, ...post }));
+      const text = await answer.text();
+      if (!answer.ok) throw new Error(text);
+      return JSON.parse(text || "{}") as Record<string, unknown>;
     },
     remove: () => rmSync(base, { recursive: true, force: true }),
   };

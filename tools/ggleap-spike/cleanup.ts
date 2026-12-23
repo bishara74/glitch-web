@@ -1,7 +1,9 @@
 import type { GgleapError } from "../../src/server/ggleap/errors";
 import { explain, type Calls } from "./calls";
-import type { Entry, EntryOf, Journal } from "./journal";
+import { LATEST_LANDING, type Entry, type EntryOf, type Journal } from "./journal";
+import { stepsFor, stillThere } from "./look";
 import { undoTopUp } from "./refund";
+import type { Sale } from "./sales";
 import { findOurBooking } from "./tracked";
 
 export type UndoTools = {
@@ -10,164 +12,140 @@ export type UndoTools = {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 };
-/** Null when it is undone, else what a person has to do. */
-export type Undone = string | null;
+export type Left = {
+  entry: Entry;
+  /** Why it is too early for a person to say that it is fine. */
+  early?: string;
+  /** What a person has to do, in this order. */
+  steps: string[];
+  /** What went wrong. */
+  why?: string;
+};
+/** Null when it is undone. */
+export type Undone = Left | null;
 
 /** A change whose answer got lost may still land, so look a second time a bit later. */
 export const LOOK_AGAIN = 30_000;
 
-/** For a change that ggLeap may have carried out: `isDone` looks whether it did. */
-export async function settled(
-  answer: { ok: true } | { ok: false; error: GgleapError },
-  isDone: () => Promise<boolean>,
-  todo: string,
-): Promise<Undone> {
-  if (answer.ok || (await isDone())) return null;
-  return `${todo} (${explain(answer.error)})`;
+export const TOO_EARLY =
+  "ggLeap did not answer. Nothing is there now, but it may still arrive. " +
+  "Run `pnpm spike cleanup` in 10 minutes.";
+
+/** ggLeap never confirmed it, and it is not old enough to be sure that it will not land. */
+export const mayStillLand = ({ now }: UndoTools, { isClear, at }: Entry): boolean =>
+  !isClear && now() - Date.parse(at) < LATEST_LANDING;
+
+export async function forAPerson(
+  { calls }: UndoTools,
+  entry: Entry,
+  { error, sales }: { error?: GgleapError; sales?: Sale[] } = {},
+): Promise<Left> {
+  const steps = await stepsFor(calls, entry, sales);
+  return { entry, steps, ...(error && { why: explain(error) }) };
 }
 
-async function undoBooking({ calls, journal, sleep }: UndoTools, entry: EntryOf<"booking">) {
-  const todo = `Delete the booking "${entry.code}" in the ggLeap admin, around ${entry.start}.`;
-  let { id } = entry;
-  for (let look = 0; !id && look < 2; look++) {
+const notThere = (tools: UndoTools, entry: Entry): Undone =>
+  mayStillLand(tools, entry) ? { entry, early: TOO_EARLY, steps: [] } : null;
+
+/** After a delete: gone when ggLeap said so, or does not show it any more. */
+async function deleted(
+  tools: UndoTools,
+  entry: Entry,
+  answer: { ok: true } | { ok: false; error: GgleapError },
+): Promise<Undone> {
+  if (answer.ok || (await stillThere(tools.calls, tools.journal, entry)) === null) return null;
+  return forAPerson(tools, entry, answer);
+}
+
+async function undoBooking(tools: UndoTools, entry: EntryOf<"booking">): Promise<Undone> {
+  const { calls, journal, sleep } = tools;
+  for (let look = 0; !entry.id && look < 2; look++) {
     if (look > 0) await sleep(LOOK_AGAIN);
     const found = await findOurBooking(calls, entry);
-    if (!found.ok) return `${todo} Or run the clean-up again. (${explain(found.error)})`;
-    id = found.data?.BookingUuid ?? null;
+    if (!found.ok) return forAPerson(tools, entry, found);
+    if (found.data) journal.setId(entry.key, found.data.BookingUuid);
   }
-  if (!id) return null; // It was never made.
-  journal.setId(entry.key, id);
-  const BookingUuid = id;
-  const answer = await calls.write("bookings/delete", { BookingUuid, Reason: "Canceled" });
-  return settled(
-    answer,
-    async () => {
-      const now = await calls.read("bookings/get-booking", { BookingUuid });
-      if (!now.ok) return now.error.kind === "not_found";
-      return now.data.Booking.Deleted || Boolean(now.data.Booking.FinishedAt);
-    },
-    todo,
-  );
+  if (!entry.id) return notThere(tools, entry);
+  const input = { BookingUuid: entry.id, Reason: "Canceled" as const };
+  return deleted(tools, entry, await calls.write("bookings/delete", input));
 }
 
-async function undoCustomer({ calls, journal, sleep }: UndoTools, entry: EntryOf<"customer">) {
-  const { username } = entry;
-  const todo = `Delete the customer "${username}" in the ggLeap admin.`;
-  let { id } = entry;
-  for (let look = 0; !id && look < 2; look++) {
+async function undoCustomer(tools: UndoTools, entry: EntryOf<"customer">): Promise<Undone> {
+  const { calls, journal, sleep } = tools;
+  for (let look = 0; !entry.id && look < 2; look++) {
     if (look > 0) await sleep(LOOK_AGAIN);
-    const found = await calls.read("users/user-details", { Username: username });
-    if (!found.ok && found.error.kind !== "not_found") return `${todo} (${explain(found.error)})`;
+    const found = await calls.read("users/user-details", { Username: entry.username });
+    if (!found.ok && found.error.kind !== "not_found") return forAPerson(tools, entry, found);
     const user = found.ok ? found.data.User : null;
+    if (!user || user.Deleted || user.Username !== entry.username) continue;
     const isNew =
-      !user?.RegisteredAt || Date.parse(user.RegisteredAt) >= Date.parse(entry.at) - 300_000;
-    if (user && !user.Deleted && user.Username === username && isNew) id = user.Uuid;
-    // Another entry has it, so this is not the one we look for.
-    if (id && journal.has("customer", id)) id = null;
+      !user.RegisteredAt || Date.parse(user.RegisteredAt) >= Date.parse(entry.at) - 300_000;
+    // When another entry has it, this is not the one we look for.
+    if (isNew && !journal.has("customer", user.Uuid)) journal.setId(entry.key, user.Uuid);
   }
-  if (!id) return null;
-  journal.setId(entry.key, id);
-  const Uuid = id;
-  const answer = await calls.write("users/delete", { Uuid });
-  return settled(
-    answer,
-    async () => {
-      const now = await calls.read("users/user-details", { Uuid });
-      return now.ok ? !now.data.User || now.data.User.Deleted : now.error.kind === "not_found";
-    },
-    todo,
-  );
+  if (!entry.id) return notThere(tools, entry);
+  return deleted(tools, entry, await calls.write("users/delete", { Uuid: entry.id }));
 }
 
-/**
- * For a change that is only a state. It undoes it in any case, which does no harm, and then looks.
- * When the change itself was unclear, it looks once more later: it may have landed after that.
- */
+/** For a change that is only a state. Undoing it once too often does no harm. */
 async function undoState(
-  { sleep }: UndoTools,
-  isClear: boolean,
-  todo: string,
+  tools: UndoTools,
+  entry: EntryOf<"console-login"> | EntryOf<"group">,
   undoIt: () => Promise<{ ok: true } | { ok: false; error: GgleapError }>,
-  isUndone: () => Promise<boolean>,
 ): Promise<Undone> {
-  const undoAndLook = async (): Promise<Undone> => {
-    const answer = await undoIt();
-    if (await isUndone()) return null;
-    await sleep(LOOK_AGAIN); // ggLeap may show it a bit later.
-    if (await isUndone()) return null;
-    return answer.ok ? todo : `${todo} (${explain(answer.error)})`;
-  };
-  const first = await undoAndLook();
-  if (first !== null || isClear) return first;
-  await sleep(LOOK_AGAIN);
-  return (await isUndone()) ? null : undoAndLook();
-}
-
-function undoLogin(tools: UndoTools, { device, user, isClear }: EntryOf<"console-login">) {
-  const { calls } = tools;
-  const input = { DeviceUuid: device, UserUuid: user, Action: "Logout" as const };
-  return undoState(
-    tools,
-    isClear,
-    "In the ggLeap admin, look at the test console. Log the test customer out if it is there.",
-    () => calls.write("consoles/user-action", input),
-    async () => {
-      const now = await calls.read("consoles/get-all", {});
-      const found = now.ok ? now.data.Devices.find(({ Uuid }) => Uuid === device) : undefined;
-      return found !== undefined && !found.Users.includes(user);
-    },
-  );
-}
-
-async function undoGroup(tools: UndoTools, { user, before, isClear }: EntryOf<"group">) {
-  const { calls } = tools;
-  // The admin shows names, not ids.
-  const groups = await calls.read("user-groups/list_v2", {});
-  const old = groups.ok ? groups.data.Groups.find(({ GroupUuid }) => GroupUuid === before) : null;
-  const input = { UserUuids: [user], UserGroupUuid: before };
-  return undoState(
-    tools,
-    isClear,
-    "In the ggLeap admin, look at the user group of the test customer. " +
-      `It must be ${old ? `"${old.Name}"` : "the one from before this test"}.`,
-    () => calls.write("user-groups/apply-free-group", input),
-    async () => {
-      const now = await calls.read("users/user-details", { Uuid: user });
-      return now.ok && now.data.User?.GroupUuid === before;
-    },
-  );
+  const { calls, journal, sleep } = tools;
+  const look = () => stillThere(calls, journal, entry);
+  if (!entry.isClear) {
+    let now = await look();
+    if (now === null) {
+      await sleep(LOOK_AGAIN);
+      now = await look();
+    }
+    if (now === null) return notThere(tools, entry);
+    // It has landed, so nothing more is on its way.
+    if (now) journal.setClear(entry.key);
+  }
+  const answer = await undoIt();
+  if ((await look()) === null) return notThere(tools, entry);
+  await sleep(LOOK_AGAIN); // ggLeap may show it a bit later.
+  if ((await look()) === null) return notThere(tools, entry);
+  return forAPerson(tools, entry, answer.ok ? {} : answer);
 }
 
 function undo(tools: UndoTools, entry: Entry): Promise<Undone> {
+  const { calls } = tools;
   switch (entry.kind) {
     case "booking":
       return undoBooking(tools, entry);
     case "customer":
       return undoCustomer(tools, entry);
-    case "console-login":
-      return undoLogin(tools, entry);
-    case "group":
-      return undoGroup(tools, entry);
+    case "console-login": {
+      const { device: DeviceUuid, user: UserUuid } = entry;
+      const input = { DeviceUuid, UserUuid, Action: "Logout" as const };
+      return undoState(tools, entry, () => calls.write("consoles/user-action", input));
+    }
+    case "group": {
+      const input = { UserUuids: [entry.user], UserGroupUuid: entry.before };
+      return undoState(tools, entry, () => calls.write("user-groups/apply-free-group", input));
+    }
     case "top-up":
       return undoTopUp(tools, entry);
   }
 }
 
-export type Left = { key: string; todo: string };
-
 /** Undoes everything in the journal, newest first. Returns what a person still has to do. */
 export async function cleanUp(tools: UndoTools): Promise<Left[]> {
   const left: Left[] = [];
   for (const entry of tools.journal.open) {
-    let todo: Undone;
+    let undone: Undone;
     try {
-      todo = await undo(tools, entry);
+      undone = await undo(tools, entry);
     } catch (error) {
-      const name = error instanceof Error ? error.name : "error";
-      todo = `Run "pnpm spike cleanup" again: ${entry.kind} (${name}).`;
+      const why = `The clean-up itself failed: ${error instanceof Error ? error.name : "error"}`;
+      undone = { ...(await forAPerson(tools, entry)), why };
     }
-    if (todo === null) tools.journal.remove(entry.key);
-    else left.push({ key: entry.key, todo });
+    if (undone) left.push(undone);
+    else tools.journal.remove(entry.key);
   }
   return left;
 }

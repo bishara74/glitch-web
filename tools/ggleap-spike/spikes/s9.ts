@@ -60,6 +60,8 @@ async function run(kit: Kit): Promise<void> {
   );
   const Password = `Spike-${crypto.randomUUID()}`;
   const id = await tryCustomer(kit, "A new customer", username, { Password, ...person });
+  // Without a clear first one, nobody could tell later whose customer has the name.
+  if (!id) return;
   const other = { Password: `Spike-${crypto.randomUUID()}` };
   await tryCustomer(kit, "The same username again", username, other);
   await tryCustomer(kit, "A password of 1 letter", `${username}_b`, { Password: "x" });
@@ -72,7 +74,6 @@ async function run(kit: Kit): Promise<void> {
       ? `status 200, ${nobody.data.User ? "WITH" : "without"} a User`
       : explain(nobody.error),
   );
-  if (!id) return;
   if (sent.length) {
     await askAboutMessage(kit, "Message after the sign-up");
   }

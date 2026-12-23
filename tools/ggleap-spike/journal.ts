@@ -3,6 +3,9 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { SpikeStop } from "./target";
 
+/** A change that got no answer can still land until then. */
+export const LATEST_LANDING = 600_000;
+
 const shared = {
   key: z.string(),
   spike: z.string(),
