@@ -12,6 +12,10 @@ const { jar, listed } = vi.hoisted(() => ({
   jar: new Map<string, string>(),
   listed: `${crypto.randomUUID()}@example.test`,
 }));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  connection: async () => {},
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     getAll: () => [...jar].map(([name, value]) => ({ name, value })),
@@ -101,5 +105,14 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
     const deleted_at = new Date().toISOString();
     await adminClient().from("profiles").update({ deleted_at }).eq("id", user.id);
     expect(await currentUser()).toBeNull();
+  });
+
+  it("does not make a deleted profile an owner again", async () => {
+    const { user } = await signIn(0);
+    const deleted = { role: "customer", deleted_at: new Date().toISOString() } as const;
+    await adminClient().from("profiles").update(deleted).eq("id", user.id);
+    await promoteListedOwner(user);
+    const { data } = await adminClient().from("profiles").select("role").eq("id", user.id).single();
+    expect(data).toEqual({ role: "customer" });
   });
 });

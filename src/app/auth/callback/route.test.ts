@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { testEnv } from "../../../../tests/e2e/test-env";
+import { AuthUnavailableError } from "@/server/db/deadline";
 import { GET } from "./route";
 
 const { exchange, promote, person } = vi.hoisted(() => ({
@@ -23,7 +24,10 @@ beforeEach(() => {
   promote.mockReset();
   person.mockReset().mockResolvedValue({ locale: "en" });
 });
-afterEach(() => void vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 /** The host is another one on purpose: the redirect must not follow it. */
 async function visit(query: Record<string, string>) {
@@ -65,5 +69,23 @@ it("says the sign-in failed when the person cancelled at Google", async () => {
 it("says so when Supabase refuses the code, and makes nobody an owner", async () => {
   exchange.mockResolvedValue({ data: { user: null }, error: new Error("bad code") });
   expect(await visit({ code: "abc" })).toBe("http://localhost:3000/ar?sign_in=failed");
+  expect(promote).not.toHaveBeenCalled();
+});
+
+it("still finishes a sign-in when the language can't be read", async () => {
+  person.mockRejectedValue(new AuthUnavailableError("no answer"));
+  expect(await visit({ code: "abc" })).toBe("http://localhost:3000/ar");
+});
+
+it("says the sign-in failed when Supabase does not answer within 5 seconds", async () => {
+  vi.useFakeTimers();
+  exchange.mockReturnValue(new Promise(() => {}));
+  const answered = vi.fn();
+  const visited = visit({ code: "abc", next: "/en" }).then(answered);
+  await vi.advanceTimersByTimeAsync(4900);
+  expect(answered).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(100);
+  await visited;
+  expect(answered).toHaveBeenCalledWith("http://localhost:3000/en?sign_in=failed");
   expect(promote).not.toHaveBeenCalled();
 });
