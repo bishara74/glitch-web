@@ -177,6 +177,9 @@ describe("a write that lands after its answer was given up", () => {
       const test = create({ answers: yes() });
       test.landLate(path, ms);
       await runSpike(test.world, spike(name), options);
+      // Also when the clean-up did not wait at all, the late call must land before we look.
+      await test.world.time.sleep(60_000);
+      expect(test.landed()).toBe(1);
       expect(await leftovers(test), `${ms} ms`).toEqual(nothing);
       expect(test.printed.join("\n")).not.toContain("NOT CLEANED UP");
     }

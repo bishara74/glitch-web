@@ -23,6 +23,7 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
   let ahead = 0;
   /** A call that ggLeap carries out only after its answer was given up. */
   let late: { path: string; ms: number } | null = null;
+  let landed = 0;
   let onTheWay: { at: number; request: Request }[] = [];
   /** Runs before a call. It may throw, or never come back. */
   let before: (call: Sent) => Promise<void> | void = () => undefined;
@@ -82,6 +83,7 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
         onTheWay = onTheWay.filter(({ at }) => at > ahead);
         for (const { request } of landing) {
           const answer = await fake.fetch(request);
+          landed += 1;
           if (!answer.ok) throw new Error(`The late call was refused: ${await answer.text()}`);
         }
       },
@@ -136,6 +138,8 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
     landLate(path: string, ms: number) {
       late = { path, ms };
     },
+    /** How many late calls ggLeap has carried out. */
+    landed: () => landed,
     writes: () => sent.filter(({ path }) => writePaths.test(path)),
     read: (folder: keyof World["folders"]) =>
       filesIn(world.folders[folder])
