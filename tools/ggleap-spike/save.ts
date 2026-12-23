@@ -1,9 +1,10 @@
 import { mkdirSync, rmSync } from "node:fs";
+import { z } from "zod";
 import { join } from "node:path";
 import { redactText } from "../../src/server/ggleap/redact";
 import { Cleaner } from "./clean";
 import { differences } from "./differences";
-import { writeSafely } from "./journal";
+import { readState, writeSafely } from "./journal";
 import { PRIVATE, type Finding, type Spike } from "./kit";
 import { fileName, type Recorded } from "./recorder";
 
@@ -18,11 +19,26 @@ type Outcome = {
   stoppedBy: string | null;
   findings: Finding[];
   calls: readonly Recorded[];
-  leftToDo: string[];
+  isCleanedUp: boolean;
 };
 
+const savedResult = z.object({
+  stoppedBy: z.string().nullable(),
+  findings: z.array(z.object({ open: z.boolean() })),
+});
+
+/** A run that stopped early must not replace a better one. */
+function isWorse(folder: string, { findings, stoppedBy }: Outcome): boolean {
+  const old = readState(join(folder, "result.json"), savedResult);
+  if (!old?.findings.some(({ open }) => !open)) return false;
+  return findings.every(({ open }) => open) || (stoppedBy !== null && old.stoppedBy === null);
+}
+
 /** Writes the cleaned answers and `result.json`. Only this folder may go into git. */
-export function saveOutcome(folder: string, outcome: Outcome): { differences: string[] } {
+export function saveOutcome(folder: string, outcome: Outcome) {
+  if (isWorse(folder, outcome)) {
+    return { isSaved: false, differences: [...new Set(outcome.calls.flatMap(differences))] };
+  }
   const cleaner = new Cleaner();
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
@@ -43,7 +59,7 @@ export function saveOutcome(folder: string, outcome: Outcome): { differences: st
     files.push(name);
   });
 
-  const { spike, target, at, stoppedBy, leftToDo } = outcome;
+  const { spike, target, at, stoppedBy, isCleanedUp } = outcome;
   const text = (value: string) => redactText(value);
   writeSafely(join(folder, "result.json"), {
     spike: spike.name,
@@ -58,8 +74,8 @@ export function saveOutcome(folder: string, outcome: Outcome): { differences: st
       open,
     })),
     differencesFromSchemas: [...found],
-    cleanedUp: leftToDo.length === 0,
+    cleanedUp: isCleanedUp,
     files,
   });
-  return { differences: [...found] };
+  return { isSaved: true, differences: [...found] };
 }

@@ -1,4 +1,3 @@
-import { explain } from "../calls";
 import { centerTime, type Kit, type Spike } from "../kit";
 import { findFreeStart, pickPc } from "../pick";
 import { describeRefusal } from "../words";
@@ -23,16 +22,15 @@ async function run(kit: Kit): Promise<void> {
   const first = await kit.tracked.createBooking(booking, where);
   const { id } = kit.need(first, "make the first booking");
   const second = await kit.tracked.createBooking(booking, where);
-  kit.found(
-    "A second booking by the API",
-    second.ok
-      ? "ACCEPTED, so only our own lock protects a PC"
-      : second.error.status
-        ? refusal(kit)
-        : explain(second.error),
-  );
+  const again = "A second booking by the API";
+  if (second.ok) kit.found(again, "ACCEPTED, so only our own lock protects a PC");
+  else if (second.error.status && !second.error.outcome) kit.found(again, refusal(kit));
+  else kit.wasRefused(again, second.error);
 
   kit.step("a booking by staff over ours");
+  // Until we know better: a run that stops from here on may leave it, and we never delete it.
+  const reminder = `If you made the booking STAFF TEST on ${pc.Name} (${local}), delete it in the ggLeap admin.`;
+  if (!kit.fake) kit.reminders.push(reminder);
   await kit.person(
     `In the ggLeap admin, try to book ${pc.Name} at ${local} (center time) for 1 hour, with the ` +
       `name STAFF TEST. There is a booking of ours at that time.`,
@@ -70,7 +68,13 @@ async function run(kit: Kit): Promise<void> {
   await kit.askForNotes("What the admin said", "What did the warning say?");
   if (theirs.length > 0 && !kit.fake) {
     await kit.person("Delete the booking STAFF TEST in the ggLeap admin.", async () => undefined);
+    const now = await kit.calls.read("bookings/get-booking", {
+      BookingUuid: theirs[0]?.BookingUuid ?? "",
+    });
+    const isGone = now.ok ? now.data.Booking.Deleted : now.error.kind === "not_found";
+    if (!isGone) return;
   }
+  kit.reminders.length = 0;
 }
 
 export const s8: Spike = {

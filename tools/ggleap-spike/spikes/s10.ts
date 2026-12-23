@@ -1,8 +1,8 @@
-import { explain } from "../calls";
 import type { Kit, Spike } from "../kit";
 import { pickCustomer, type TestCustomer } from "../pick";
 import { balanceOf, latest } from "../refund";
 import { SpikeStop } from "../target";
+import { plainName } from "../words";
 
 const AMOUNT = 1;
 
@@ -16,12 +16,17 @@ async function state(kit: Kit, user: string) {
   return { balanceBefore, known };
 }
 
-async function topUpOnce(kit: Kit, customer: TestCustomer, correlationId: string) {
+async function topUpOnce(
+  kit: Kit,
+  customer: TestCustomer,
+  { correlationId, isRepeat }: { correlationId: string; isRepeat: boolean },
+) {
   const before = await state(kit, customer.uuid);
-  const input = { user: customer.uuid, amount: AMOUNT, correlationId, ...before };
+  const input = { user: customer.uuid, amount: AMOUNT, correlationId, isRepeat, ...before };
   const answer = await kit.tracked.topUp(input);
   const balance = await balanceOf(kit.calls, customer.uuid);
-  return { answer, before, rise: balance === null ? null : balance - before.balanceBefore };
+  const rise = balance === null ? null : Number((balance - before.balanceBefore).toFixed(2));
+  return { answer, before, rise };
 }
 
 async function run(kit: Kit): Promise<void> {
@@ -35,32 +40,42 @@ async function run(kit: Kit): Promise<void> {
   );
   const correlationId = crypto.randomUUID();
   kit.step("1 ILS, Cash, without an employee");
-  const { answer, before, rise } = await topUpOnce(kit, customer, correlationId);
+  const { answer, before, rise } = await topUpOnce(kit, customer, {
+    correlationId,
+    isRepeat: false,
+  });
   if (!answer.ok) {
-    kit.found("A top-up in Cash without EmployeeUuid", `refused: ${explain(answer.error)}`);
+    kit.wasRefused("A top-up in Cash without EmployeeUuid", answer.error);
     kit.say("  If it asks for an employee, make the employee GLITCH Web in the admin and tell us.");
     return;
   }
-  kit.found("A top-up in Cash without EmployeeUuid", `accepted, the balance rose by ${rise}`);
+  kit.found(
+    "A top-up in Cash without EmployeeUuid",
+    `accepted, the balance rose by ${rise ?? "(not readable)"}`,
+  );
 
   kit.step("in the history");
-  const history = (await latest(kit.calls)) ?? [];
-  const place = history.findIndex(
+  const history = await latest(kit.calls);
+  const place = history?.findIndex(
     ({ TransactionUuid, Details }) =>
       TransactionUuid &&
       !before.known.includes(TransactionUuid) &&
       Details.User?.Uuid === customer.uuid,
   );
-  const found = history[place];
+  const found = history?.[place ?? -1];
   if (found) {
-    const items = Object.values(found.Items ?? {}).map((item) => item.PredefinedProductType ?? "?");
+    const items = Object.values(found.Items ?? {}).map((item) =>
+      plainName(item.PredefinedProductType ?? "?"),
+    );
     kit.found(
       "The top-up in transactions/history",
-      `number ${place + 1} from the top, Type ${found.Type}, Status ${found.Status}, ` +
+      `number ${(place ?? 0) + 1} from the top, Type ${found.Type}, Status ${found.Status}, ` +
         `item type ${items.join(", ")}, ${found.CanBeRefunded ? "can" : "CANNOT"} be refunded, ` +
         `${found.Details.Employee ? "with" : "without"} an employee`,
     );
-  } else kit.found("The top-up in transactions/history", "NOT THERE");
+  } else if (history) kit.found("The top-up in transactions/history", "NOT THERE");
+  else kit.stillOpen("The top-up in transactions/history", "The history could not be read.");
+  kit.stopIfAsked();
 
   const isYes = await kit.confirm(
     [
@@ -72,12 +87,11 @@ async function run(kit: Kit): Promise<void> {
   const question = "The same X-Correlation-Id twice";
   if (!isYes) return kit.stillOpen(question, "No yes, so it was not tried.");
   kit.step("the same top-up again");
-  const again = await topUpOnce(kit, customer, correlationId);
-  const reply = again.answer.ok ? "accepted" : `refused: ${explain(again.answer.error)}`;
-  kit.found(
-    question,
-    `${reply}, the balance rose by ${again.rise}${again.rise === 0 ? ", so a repeat is SAFE" : ", so a repeat PAYS TWICE"}`,
-  );
+  const again = await topUpOnce(kit, customer, { correlationId, isRepeat: true });
+  if (!again.answer.ok) kit.wasRefused(question, again.answer.error);
+  else if (again.rise === 0) kit.found(question, "accepted, and paid once, so a repeat is SAFE");
+  else if (again.rise === AMOUNT) kit.found(question, "accepted, so a repeat PAYS TWICE");
+  else kit.stillOpen(question, "Accepted, but the balance does not show how often it was paid.");
   kit.stillOpen(
     "PaymentMethod Card and Balance",
     "Not tried: the spec lists them, and each costs a sale.",

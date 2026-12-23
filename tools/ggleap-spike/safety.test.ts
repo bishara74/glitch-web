@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeIds } from "../fake-ggleap/seed";
 import { runContract } from "./contract";
+import { Cleaner } from "./clean";
 import { BlockedWrite, Gate } from "./gate";
 import { Journal } from "./journal";
 import { memoryStore, noCalls } from "./memory-store";
@@ -14,6 +15,7 @@ import { percentile } from "./spikes/s6";
 import { spikes } from "./spikes";
 import { readTarget } from "./target";
 import { createTestWorld, TOKEN } from "./testing";
+import { plainName } from "./words";
 
 const folders: string[] = [];
 function newJournal(): Journal {
@@ -200,6 +202,39 @@ describe("what goes into git", () => {
       test.remove();
     }
   }, 30_000);
+
+  it("holds no phone that comes as a number, and no name in a reason", async () => {
+    const recorded = {
+      endpoint: "users/user-details" as const,
+      step: "x",
+      ms: 1,
+      status: 200,
+      headers: {},
+      request: {},
+      response: { User: { Phone: 970591234567, Username: 12345, Balance: 5, Birthdate: 19900101 } },
+    };
+    const clean = JSON.stringify(new Cleaner().clean(recorded));
+    expect(clean).not.toMatch(/970591234567|12345|19900101/);
+    expect(clean).toContain('"Balance":5');
+    expect(plainName("NoShow")).toBe("NoShow");
+    expect(plainName("Omar Zed called")).not.toMatch(/Omar|Zed/);
+
+    const test = createTestWorld({ answers: Array.from({ length: 30 }, () => "yes") });
+    try {
+      test.onAnswer((path, body) => {
+        const { Booking } = body as { Booking?: object };
+        return path === "bookings/get-booking" && Booking
+          ? { Booking: { ...Booking, Deleted: true, DeleteReason: "Omar Zed called" } }
+          : body;
+      });
+      const s11 = spikes.filter(({ name }) => name === "S11");
+      for (const spike of s11) await runSpike(test.world, spike, { pc: "PC 05" });
+      expect(test.read("clean")).toContain("deleted by ggLeap");
+      expect(test.read("clean")).not.toMatch(/Omar|Zed/);
+    } finally {
+      test.remove();
+    }
+  });
 
   it("holds nothing that a person typed, only our own choices and numbers", async () => {
     const typed = "Omar Zed was here";

@@ -59,8 +59,9 @@ export function memoryStore({ now, state, save }: Options) {
     }
     const signIns = state.calls.filter((call) => call.endpoint === SIGN_IN);
     const oldest = [
-      state.calls.length >= 20 ? state.calls[0]?.at : undefined,
-      endpoint === SIGN_IN && signIns.length >= 5 ? signIns[0]?.at : undefined,
+      // There may be more than 20 after S2. It opens when only 19 are left.
+      state.calls.at(-20)?.at,
+      endpoint === SIGN_IN && signIns.length >= 5 ? signIns.at(-5)?.at : undefined,
     ].filter((at) => at !== undefined);
     if (oldest.length === 0) return { verdict: "ok" };
     return { verdict: "rate_limited", retry_at: new Date(Math.max(...oldest) + WINDOW) };

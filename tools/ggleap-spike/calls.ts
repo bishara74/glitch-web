@@ -6,8 +6,10 @@ import {
   type GgLeapRequest,
   type GgLeapResponse,
 } from "../../src/server/ggleap/schemas";
+import { isKnownField } from "../../src/server/ggleap/field-names";
 import type { Gate } from "./gate";
 import { SpikeStop } from "./target";
+import { plainWords } from "./words";
 
 type OfKind<K extends "read" | "write"> = {
   [N in CallableEndpoint]: (typeof endpoints)[N]["kind"] extends K ? N : never;
@@ -25,6 +27,12 @@ export type Calls = {
   ) => Promise<GgleapResult<GgLeapResponse<N>>>;
 };
 
+/** A field as we know it, or only its plain words. */
+const fieldName = (path: string): string =>
+  path.split(".").every((part) => /^\d+$/.test(part) || isKnownField(part))
+    ? path
+    : plainWords(path);
+
 /** What went wrong, for a person. */
 export function explain(error: GgleapError): string {
   if (error.kind === "auth") {
@@ -35,7 +43,7 @@ export function explain(error: GgleapError): string {
   }
   if (error.kind === "quota_exhausted") return "The calls for today are used up. Try tomorrow.";
   if (error.kind === "rate_limited") return "Too many calls. Wait two minutes and try again.";
-  return [error.message, ...(error.fields ?? [])].join(". ");
+  return [error.message, ...(error.fields ?? []).map(fieldName)].join(". ");
 }
 
 type Options = {
@@ -45,22 +53,12 @@ type Options = {
   sleep: (ms: number) => Promise<void>;
   print: (text: string) => void;
   signal?: AbortSignal;
-  /** False: a refused call is an answer, and is not sent again. */
-  isPatient?: boolean;
 };
 
 const LONGEST_WAIT = 11 * 60_000;
 
 /** The client behind the gate. When the minute is full it waits, because nobody is in a hurry. */
-export function createCalls({
-  call,
-  gate,
-  now,
-  sleep,
-  print,
-  signal,
-  isPatient = true,
-}: Options): Calls {
+export function createCalls({ call, gate, now, sleep, print, signal }: Options): Calls {
   async function patient<N extends CallableEndpoint>(
     endpoint: N,
     input: GgLeapRequest<N>,
@@ -78,7 +76,7 @@ export function createCalls({
       // Our own "no" came before anything was sent. A read may also be repeated after ggLeap's.
       const maySendAgain = refusedByUs(error) || (kind === "read" && error.kind === "rate_limited");
       const wait = (error.retryAt?.getTime() ?? 0) - now();
-      if (!isPatient || !maySendAgain || tries >= 3 || wait > LONGEST_WAIT) return answer;
+      if (!maySendAgain || tries >= 3 || wait > LONGEST_WAIT) return answer;
       print(`  (waiting ${Math.ceil(Math.max(wait, 0) / 1000)} s: at most 20 calls a minute)`);
       await sleep(Math.max(wait, 0) + 200);
     }

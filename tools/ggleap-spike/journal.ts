@@ -3,7 +3,13 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { SpikeStop } from "./target";
 
-const shared = { key: z.string(), spike: z.string(), at: z.string() };
+const shared = {
+  key: z.string(),
+  spike: z.string(),
+  at: z.string(),
+  /** False until ggLeap said that it was done. Such a change can still land later. */
+  isClear: z.boolean(),
+};
 
 const entrySchema = z.discriminatedUnion("kind", [
   z.object({
@@ -39,6 +45,10 @@ const entrySchema = z.discriminatedUnion("kind", [
     id: z.string().nullable(),
     /** Transactions that were there before. They are never ours. */
     known: z.array(z.string()),
+    /** Sent with an X-Correlation-Id that was used before, so ggLeap may have paid nothing. */
+    isRepeat: z.boolean(),
+    /** The X-Correlation-Id of its refund. */
+    refundId: z.string(),
   }),
 ]);
 export type Entry = z.output<typeof entrySchema>;
@@ -79,15 +89,36 @@ export class Journal {
   add<E extends NewEntry>(spike: string, entry: E): string {
     const key = crypto.randomUUID();
     const at = new Date(this.now()).toISOString();
-    this.entries.push({ ...entry, key, spike, at } as unknown as Entry);
+    this.entries.push({ ...entry, key, spike, at, isClear: false } as unknown as Entry);
     this.write();
     return key;
   }
 
+  /** ggLeap said that it was done. */
+  setClear(key: string): void {
+    const entry = this.entries.find((item) => item.key === key);
+    if (entry) entry.isClear = true;
+    this.write();
+  }
+
   setId(key: string, id: string): void {
     const entry = this.entries.find((item) => item.key === key);
-    if (entry && "id" in entry) entry.id = id;
+    if (entry && "id" in entry) Object.assign(entry, { id, isClear: true });
     this.write();
+  }
+
+  /** Takes off a refunded top-up. The later ones started from a balance that had it in it. */
+  topUpIsGone(key: string, id: string): void {
+    const index = this.entries.findIndex((entry) => entry.key === key);
+    const gone = this.entries[index];
+    if (gone?.kind !== "top-up") return;
+    this.entries.slice(index + 1).forEach((entry) => {
+      if (entry.kind === "top-up") entry.balanceBefore -= gone.amount;
+    });
+    this.entries.forEach((entry) => {
+      if (entry.kind === "top-up") entry.known.push(id);
+    });
+    this.remove(key);
   }
 
   remove(key: string): void {

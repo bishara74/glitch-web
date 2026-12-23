@@ -83,11 +83,17 @@ export class Tracked {
     return { ok: true, data: { id, errors } };
   }
 
+  /** Keeps in the journal how sure we are. */
+  private note(key: string, answer: GgleapResult<undefined>): void {
+    if (answer.ok) this.journal.setClear(key);
+    else if (didNothing(answer.error)) this.journal.remove(key);
+  }
+
   async logInToConsole(device: string, user: string): Promise<GgleapResult<undefined>> {
     const key = this.journal.add(this.spike, { kind: "console-login", device, user });
     const input = { DeviceUuid: device, UserUuid: user, Action: "Login" as const };
     const answer = await this.calls.write("consoles/user-action", input);
-    if (!answer.ok && didNothing(answer.error)) this.journal.remove(key);
+    this.note(key, answer);
     return answer;
   }
 
@@ -95,7 +101,7 @@ export class Tracked {
     const key = this.journal.add(this.spike, { kind: "group", user, before });
     const input = { UserUuids: [user], UserGroupUuid: group };
     const answer = await this.calls.write("user-groups/apply-free-group", input);
-    if (!answer.ok && didNothing(answer.error)) this.journal.remove(key);
+    this.note(key, answer);
     return answer;
   }
 
@@ -106,15 +112,22 @@ export class Tracked {
     /** The transactions that are there already. */
     known: string[];
     correlationId: string;
+    /** The X-Correlation-Id was used before. */
+    isRepeat: boolean;
   }): Promise<GgleapResult<undefined>> {
     const { correlationId, ...entry } = input;
-    const key = this.journal.add(this.spike, { kind: "top-up", id: null, ...entry });
+    const key = this.journal.add(this.spike, {
+      kind: "top-up",
+      id: null,
+      refundId: crypto.randomUUID(),
+      ...entry,
+    });
     const answer = await this.calls.write(
       "users/add-balance",
       { Uuid: entry.user, Amount: entry.amount, PaymentMethod: "Cash" },
       correlationId,
     );
-    if (!answer.ok && didNothing(answer.error)) this.journal.remove(key);
+    this.note(key, answer);
     return answer;
   }
 }

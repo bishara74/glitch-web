@@ -15,7 +15,7 @@ async function tryCustomer(
   kit.recorder.addSecret(more.Password.length > 3 ? more.Password : "");
   const answer = await kit.tracked.createCustomer(username, more);
   if (!answer.ok) {
-    kit.found(question, `refused: ${explain(answer.error)}`);
+    kit.wasRefused(question, answer.error);
     return null;
   }
   const { id, errors } = answer.data;
@@ -94,7 +94,8 @@ async function run(kit: Kit): Promise<void> {
     const input = { Uuid: id, TemporaryPassword, ExpiresInMinutes: 5 };
     const reset = await kit.calls.write("users/reset-password", input);
     const error = reset.ok ? reset.data.Error : null;
-    kit.found("Password reset", reset.ok ? (error ?? "accepted") : explain(reset.error));
+    if (reset.ok) kit.found("Password reset", error ?? "accepted");
+    else kit.wasRefused("Password reset", reset.error);
     if (sent.length) {
       await askAboutMessage(kit, "Message after the reset");
     }

@@ -2,6 +2,7 @@ import { coinActions } from "../../../src/server/ggleap/schemas";
 import { explain } from "../calls";
 import type { Kit, Spike } from "../kit";
 import { pickConsole, pickCustomer } from "../pick";
+import { plainName } from "../words";
 
 async function coins(kit: Kit, user: string): Promise<number> {
   const answer = await kit.calls.read("coins/balance", { "UserUuids[]": [user] });
@@ -51,7 +52,9 @@ async function lookForTotals(kit: Kit, user: string): Promise<void> {
     Limit: 50,
   });
   if (log.ok) {
-    const actions = [...new Set(log.data.Entries.map(({ Action }) => Action))].join(", ");
+    const actions = [
+      ...new Set(log.data.Entries.map(({ Action }) => plainName(Action ?? ""))),
+    ].join(", ");
     kit.found("Coins in activity-logs", `${log.data.Entries.length} entries: ${actions || "none"}`);
   } else kit.found("Coins in activity-logs", explain(log.error));
 }

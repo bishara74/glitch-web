@@ -1,4 +1,3 @@
-import { explain } from "../calls";
 import { centerTime, type Kit, type Spike } from "../kit";
 import { findFreeStart, pickConsole, pickCustomer } from "../pick";
 
@@ -42,7 +41,7 @@ async function run(kit: Kit): Promise<void> {
     const out = { DeviceUuid: device.Uuid, UserUuid: customer.uuid, Action: "Logout" as const };
     kit.need(await kit.calls.write("consoles/user-action", out), "log out of the console");
     kit.found("After the logout", await stateOf(kit, device.Uuid, customer.uuid));
-  } else kit.found("Login by the API", `refused: ${explain(login.error)}`);
+  } else kit.wasRefused("Login by the API", login.error);
 
   kit.step("two bookings of one console");
   const booking = {
@@ -53,15 +52,12 @@ async function run(kit: Kit): Promise<void> {
   };
   const where = { start, devices: [device.Uuid] };
   const first = await kit.tracked.createBooking(booking, where);
-  if (!first.ok) return kit.found("A console booking", `refused: ${explain(first.error)}`);
+  if (!first.ok) return kit.wasRefused("A console booking", first.error);
   kit.found("A console booking", "accepted");
   const second = await kit.tracked.createBooking(booking, where);
-  kit.found(
-    "A second booking at the same time",
-    second.ok
-      ? "ACCEPTED, so ggLeap does not protect consoles"
-      : `refused: ${explain(second.error)}`,
-  );
+  const question = "A second booking at the same time";
+  if (second.ok) kit.found(question, "ACCEPTED, so ggLeap does not protect consoles");
+  else kit.wasRefused(question, second.error);
 }
 
 export const s4: Spike = {

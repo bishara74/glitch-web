@@ -2,6 +2,8 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from 
 import { join } from "node:path";
 import { createCall } from "../../src/server/ggleap/client";
 import { sleepUntil, type GgleapDeps } from "../../src/server/ggleap/deps";
+import { createSend } from "../../src/server/ggleap/send";
+import { createGetToken } from "../../src/server/ggleap/token";
 import type { Ask } from "./ask";
 import { createCalls } from "./calls";
 import { FakeCenter } from "./fake-center";
@@ -37,7 +39,10 @@ export function lock(folder: string): () => void {
     take();
   } catch {
     if (isAlive(Number(readFileSync(file, "utf8")))) {
-      throw new SpikeStop("Another spike is running. Wait until it is done.");
+      throw new SpikeStop(
+        "Another spike is running. Wait until it is done. If there is none, because the computer " +
+          `stopped in the middle, delete this file and run \`pnpm spike cleanup\`:\n  ${file}`,
+      );
     }
     rmSync(file, { force: true });
     take();
@@ -81,23 +86,23 @@ export async function setUp(world: World, rawFolder: string | null) {
     state: readState(limiterFile, limiterState) ?? noCalls(),
     save: (state) => writeSafely(limiterFile, state),
   });
-  const callsWith = (store: GgleapDeps["store"], signal?: AbortSignal, isPatient = true) =>
+  const depsWith = (store: GgleapDeps["store"]): GgleapDeps => ({
+    baseUrl: target.url,
+    authToken: target.authToken,
+    store,
+    fetch: recorder.fetch,
+    // The recorder keeps every answer, and the spike says what went wrong.
+    log: () => undefined,
+    ...time,
+  });
+  const callsWith = (store: GgleapDeps["store"], signal?: AbortSignal) =>
     createCalls({
-      call: createCall({
-        baseUrl: target.url,
-        authToken: target.authToken,
-        store,
-        fetch: recorder.fetch,
-        // The recorder keeps every answer, and the spike says what went wrong.
-        log: () => undefined,
-        ...time,
-      }),
+      call: createCall(depsWith(store)),
       gate,
       now: time.now,
       sleep: (ms) => sleepUntil(time, ms, signal),
       print,
       signal,
-      isPatient,
     });
 
   /** Ends early on Ctrl+C. */
@@ -111,8 +116,15 @@ export async function setUp(world: World, rawFolder: string | null) {
     gate,
     recorder,
     calls: callsWith(stores.limited, world.signal),
-    /** For S2 only. */
-    unlimited: callsWith(stores.unlimited, world.signal, false),
+    /** For S2 only: one request, past our own limit, and never sent again. */
+    async readOnce(): Promise<void> {
+      const deps = depsWith(stores.unlimited);
+      const send = createSend(deps);
+      const token = await createGetToken(deps, send)("interactive", undefined, world.signal);
+      if (!token.ok) return;
+      const options = { priority: "interactive", timeoutMs: 8000, signal: world.signal } as const;
+      await send("consoles/get-all", {}, { ...options, jwt: token.data });
+    },
     /** The clean-up goes on after Ctrl+C. */
     cleanUpCalls: callsWith(stores.limited),
   };

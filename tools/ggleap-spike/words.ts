@@ -6,7 +6,8 @@ import type { Recorded } from "./recorder";
  * only words from this list are shown. The full text is in the raw files.
  */
 const plain = new Set(
-  `a about above access after again ago all allowed already an and another any api are as at available
+  `adjust awarded canceled coins generic guest offer payment play prize reset sale show spent
+  a about above access after again ago all allowed already an and another any api are as at available
   back balance be been before below between body book booked booking bookings both by call calls can
   cannot cash card cart center change changed character characters closed code console consoles
   contain contains could create created customer daily date day days delete deleted denied device
@@ -32,6 +33,12 @@ export function plainWords(text: string): string {
     const isShort = /^\d{1,4}(\.\d{1,2})?$/.test(word);
     return isShort || plain.has(word.toLowerCase()) ? found : `[word]${end}`;
   });
+}
+
+/** A word of ggLeap's, like "NoShow". It is shown when it is made of plain words only. */
+export function plainName(text: string): string {
+  const parts = text.split(/(?=[A-Z])/);
+  return parts.every((part) => plain.has(part.toLowerCase())) ? text : plainWords(text);
 }
 
 /** How ggLeap said no: the status, and the texts in the body. */

@@ -25,11 +25,11 @@ $env:GGLEAP_BASE_URL="http://localhost:4010"; $env:GGLEAP_AUTH_TOKEN="dummy"
 pnpm spike S1
 ```
 
-The second line of the output must say **FAKE**. Close that terminal afterwards, or your next runs go to the fake too.
+The line that starts with `Target:` must say **FAKE**. The rehearsal never asks for a `yes`, because nothing real can change, and its PCs are called `PC 01`, `PC 02` and so on. Close that terminal afterwards, or your next runs go to the fake too.
 
 ## The order
 
-Each run starts by showing the target. For the real runs it must say **the REAL ggLeap**.
+For the real runs, the line that starts with `Target:` must say **the REAL ggLeap**.
 
 | Run                | Time   | What you do                                                                                       |
 | ------------------ | ------ | ------------------------------------------------------------------------------------------------- |
@@ -54,9 +54,11 @@ Most questions want a number from a list. What you write in your own words stays
 
 ## If something goes wrong
 
-- **To stop a script,** press Ctrl+C **once** and wait. It cleans up first.
+- **To stop a script,** press Ctrl+C **once** and wait until you see a line that starts with `Saved in`, even if the prompt is already back. It cleans up first.
 - **The window closed, the computer stopped, or it says NOT CLEANED UP:** run `pnpm spike cleanup`. It shows what is left and asks before it deletes. It only touches what the scripts made.
-- **It still says NOT CLEANED UP:** it tells you what to delete by hand in the ggLeap admin. Bookings of ours are called `glitch-spike-...` and customers `glitch_spike_...`.
+- **It still says NOT CLEANED UP:** it tells you what to check or delete by hand in the ggLeap admin. Then run `pnpm spike cleanup` again and type `done` when it asks about that. Bookings of ours are called `glitch-spike-...` and customers `glitch_spike_...`.
+- **S8 stopped halfway:** delete the booking STAFF TEST by hand in the ggLeap admin. The scripts never delete it, because you made it.
+- **"Another spike is running" but none is,** after a crash: delete the file that the message names (`running`, in `fixtures/ggleap/raw-private/state`), and only that file. Then run `pnpm spike cleanup`.
 - **ggLeap refused the token:** check the token in `.env.local`.
 - **STOPPED with another message:** the message says what to do. You can run the same spike again.
 

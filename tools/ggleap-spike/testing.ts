@@ -21,6 +21,9 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
   const sent: Sent[] = [];
   const stop = new AbortController();
   let ahead = 0;
+  /** A call that ggLeap carries out only after its answer was given up. */
+  let late: { path: string; ms: number } | null = null;
+  let onTheWay: { at: number; request: Request }[] = [];
   /** Runs before a call. It may throw, or never come back. */
   let before: (call: Sent) => Promise<void> | void = () => undefined;
   let rewrite: (path: string, body: unknown) => unknown = (_path, body) => body;
@@ -57,6 +60,11 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
         headers: request.headers,
         ...(text && { body: text }),
       });
+      if (late?.path === path) {
+        onTheWay.push({ at: ahead + late.ms, request: inner });
+        late = null;
+        throw new TypeError("fetch failed");
+      }
       try {
         const answer = await fake.fetch(inner);
         if (answer.status !== 200 || path.startsWith("__control/")) return answer;
@@ -70,6 +78,12 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
       async sleep(ms) {
         ahead += ms;
         await control("clock", { advanceSeconds: ms / 1000 });
+        const landing = onTheWay.filter(({ at }) => at <= ahead);
+        onTheWay = onTheWay.filter(({ at }) => at > ahead);
+        for (const { request } of landing) {
+          const answer = await fake.fetch(request);
+          if (!answer.ok) throw new Error(`The late call was refused: ${await answer.text()}`);
+        }
       },
       startTimer: () => () => undefined,
       random: () => 0.5,
@@ -117,6 +131,10 @@ export function createTestWorld(change: { isLocal?: boolean; answers?: string[] 
     },
     onAnswer(next: typeof rewrite) {
       rewrite = next;
+    },
+    /** The next call to `path` gets no answer, and lands after `ms`. */
+    landLate(path: string, ms: number) {
+      late = { path, ms };
     },
     writes: () => sent.filter(({ path }) => writePaths.test(path)),
     read: (folder: keyof World["folders"]) =>

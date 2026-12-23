@@ -1,4 +1,4 @@
-import type { GgleapResult } from "../../src/server/ggleap/errors";
+import type { GgleapError, GgleapResult } from "../../src/server/ggleap/errors";
 import type { Ask } from "./ask";
 import { explain, type Calls } from "./calls";
 import type { FakeCenter } from "./fake-center";
@@ -28,6 +28,8 @@ export type Options = { pc?: string; console?: string; customer?: string; minute
 /** Everything a spike may use. */
 export class Kit {
   readonly findings: Finding[] = [];
+  /** What a person has to do after the run. */
+  readonly reminders: string[] = [];
 
   constructor(
     private readonly tools: {
@@ -64,6 +66,13 @@ export class Kit {
   stillOpen(question: string, why: string): void {
     this.findings.push({ question, answer: why, open: true });
     this.say(`  > ${question}: NOT ANSWERED. ${why}`);
+  }
+
+  /** ggLeap said no, or we do not know what it did. */
+  wasRefused(question: string, error: GgleapError): void {
+    const isAnswer = error.status !== undefined && !error.outcome;
+    if (isAnswer) this.found(question, `refused: ${explain(error)}`);
+    else this.stillOpen(question, explain(error));
   }
 
   /** The data, or the end of the spike with a sentence that says why. */

@@ -12,6 +12,9 @@ const date = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2
 /** Fields that hold one word from a list of ggLeap's. */
 const wordKey =
   /^(State|Type|DeviceType|ProductType|PredefinedProductType|Status|Source|Action|Actions\[\]|Reason|DeleteReason|PaymentMethod|RefundSource|CreatedFromClient|ErrorCode|PropertyName|Error|TimeFrameType|Period)$/;
+/** The fields that are numbers in ggLeap's spec. A phone or a name can come as a number too. */
+const numberKey =
+  /^(Duration|Days|Limit|PageSize|PageOffset|PeriodOffset|ExpiresInMinutes|Quantity|Balances?|Amount|TimeRemaining|Total|TotalGross|TotalCoins|TotalQuantity|GrossTotalValue|Seconds|QuestCoins|ChallengeCoins|TimesAwarded|UserCount|ProductDiscountRate|OfferDiscountRate|Price|UserGroupPrices)$/;
 const word = /^[A-Za-z][A-Za-z0-9.]{0,39}$/;
 const sentenceKey = /^(Message|Errors)$/;
 const nameKey = /name$/i;
@@ -90,7 +93,7 @@ export class Cleaner {
     if (value === null || value === undefined) return value;
     if (typeof value === "string") return this.text(value, key, isKnown);
     if (typeof value === "boolean") return isKnown ? value : "<boolean>";
-    if (typeof value === "number") return isKnown ? value : "<number>";
+    if (typeof value === "number") return numberKey.test(key) ? value : "<number>";
     if (typeof value !== "object") return `<${typeof value}>`;
     if (Array.isArray(value)) return value.map((item) => this.value(item, key, isKnown));
     const keys = Object.keys(value);

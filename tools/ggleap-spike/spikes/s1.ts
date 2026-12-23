@@ -33,7 +33,7 @@ async function tryVariant(
   const devices = [pc.uuid, pc.name];
   const made = await kit.tracked.createBooking(variant.booking, { start, devices });
   if (!made.ok) {
-    kit.found(variant.name, `refused: ${explain(made.error)}`);
+    kit.wasRefused(variant.name, made.error);
     return null;
   }
   const BookingUuid = made.data.id;
@@ -53,7 +53,11 @@ async function run(kit: Kit): Promise<void> {
   const { Uuid: uuid, Name: name } = await pickPc(kit);
   const first = await findFreeStart(kit, uuid);
   await kit.mustConfirm(
-    [`4 test bookings on ${name}, from ${centerTime(first)}, all deleted at the end`],
+    [
+      `make 4 test bookings on ${name}, from ${centerTime(first)}`,
+      "change the first one from 60 to 90 minutes",
+      "delete all of them at the end",
+    ],
     { "bookings/create": 4, "bookings/update": 1 },
   );
   const at = (hours: number) => first.getTime() + hours * 3_600_000;
@@ -107,8 +111,7 @@ async function run(kit: Kit): Promise<void> {
     const same =
       after.data.Booking.Start === made.booking.Start ? "the start stayed" : "THE START MOVED";
     kit.found("Update of only the Duration", `now ${after.data.Booking.Duration}, ${same}`);
-  } else if (!updated.ok)
-    kit.found("Update of only the Duration", `refused: ${explain(updated.error)}`);
+  } else if (!updated.ok) kit.wasRefused("Update of only the Duration", updated.error);
 
   kit.step("without a Date");
   const today = toLocalText(kit.time.now()).slice(0, 10);
@@ -145,7 +148,7 @@ async function run(kit: Kit): Promise<void> {
 export const s1: Spike = {
   name: "S1",
   question: "Which formats do bookings want, and does Metadata come back?",
-  changes: "4 bookings on the test PC two days from now, deleted at the end",
+  changes: "4 bookings on the test PC two days from now, one of them changed, deleted at the end",
   minutes: 4,
   run,
 };

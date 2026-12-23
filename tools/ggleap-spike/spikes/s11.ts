@@ -3,14 +3,17 @@ import { explain } from "../calls";
 import type { Kit, Spike } from "../kit";
 import { isFree, pickCustomer, pickPc } from "../pick";
 import { SpikeStop } from "../target";
+import { plainName } from "../words";
 
 const MINUTE = 60_000;
 const AHEAD = 10;
 const LENGTH = 45;
+/** Less time than this is not enough to walk to the PC and see it lock. */
+const SOONEST = 5 * MINUTE;
 
 const describe = (b: GgLeapBooking) =>
   b.Deleted
-    ? `deleted by ggLeap (${b.DeleteReason ?? "no reason"})`
+    ? `deleted by ggLeap (${b.DeleteReason ? plainName(b.DeleteReason) : "no reason"})`
     : b.FinishedAt
       ? "finished by ggLeap"
       : "still open";
@@ -47,10 +50,18 @@ async function run(kit: Kit): Promise<void> {
   await kit.mustConfirm(
     [
       `book ${pc.Name} for ${customer.username} at ${time} (center time) for ${LENGTH} minutes`,
-      "the PC may LOCK itself before the start. The booking is deleted at the end",
+      "the PC may LOCK itself before the start",
+      "end the booking (bookings/finish) if ggLeap has not freed the PC after the wait",
+      "delete the booking at the end",
     ],
-    { "bookings/create": 1 },
+    { "bookings/create": 1, "bookings/finish": 1 },
   );
+  // The question can wait for as long as it likes.
+  if (start - kit.time.now() < SOONEST) {
+    throw new SpikeStop(
+      `It is too late now for a start at ${time}. Nothing was booked. Run it again.`,
+    );
+  }
   kit.step("booking the PC");
   const booking = {
     Start: new Date(start).toISOString(),
@@ -113,7 +124,8 @@ async function run(kit: Kit): Promise<void> {
 export const s11: Spike = {
   name: "S11",
   question: "What does a booking do on the PC, and does ggLeap free it when nobody comes?",
-  changes: "one booking on the test PC in ten minutes, which may lock the PC. Deleted at the end",
+  changes:
+    "one booking on the test PC in ten minutes, which may lock the PC. Ended and deleted at the end",
   minutes: 45,
   run,
 };

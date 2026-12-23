@@ -1,5 +1,5 @@
 import { join, relative } from "node:path";
-import { cleanUp } from "./cleanup";
+import { cleanUp, type Left } from "./cleanup";
 import { Kit, type Options, type Spike } from "./kit";
 import { saveOutcome } from "./save";
 import { lock, setUp, type World } from "./setup";
@@ -14,10 +14,10 @@ const stopText = (error: unknown): string => {
   return `The script itself failed (${error instanceof Error ? error.name : "error"} at ${where?.[0] ?? "?"}).`;
 };
 
-function reportLeft(print: World["print"], left: string[]): void {
+function reportLeft(print: World["print"], left: Left[]): void {
   if (left.length === 0) return;
   print("\nNOT CLEANED UP. Run `pnpm spike cleanup`. If it says the same again, do this by hand:");
-  left.forEach((todo) => print(`  ! ${todo}`));
+  left.forEach(({ todo }) => print(`  ! ${todo}`));
 }
 
 /** Runs one spike and always cleans up after it. True when it ran to the end and left nothing. */
@@ -34,8 +34,7 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
         `An earlier run left ${journal.open.length} thing(s) behind. Run \`pnpm spike cleanup\` first.`,
       );
     }
-    const calls =
-      spike.name === "S2" ? { ...parts.calls, unlimited: parts.unlimited } : parts.calls;
+    const calls = spike.name === "S2" ? { ...parts.calls, readOnce: parts.readOnce } : parts.calls;
     const tracked = new Tracked(calls, journal, spike.name);
     const tools = { target, ask, gate, print, signal };
     const kit = new Kit(tools, calls, tracked, recorder, options, parts.kitTime, fake);
@@ -55,7 +54,7 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
       recorder.addNote("Stopped by", stoppedBy);
     }
 
-    let left: string[] = [];
+    let left: Left[] = [];
     if (journal.open.length > 0) {
       recorder.step = "cleaning up";
       print("\nCleaning up. Please wait, do not close the window.");
@@ -69,7 +68,13 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
     }
 
     const clean = join(folders.clean, spike.name);
-    const outcome = { spike, at, stoppedBy, leftToDo: left, findings: kit.findings };
+    const outcome = {
+      spike,
+      at,
+      stoppedBy,
+      isCleanedUp: left.length === 0,
+      findings: kit.findings,
+    };
     const saved = saveOutcome(clean, {
       ...outcome,
       target: target.isLocal ? "fake" : "real",
@@ -83,8 +88,12 @@ export async function runSpike(world: World, spike: Spike, options: Options): Pr
       print("  Where ggLeap differs from our schemas:");
       saved.differences.forEach((line) => print(`  ~ ${line}`));
     }
-    print(`Saved in ${target.isLocal ? clean : relative(process.cwd(), clean)}`);
+    const where = target.isLocal ? clean : relative(process.cwd(), clean);
     reportLeft(print, left);
+    kit.reminders.forEach((todo) => print(`\nDO THIS BY HAND: ${todo}`));
+    if (!saved.isSaved) print("\nThis run found less, so the earlier result was kept.");
+    // The last line, so that it also says when the script is done.
+    print(`\nSaved in ${saved.isSaved ? where : relative(process.cwd(), raw)}`);
     return stoppedBy === null && left.length === 0;
   } finally {
     release();
@@ -132,9 +141,19 @@ export async function runCleanUp(world: World): Promise<boolean> {
       now: time.now,
       sleep: time.sleep,
     });
-    if (left.length === 0) print("Everything is cleaned up.");
     reportLeft(print, left);
-    return left.length === 0;
+    let isClean = true;
+    for (const { key, todo } of left) {
+      const typed = await kit.ask(
+        `${todo}\nType "done" if you have checked this in ggLeap and it is fine now, or press Enter to keep it.`,
+      );
+      if (typed?.toLowerCase() === "done") journal.remove(key);
+      else isClean = false;
+    }
+    print(
+      isClean ? "Everything is cleaned up." : "Something is left. Run the clean-up again later.",
+    );
+    return isClean;
   } finally {
     release();
   }

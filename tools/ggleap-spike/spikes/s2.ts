@@ -7,7 +7,13 @@ async function run(kit: Kit): Promise<void> {
   const where = "Open the ggLeap admin: Settings > API > API rate limits.";
   await kit.askNumber("Calls a minute in Settings", `${where} How many calls a minute?`);
   await kit.askNumber("Calls a day in Settings", "How many calls a day?");
-  const { unlimited } = kit.calls as typeof kit.calls & { unlimited: Kit["calls"] };
+  const { readOnce } = kit.calls as Kit["calls"] & { readOnce: () => Promise<void> };
+  /** One request. Its status, as it came. */
+  const readNow = async () => {
+    const count = kit.recorder.calls.length;
+    await readOnce();
+    return kit.recorder.calls.length > count ? kit.recorder.calls.at(-1)?.status : "no answer";
+  };
 
   kit.step("one minute without calls");
   await kit.wait(1.1, "so that the count starts at zero");
@@ -17,15 +23,25 @@ async function run(kit: Kit): Promise<void> {
   kit.step(`${READS} reads in a row`);
   const start = kit.recorder.calls.length;
   const begin = kit.time.now();
-  for (let i = 0; i < READS; i++) {
+  let trouble: number | string | undefined;
+  for (let i = 0; i < READS && trouble === undefined; i++) {
     kit.stopIfAsked();
-    await unlimited.read("consoles/get-all", {});
+    const status = await readNow();
+    // Anything else is no answer to our question, and the server may be in trouble.
+    if (status !== 200 && status !== 429) trouble = status ?? "no answer";
   }
   const seconds = Math.round((kit.time.now() - begin) / 1000);
   const calls = kit.recorder.calls.slice(start);
   const refused = calls.filter(({ status }) => status === 429);
   const good = calls.filter(({ status }) => status === 200).length;
   const firstNo = calls.findIndex(({ status }) => status === 429);
+  if (trouble !== undefined) {
+    kit.stillOpen(
+      "Calls in one minute",
+      `Stopped after ${calls.length} reads: status ${trouble}. Try later.`,
+    );
+    return;
+  }
   kit.found(
     "Calls in one minute",
     `${good} of ${READS} answered in ${seconds} s, after the sign-in and one read. ` +
@@ -36,14 +52,14 @@ async function run(kit: Kit): Promise<void> {
   if (refused.length > 0) {
     kit.step("when it opens again");
     let waited = 0;
-    let isOpen = false;
-    while (!isOpen && waited < 150) {
+    let status: number | string | undefined = 429;
+    while (status === 429 && waited < 150) {
       await kit.wait(0.25, "then one more read");
       waited += 15;
-      isOpen = (await unlimited.read("consoles/get-all", {})).ok;
+      status = await readNow();
     }
-    if (isOpen) kit.found("Open again after", `about ${waited} s, with a try every 15 s`);
-    else kit.stillOpen("Open again after", `It was still closed after ${waited} s.`);
+    if (status === 200) kit.found("Open again after", `about ${waited} s, with a try every 15 s`);
+    else kit.stillOpen("Open again after", `After ${waited} s the status was ${status}.`);
   }
 
   kit.step("pages of customers");

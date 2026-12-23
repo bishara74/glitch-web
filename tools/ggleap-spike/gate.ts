@@ -75,9 +75,9 @@ export class Gate {
       const group = text(input, "UserGroupUuid");
       return this.journal.open.some((entry) => entry.kind === "group" && entry.before === group);
     }
-    return (
-      ["bookings/delete", "bookings/finish", "users/delete", "transactions/refund"] as string[]
-    ).includes(endpoint);
+    return (["bookings/delete", "users/delete", "transactions/refund"] as string[]).includes(
+      endpoint,
+    );
   }
 
   /** Throws unless the call may go out. It uses up one from the budget. */
