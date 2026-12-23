@@ -56,6 +56,14 @@
     "booked": "محجوزة",
     "playing": "عم يلعب حدا",
     "picked": "اخترتها",
+    "zoneNames": {
+      "pc-regular": "PC عادي",
+      "pc-vip-1": "VIP 1",
+      "pc-vip-2": "VIP 2",
+      "ps5-regular": "PS5 عادي",
+      "ps5-vip-1": "VIP PS5 1",
+      "ps5-vip-2": "VIP PS5 2"
+    },
     "showZone": "اعرض {zone}",
     "station": "محطة {number}، {zone}، {state}",
     "stateFree": "فاضية",

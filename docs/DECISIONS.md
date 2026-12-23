@@ -97,3 +97,5 @@ One or two lines each, newest last.
 - 2026-12-23 · T-005: when the button that opened a Sheet or Dialog is gone, focus goes to its `returnTo`. Every dev page calls `closedOnLiveSite()` itself: a check in the layout alone leaves the page's words in the 404's source.
 - 2026-12-23 · T-003 · Form fields are IBM Plex in English too, and the PC username is Chakra Petch in Arabic too (`brandFont`), as the canvas has them. The stepper's − and + are characters again, not icons.
 - 2026-12-23 · T-003 · In the desktop header the page links and the language switch have wider invisible targets (44px, `docs/ACCESSIBILITY.md`); negative margins keep the words where the canvas puts them. Their focus ring follows the target.
+- 2026-12-23 · T-014: the short zone names on the map ("VIP 1", "PC عادي") are in the message files, `map.zoneNames`, by zone id. The longer names for sentences still come from the `zones` table.
+- 2026-12-23 · T-014: `geometry.source.test.ts` runs the script in `docs/design/Map.dc.html` and compares every number of the map with it. A change to either one alone fails the test.

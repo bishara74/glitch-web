@@ -23,6 +23,9 @@ const languages = [
   },
 ];
 
+// Like the pictures. At 1x Linux rounds the width of every letter, and words end up elsewhere.
+test.use({ deviceScaleFactor: 2 });
+
 for (const { locale, home, links, account, switchTo, phone, desktop } of languages) {
   test.describe(`the header in ${locale}`, () => {
     test("stands where the phone picture has it", async ({ page }) => {
