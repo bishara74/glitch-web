@@ -141,7 +141,7 @@ describe("response schemas", () => {
   });
 
   it("read a machine state added later as Unknown, but fail when the state is missing", () => {
-    const machine = { Uuid: "m", Name: "PC 01", State: "Dreaming" };
+    const machine = { Uuid: fakeIds.machine(1), Name: "PC 01", State: "Dreaming" };
     const { response } = endpoints["machines/get-all"];
     expect(response.parse({ Machines: [machine] }).Machines[0]?.State).toBe("Unknown");
     expect(response.safeParse({ Machines: [{ ...machine, State: undefined }] }).success).toBe(

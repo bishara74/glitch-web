@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { onRealStack, setUpTestDatabase } from "@/server/db/testing/database";
 import { readMigration, withoutSupabaseExtensions } from "@/server/db/testing/drivers";
-import { begunTick, intervals } from "./store";
-import { runTick, type Job, type TickStore } from "./tick";
+import { testTickStore } from "./testing/store";
+import { runTick, type Job } from "./tick";
 
 const db = setUpTestDatabase();
 const NOON = Date.parse("2026-12-23T10:00:00Z");
@@ -13,19 +13,7 @@ const SECOND = 1000;
 /** The real functions, on a clock the test moves. */
 function setUp() {
   const clock = { time: NOON };
-  const at = () => new Date(clock.time).toISOString();
-  const store: TickStore = {
-    async begin(tick, jobs) {
-      const sql = "select * from public.begin_tick($1, $2::jsonb, $3)";
-      const params = [tick, JSON.stringify(intervals(jobs)), at()];
-      return begunTick.parse((await db.as("server", sql, params)).rows[0] ?? null);
-    },
-    async finish(tick, results, release) {
-      const sql = "select public.finish_tick($1, $2::jsonb, $3, $4) as kept";
-      const params = [tick, JSON.stringify(results), release, at()];
-      return (await db.as<{ kept: boolean }>("server", sql, params)).rows[0]?.kept ?? false;
-    },
-  };
+  const store = testTickStore(db, clock);
   return { clock, store, tick: (jobs: Job[]) => runTick({ jobs, store, now: Date.now }) };
 }
 

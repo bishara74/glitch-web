@@ -19,6 +19,17 @@ import { z } from "zod";
 
 const id = z.string().min(1);
 
+/**
+ * A device's id and name go to the database in one statement with those of all others, so they must
+ * be what it can store: a UUID, and text without half characters or a zero byte.
+ */
+const deviceId = z.guid();
+const deviceText = z
+  .string()
+  .refine((text) => !/\p{Surrogate}/u.test(text) && !text.includes("\0"), {
+    error: "cannot be stored",
+  });
+
 /** GUESS (S1): a date in a response is ISO 8601 with "Z" or an offset. */
 const utcDateTime = z.iso.datetime({ offset: true });
 
@@ -104,9 +115,9 @@ export const deviceTypes = [
 ] as const;
 
 export const machineSchema = z.object({
-  Uuid: id,
-  Name: z.string(),
-  GroupUuid: z.string().nullish(),
+  Uuid: deviceId,
+  Name: deviceText,
+  GroupUuid: deviceText.nullish(),
   State: openEnum(machineStates, "Unknown"),
   LastUpdate: utcDateTime.nullish(),
   LastStateUpdate: utcDateTime.nullish(),
@@ -120,10 +131,10 @@ export const machineSchema = z.object({
 
 /** GUESS (S4): `Users` holds user UUIDs, and a console in use has a user or a guest. */
 export const consoleSchema = z.object({
-  Uuid: id,
-  Name: z.string(),
+  Uuid: deviceId,
+  Name: deviceText,
   Type: openEnum(deviceTypes, "Other"),
-  GroupUuid: z.string().nullish(),
+  GroupUuid: deviceText.nullish(),
   Deleted: flag,
   Users: z.array(z.string()),
   Guests: z.array(z.string()),
