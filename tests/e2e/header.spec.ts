@@ -23,8 +23,9 @@ const languages = [
   },
 ];
 
-// Like the pictures. At 1x Linux rounds the width of every letter, and words end up elsewhere.
-test.use({ deviceScaleFactor: 2 });
+// 2x like the pictures. Without the switch, Linux fits every letter to whole pixels and "Sign in"
+// is 3px off.
+test.use({ deviceScaleFactor: 2, launchOptions: { args: ["--font-render-hinting=none"] } });
 
 for (const { locale, home, links, account, switchTo, phone, desktop } of languages) {
   test.describe(`the header in ${locale}`, () => {
