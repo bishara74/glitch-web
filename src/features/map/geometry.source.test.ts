@@ -1,67 +1,16 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import ar from "../../../messages/ar.json";
 import en from "../../../messages/en.json";
 import { furniture, lineWidths, type FurnitureLook } from "./furniture";
 import { bracketPath, plates, stations, world, zones } from "./geometry";
-import type { Box } from "./glyphs";
+import { sourceHtml as html, sourceView, type SourceView } from "./testing";
 
 /*
- * Runs the script inside the approved design and compares every number with ours, so the two can't
- * drift apart.
+ * Compares every number of the approved design with ours, so the two can't drift apart.
  */
 
-interface SourceZone {
-  style: string;
-  label: string;
-  br: string;
-}
-
-interface SourceStation {
-  style: string;
-  aria: string;
-  num: string;
-  vb: string;
-  w: number;
-  h: number;
-  tv: Box;
-  desk: Box;
-  back: Box;
-  armA: Box;
-  armB: Box;
-  seat: string;
-  beam: string;
-  nx: number;
-  ny: number;
-  pillStyle: string;
-}
-
-interface SourceView {
-  W: number;
-  H: number;
-  u: { lx: number; ly: number; x: number; y: number };
-  groundZones: SourceZone[];
-  upperZones: SourceZone[];
-  groundStations: SourceStation[];
-  upperStations: SourceStation[];
-}
-
-const html = readFileSync("docs/design/Map.dc.html", "utf8");
-
-function sourceView(lang: "ar" | "en"): SourceView {
-  const script = /data-dc-script[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
-  const base = class {
-    constructor(readonly props: object) {}
-  };
-  const run = new Function("DCLogic", `${script}; return Component;`) as (
-    logic: typeof base,
-  ) => new (props: object) => { renderVals(): SourceView };
-  const Component = run(base);
-  return new Component({ lang, device: "", tier: "" }).renderVals();
-}
-
-const arabic = sourceView("ar");
-const english = sourceView("en");
+const arabic = sourceView({ lang: "ar" });
+const english = sourceView({ lang: "en" });
 
 /** The numbers of "left: 8px; top: 262px; width: 108px; height: 330px". */
 function numbers(style: string, ...names: string[]): number[] {

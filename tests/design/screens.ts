@@ -18,12 +18,37 @@ export interface Screen {
   element?: string;
 }
 
+/** The floor map alone. On the phone the design's floor and date buttons lie over its foot. */
+function map(picture: Screen["picture"], address: string): Screen {
+  const isPhone = picture.startsWith("phone");
+  const size = isPhone ? { w: 358, h: 498 } : { w: 680, h: 500 };
+  return {
+    picture,
+    path: `/dev/map?w=${size.w}&h=${size.h}&${address}`,
+    crop: isPhone
+      ? { x: 16, y: 214, ...size }
+      : { ar: { x: 672, y: 300, ...size }, en: { x: 88, y: 280, ...size } },
+    element: "[data-map]",
+  };
+}
+
 export const screens: Screen[] = [
-  {
-    picture: "phone-*-08-pc-vip-lit",
-    path: "/dev/ui",
-    steps: (page) => page.locator('[data-piece="segmented"]').getByText("VIP").click(),
-    crop: { x: 16, y: 162, w: 358, h: 52 },
-    element: '[data-piece="segmented"] > div',
-  },
+  map("phone-*-01-map-whole-center", ""),
+  map("phone-*-02-map-ground-floor", "floor=0"),
+  map("phone-*-03-map-first-floor", "floor=1"),
+  map("phone-*-05-another-day", "day=2026-11-22"),
+  map("phone-*-06-pc-regular-lit", "d=pc&t=regular"),
+  map("phone-*-07-pc-regular-picked", "d=pc&t=regular&s=01,02"),
+  map("phone-*-08-pc-vip-lit", "d=pc&t=vip"),
+  map("phone-*-09-pc-vip-picked", "d=pc&t=vip&s=20,21,22"),
+  map("phone-*-10-ps5-regular-lit", "d=ps5&t=regular"),
+  map("phone-*-11-ps5-regular-picked", "d=ps5&t=regular&s=P1"),
+  map("phone-*-12-ps5-vip-lit", "d=ps5&t=vip"),
+  map("phone-*-13-ps5-vip-picked", "d=ps5&t=vip&s=P7"),
+  map("desktop-*-01-pc-vip-picked", "d=pc&t=vip&s=20,21,22"),
+  map("desktop-*-02-pc-regular-picked", "d=pc&t=regular&s=01,02"),
+  map("desktop-*-03-ps5-regular-picked", "d=ps5&t=regular&s=P1"),
+  map("desktop-*-04-ps5-vip-picked", "d=ps5&t=vip&s=P7"),
+  map("desktop-*-05-nothing-picked", "d=ps5&t=vip"),
+  map("desktop-*-07-another-day", "d=pc&t=vip&day=2026-11-22"),
 ];

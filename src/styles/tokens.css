@@ -131,6 +131,18 @@
   --type-number-map-leading: 1rem;
 }
 
+/* From the canvas: what only the floor map uses and tokens.json does not list. */
+:root {
+  --map-furniture: #4a575c;
+  --map-rug: #141c1f;
+  --map-frame-picked: #c98a06;
+  --map-number-taken: #d5dbde;
+  --map-lit: rgba(253, 173, 7, 0.07);
+  --map-spotlit: rgba(253, 173, 7, 0.09);
+  --map-glow-room: 0 0 0 1px rgba(253, 173, 7, 0.55), 0 0 40px 6px rgba(253, 173, 7, 0.28);
+  --map-glow-station: 0 0 6px rgba(253, 173, 7, 0.55);
+}
+
 [data-theme="day"] {
   --color-bg: #f2f4f5;
   --color-surface: #ffffff;

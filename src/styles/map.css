@@ -1,0 +1,283 @@
+/*
+ * The floor map (src/features/map), as the canvas draws it. The map runs left to right in both
+ * languages, so places here are left and top, not start and end.
+ */
+
+@layer components {
+  .floor-map {
+    --dimmed: 0.35;
+    position: relative;
+    overflow: hidden;
+    color: var(--color-ink);
+  }
+
+  /* The VIP spotlight: everything outside the rooms steps further back. */
+  .floor-map[data-tier="vip"] {
+    --dimmed: 0.18;
+    --furniture: 0.45;
+  }
+
+  /* Stand-ins until fe/T-003-exact is on main; its own classes of these names win over them. */
+  .type-floor {
+    font-family: var(--font-ar-text);
+    font-size: var(--type-number-map);
+    line-height: 1.25rem;
+    font-weight: 500;
+  }
+
+  .type-status {
+    font-family: var(--font-ar-text);
+    font-size: var(--type-zone);
+    line-height: var(--type-zone-leading);
+    font-weight: 600;
+  }
+
+  .type-number-map-lg {
+    font-family: var(--font-ui);
+    font-size: var(--type-note);
+    line-height: var(--type-number-map-leading);
+    font-weight: 700;
+  }
+
+  .map-world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+  }
+
+  .map-floor {
+    position: absolute;
+    color: var(--color-ink-muted);
+    text-align: start;
+  }
+
+  .map-plate {
+    position: absolute;
+    background: var(--color-night);
+  }
+
+  /* Furniture */
+
+  .map-furniture {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: var(--furniture, 1);
+  }
+
+  .map-furniture [data-look="wall"] {
+    stroke: var(--color-line);
+  }
+
+  .map-furniture [data-look="opening"] {
+    fill: var(--color-night);
+  }
+
+  .map-furniture [data-look="solid"] {
+    fill: var(--color-line-quiet);
+  }
+
+  .map-furniture [data-look="outline"] {
+    stroke: var(--map-furniture);
+  }
+
+  .map-furniture :is([data-look="area"], [data-look="contour"], [data-look="rug"]) {
+    stroke: var(--color-line-quiet);
+  }
+
+  .map-furniture [data-look="rug"] {
+    fill: var(--map-rug);
+  }
+
+  /* Zones */
+
+  .map-zone {
+    position: absolute;
+    color: var(--color-ink-muted);
+    box-shadow: inset 0 0 0 1.5px var(--color-line);
+  }
+
+  .map-zone:enabled {
+    cursor: pointer;
+  }
+
+  .map-zone[data-look="dimmed"] {
+    box-shadow: inset 0 0 0 1px var(--color-line-quiet);
+    opacity: var(--dimmed);
+  }
+
+  .map-zone:is([data-look="lit"], [data-look="spotlit"]) {
+    color: var(--color-amber);
+  }
+
+  .map-zone[data-look="lit"] {
+    background: var(--map-lit);
+    box-shadow: var(--glow-zone);
+  }
+
+  .map-zone[data-look="spotlit"] {
+    background: var(--map-spotlit);
+    box-shadow: var(--map-glow-room);
+  }
+
+  .map-zone-name {
+    position: absolute;
+    left: 6px;
+    top: 4px;
+  }
+
+  .map-brackets {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    stroke: var(--color-amber);
+  }
+
+  .map-bars {
+    position: absolute;
+    right: 5px;
+    top: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  .map-bars > span {
+    height: 3px;
+    background: var(--color-amber);
+    clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+  }
+
+  /* Stations */
+
+  .map-station {
+    --seat: var(--color-surface);
+    --seat-edge: var(--color-line);
+    --frame: var(--map-furniture);
+    --screen: var(--color-line);
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .map-station[data-reachable] {
+    pointer-events: auto;
+  }
+
+  .map-station:enabled {
+    cursor: pointer;
+  }
+
+  .map-station[data-paint="booked"] {
+    --seat-edge: var(--map-furniture);
+    --frame: var(--color-metal);
+    --screen: var(--color-metal);
+    color: var(--map-number-taken);
+  }
+
+  .map-station[data-paint="playing"] {
+    --seat: var(--color-metal);
+    --seat-edge: var(--color-metal);
+    --screen: var(--color-ink-muted);
+    color: var(--map-number-taken);
+  }
+
+  .map-station[data-paint="picked"] {
+    --seat: var(--color-amber);
+    --seat-edge: var(--color-amber);
+    --frame: var(--map-frame-picked);
+    color: var(--color-on-amber);
+  }
+
+  .map-station[data-amber-screen] {
+    --screen: var(--color-amber);
+  }
+
+  .map-station[data-dimmed],
+  .map-tag[data-dimmed] {
+    opacity: var(--dimmed);
+  }
+
+  .map-station[data-glowing] {
+    filter: drop-shadow(var(--map-glow-station));
+  }
+
+  .map-station > svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  .map-desk {
+    fill: var(--color-line-quiet);
+  }
+
+  .map-screen {
+    fill: var(--screen);
+  }
+
+  .map-frame {
+    fill: var(--frame);
+  }
+
+  .map-seat {
+    stroke: var(--seat-edge);
+  }
+
+  .map-station:not([data-paint="booked"]) .map-seat {
+    fill: var(--seat);
+  }
+
+  .map-beam {
+    fill: var(--color-amber);
+    fill-opacity: 0.2;
+  }
+
+  .map-beam[data-beam="strong"] {
+    fill-opacity: 0.5;
+  }
+
+  .map-number {
+    position: absolute;
+    width: 28px;
+    margin-left: -14px;
+    text-align: center;
+  }
+
+  /* Under the sofa of an occupied room. */
+  .map-tag {
+    position: absolute;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--color-line);
+    background: var(--color-metal);
+    color: var(--map-number-taken);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .map-tag[data-paint="booked"] {
+    border-style: dashed;
+    background: var(--color-surface);
+  }
+
+  .map-tag-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    background: var(--color-ink-muted);
+    clip-path: circle();
+  }
+
+  .map-tag[data-paint="booked"] > .map-tag-dot {
+    width: 9px;
+    height: 9px;
+    background: repeating-linear-gradient(45deg, var(--color-line) 0 2px, transparent 2px 4px);
+    clip-path: none;
+  }
+}
