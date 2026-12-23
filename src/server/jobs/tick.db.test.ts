@@ -309,6 +309,43 @@ describe("the post from Postgres", () => {
 
 // Real stack only: the stand-in's tables are ours, so their access rules prove nothing.
 describe.skipIf(!onRealStack)("the API roles", () => {
+  it("DIAGNOSIS, temporary", async () => {
+    const look = `select c.oid::regclass::text as t, c.relacl::text as acl, pg_get_userbyid(c.relowner) as owner,
+      (select string_agg(r || ':' || has_schema_privilege(r, n.oid, 'usage') || '/' || has_table_privilege(r, c.oid, 'select'), ' ')
+       from unnest(array['anon','authenticated','service_role','postgres']) r) as can
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where c.oid in ('vault.secrets'::regclass, 'vault.decrypted_secrets'::regclass, 'net.http_request_queue'::regclass, 'net._http_response'::regclass)`;
+    console.log("BEFORE", JSON.stringify((await db.admin(look)).rows));
+    for (const sql of [
+      "revoke all on vault.secrets, vault.decrypted_secrets from service_role",
+      "revoke usage on schema vault from service_role",
+      "revoke all on net.http_request_queue, net._http_response from public, anon, authenticated, service_role",
+      "revoke usage on schema net from public, anon, authenticated, service_role",
+    ]) {
+      await db.admin("savepoint d");
+      await db.admin(sql).then(
+        () => console.log("OK", sql),
+        (e: unknown) => console.log("REFUSED", sql, String(e)),
+      );
+      await db.admin("rollback to savepoint d").catch(() => undefined);
+    }
+    for (const sql of [
+      "revoke all on vault.secrets, vault.decrypted_secrets from service_role",
+      "revoke all on net.http_request_queue, net._http_response from public",
+    ]) {
+      await db.admin("savepoint d");
+      await db.admin(sql).catch(() => undefined);
+      await db.admin("rollback to savepoint d").catch(() => undefined);
+      await db.admin("savepoint e");
+      try {
+        await db.admin(sql);
+        console.log("AFTER", sql, JSON.stringify((await db.admin(look)).rows));
+      } catch {
+        /* reported above */
+      }
+      await db.admin("rollback to savepoint e");
+    }
+  });
   it.each([
     "vault.decrypted_secrets",
     "vault.secrets",
