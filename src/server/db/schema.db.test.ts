@@ -283,6 +283,16 @@ describe("triggers and checks", () => {
       "23503",
     ],
     [
+      "an opening time that is not a whole minute",
+      "update public.opening_hours set opens = '12:00:00.5' where weekday = 5",
+      "23514",
+    ],
+    [
+      "a closing time that is not a whole minute",
+      "update public.opening_hours set closes = '02:00:30' where weekday = 5",
+      "23514",
+    ],
+    [
       "a longest booking under the shortest",
       "update public.settings set max_booking_minutes = 30",
       "23514",

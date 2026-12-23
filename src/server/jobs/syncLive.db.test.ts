@@ -232,6 +232,64 @@ describe("when ggLeap fails", () => {
     expect(await lastError()).toContain(`${name}: validation`);
   });
 
+  type Entry = Record<string, unknown>;
+  type Machines = { Machines: Entry[] };
+  type Devices = { Devices: Entry[] };
+
+  it.each([
+    ["an id that is no UUID", { Uuid: "Lina K." }],
+    ["no id", { Uuid: null }],
+    ["no name", { Name: null }],
+    ["a name with half a character", { Name: "PC \ud83d" }],
+    ["a name with a zero byte", { Name: "PC \0" }],
+  ])("to describe one PC, which has %s, all others are still saved", async (_case, change) => {
+    const { edit, tick, latest, logs } = await bothInUse();
+    await link("pc-02", fakeIds.machine(2));
+    edit<Machines>("machines/get-all", ({ Machines }) => ({
+      Machines: Machines.map((pc) => (pc.Name === "PC 02" ? { ...pc, ...change } : pc)),
+    }));
+    expect(await tick()).toMatchObject({ jobs: [{ name: "live", ok: false }] });
+    expect(await stations()).toEqual({ "pc-01": "playing", "pc-02": "offline", "ps-1": "playing" });
+    // ggLeap did answer for both kinds, so the map is not old.
+    expect(await liveAt()).toBe(latest.began);
+    expect(await lastError()).toBe("Error: machines: 1 left out, unreadable");
+    expect(JSON.stringify([logs, logged.mock.calls])).not.toContain("Lina");
+  });
+
+  it("to describe one console, the same", async () => {
+    const { edit, tick } = await bothInUse();
+    edit<Devices>("consoles/get-all", ({ Devices }) => ({
+      Devices: [{ ...Devices[1], Uuid: "bad-id" }, ...Devices.toSpliced(1, 1)],
+    }));
+    await tick();
+    expect(await stations()).toEqual({ "pc-01": "playing", "ps-1": "playing" });
+    expect(await lastError()).toBe("Error: consoles: 1 left out, unreadable");
+  });
+
+  it("by naming a device twice, everything is saved, and the one in use wins", async () => {
+    const { edit, tick } = await bothInUse();
+    edit<Machines>("machines/get-all", ({ Machines }) => ({
+      Machines: [...Machines, { ...Machines[0], State: "ReadyForUser", HasGuest: false }],
+    }));
+    edit<Devices>("consoles/get-all", ({ Devices }) => ({ Devices: [...Devices, ...Devices] }));
+    await tick();
+    expect(await stations()).toEqual({ "pc-01": "playing", "ps-1": "playing" });
+    expect(await lastError()).toBe(
+      "Error: machines: 1 listed more than once; consoles: 7 listed more than once",
+    );
+  });
+
+  it("to describe any PC at all, that is no answer: the PCs stay as they were", async () => {
+    const { edit, tick, before } = await bothInUse();
+    edit<Machines>("machines/get-all", ({ Machines }) => ({
+      Machines: Machines.map((pc) => ({ ...pc, Uuid: "bad-id" })),
+    }));
+    await tick();
+    expect(await stations()).toEqual({ "pc-01": "free", "ps-1": "playing" });
+    expect(await liveAt()).toBe(before);
+    expect(await lastError()).toContain("machines: server");
+  });
+
   it("again and again on consoles, the tries end in time for the PCs", async () => {
     const { control, tick, clock, latest } = await bothInUse();
     await control("fail", { endpoint: "consoles/get-all", status: 503, count: 9 });

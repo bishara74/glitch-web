@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { consoleSchema, machineSchema, machineStates } from "@/server/ggleap/schemas";
-import { consoleRow, liveStateOf, machineRow } from "./live-state";
+import { consoleRow, liveStateOf, machineRow, oneRowEach } from "./live-state";
 
 const uuid = "00000000-0000-4000-8001-000000000007";
 const person = "00000000-0000-4000-8005-000000000001";
@@ -80,5 +80,23 @@ describe("what we keep of a device", () => {
     const row = consoleRow(ps5({ Users: ["Lina K."] }));
     expect(row).toMatchObject({ in_use: true, users: [], live: "playing" });
     expect(consoleRow(ps5({}))).toMatchObject({ in_use: false, guests: 0, live: "free" });
+  });
+});
+
+describe("a device that is listed twice", () => {
+  const free = machineRow(machine({ State: "ReadyForUser" }));
+  const playing = machineRow(machine({ State: "UserLoggedIn" }));
+  const other = machineRow(machine({ Uuid: person }));
+
+  it("is kept once, and as not free when the copies disagree", () => {
+    expect(oneRowEach([free, other, free])).toEqual([free, other]);
+    expect(oneRowEach([free, playing])).toEqual([playing]);
+    expect(oneRowEach([playing, free])).toEqual([playing]);
+  });
+
+  it("is the same device in capital letters", () => {
+    const Uuid = "abcdef00-0000-4000-8001-000000000007";
+    const rows = [machine({ Uuid }), machine({ Uuid: Uuid.toUpperCase() })].map(machineRow);
+    expect(oneRowEach(rows)).toHaveLength(1);
   });
 });
