@@ -95,3 +95,4 @@ One or two lines each, newest last.
 - 2026-12-23 · T-005: inputs are plain rectangles, as the canvas draws them. The plan and `tokens.json` list inputs under the 10px cut; the drawing wins.
 - 2026-12-23 · T-005: `danger` is for errors and for the outline of destructive buttons.
 - 2026-12-23 · T-005: when the button that opened a Sheet or Dialog is gone, focus goes to its `returnTo`. Every dev page calls `closedOnLiveSite()` itself: a check in the layout alone leaves the page's words in the 404's source.
+- 2026-12-23 · Design comparison (`pnpm design:compare`, `tests/design/`): a tool for looking and measuring, not a CI check, because fonts are drawn differently on each system. `sharp` reads and writes the pictures; Next already brought the same version.
