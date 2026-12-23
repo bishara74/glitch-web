@@ -10,7 +10,7 @@ describe("the starting state", () => {
     const { call } = await startFake();
     const { Machines } = await call("machines/get-all", {});
     const { Devices } = await call("consoles/get-all", {});
-    const { Groups } = await call("user-groups/list", {});
+    const { Groups } = await call("user-groups/list_v2", {});
     expect(Machines).toHaveLength(34);
     expect(new Set(Machines.map((machine) => machine.State))).toEqual(new Set(["ReadyForUser"]));
     expect(Devices).toHaveLength(7);

@@ -7,7 +7,10 @@ pnpm fake:ggleap                        # http://localhost:4010
 FAKE_GGLEAP_PORT=4020 pnpm fake:ggleap  # another port
 ```
 
-Set `GGLEAP_BASE_URL=http://localhost:4010` and any text as `GGLEAP_AUTH_TOKEN`. **Never give it the real token.** On a Preview deployment, `FAKE_GGLEAP=1` serves the same fake at `/api/fake-ggleap`. Each server process there has its own memory, so data can differ between requests. Anyone who can open that Preview can use the control routes.
+Set `GGLEAP_BASE_URL=http://localhost:4010` and any text as `GGLEAP_AUTH_TOKEN`. **Never give it the real token.** On a Preview deployment, `FAKE_GGLEAP=1` serves the same fake at `/api/fake-ggleap`. Two things to know there:
+
+- **Each server process has its own memory.** Data can differ from one request to the next, and it starts over when a process restarts.
+- **The control routes are open** to anyone who can open the Preview. That is accepted: the fake holds only invented data, and the app refuses to start with `FAKE_GGLEAP=1` in production.
 
 In a test, skip the server:
 

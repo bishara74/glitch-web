@@ -12,9 +12,10 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "test:e2e": "playwright test",
     "fake:ggleap": "tsx tools/fake-ggleap/server.ts",
-    "check": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test"
+    "check": "pnpm run --workspace-concurrency=4 --aggregate-output --reporter=append-only \"/^(lint|typecheck|format:check|test)$/\""
   },
   "dependencies": {
     "next": "16.5.3",

@@ -71,12 +71,15 @@ const serverSchema = z.object({
     .optional(),
 });
 
+/** Every variable the app reads. The browser tests check that they set all of them. */
+export const serverEnvNames = Object.keys(serverSchema.shape);
+
 export type ServerEnv = z.output<typeof serverSchema>;
 
 /** Trims what pasting adds; an empty value counts as missing. */
 function clean(source: Source): Source {
   return Object.fromEntries(
-    Object.keys(serverSchema.shape).map((name) => [name, source[name]?.trim() || undefined]),
+    serverEnvNames.map((name) => [name, source[name]?.trim() || undefined]),
   );
 }
 

@@ -51,7 +51,7 @@ const samples: {
   "sessions/get-user-sessions": () => ({ UserUuid: fakeIds.testUser }),
   "coins/all-balances": () => ({}),
   "coins/balance": () => ({ "UserUuids[]": [fakeIds.testUser] }),
-  "user-groups/list": () => ({}),
+  "user-groups/list_v2": () => ({}),
   "user-groups/apply-free-group": () => ({
     UserUuids: [fakeIds.testUser],
     UserGroupUuid: fakeIds.group(2),

@@ -11,7 +11,16 @@ export const testEnv = {
   GGLEAP_BASE_URL: "http://localhost:4010",
   GGLEAP_AUTH_TOKEN: "test-only-ggleap-token",
   JOB_SECRET: "test-only-job-secret-not-a-real-one",
+  // Optional ones too: a gap would be filled from the shell or `.env.local`.
+  OWNER_EMAILS: "",
+  FAKE_GGLEAP: "0",
+  VERCEL_ENV: "",
 } as const;
+
+function isOnThisComputer(address: string | undefined): boolean {
+  if (!address || !URL.canParse(address)) return false;
+  return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname);
+}
 
 /**
  * The environment for the tests' web server. With SUPABASE_LOCAL=1 a local
@@ -20,6 +29,10 @@ export const testEnv = {
  */
 export function webServerEnv(source: Record<string, string | undefined>): Record<string, string> {
   if (source.SUPABASE_LOCAL !== "1") return { ...testEnv };
+  if (!isOnThisComputer(source.NEXT_PUBLIC_SUPABASE_URL)) {
+    // Names only: the address and the keys may be real.
+    throw new Error("With SUPABASE_LOCAL=1, NEXT_PUBLIC_SUPABASE_URL must be on this computer.");
+  }
   // Empty, not left out: Next.js would fill a gap from `.env.local`.
   return {
     ...testEnv,

@@ -487,25 +487,17 @@ const coinBalanceRequest = z.strictObject({
 /** GUESS (S3): a customer without coins may be missing from the map, which means 0. */
 const coinBalanceResponse = z.object({ Balances: z.record(z.string(), z.number()) });
 
-/** ggLeap wraps some group settings as `{ HasValue, Value }`. */
-const optionalNumber = z.object({ HasValue: z.boolean(), Value: z.number().nullish() });
-
-/** The spec marks user-groups/list as deprecated in favour of list_v2. */
-const userGroupsRequest = z.strictObject({
-  ChangeToGrossTotalPrices: queryFlag.optional(),
-  IncludeShared: queryFlag.optional(),
-});
+// From user-groups/list_v2. The spec marks user-groups/list as deprecated.
 export const userGroupSchema = z.object({
   GroupUuid: id,
   Name: z.string(),
   Description: z.string().nullish(),
-  /** Only a free group can be given with apply-free-group. */
-  IsFree: z.boolean(),
-  IsPaid: flag,
+  /** Only a group that is not paid can be given with apply-free-group. */
+  IsPaid: z.boolean(),
   UserCount: z.number().nullish(),
   /** GUESS (S7): percent (5 means 5%) and not a fraction. */
-  ProductDiscountRate: optionalNumber.nullish(),
-  OfferDiscountRate: optionalNumber.nullish(),
+  ProductDiscountRate: z.number().nullish(),
+  OfferDiscountRate: z.number().nullish(),
 });
 const userGroupsResponse = z.object({ Groups: z.array(userGroupSchema) });
 
@@ -634,7 +626,7 @@ export const endpoints = {
   },
   "coins/all-balances": { method: "GET", request: noInput, response: allCoinBalancesResponse },
   "coins/balance": { method: "GET", request: coinBalanceRequest, response: coinBalanceResponse },
-  "user-groups/list": { method: "GET", request: userGroupsRequest, response: userGroupsResponse },
+  "user-groups/list_v2": { method: "GET", request: noInput, response: userGroupsResponse },
   "user-groups/apply-free-group": {
     method: "POST",
     request: applyFreeGroupRequest,

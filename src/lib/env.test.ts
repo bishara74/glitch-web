@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testEnv, webServerEnv } from "../../tests/e2e/test-env";
-import { parseServerEnv } from "./env";
+import { parseServerEnv, serverEnvNames } from "./env";
 
 const valid = {
   NEXT_PUBLIC_SITE_URL: "https://site.example.test",
@@ -146,6 +146,43 @@ describe("webServerEnv, the values the browser tests start the server with", () 
     SUPABASE_SECRET_KEY: "from-the-shell",
     GGLEAP_AUTH_TOKEN: "from-the-shell",
   };
+
+  it("covers every variable the app knows, so none comes from a shell or an env file", () => {
+    expect(Object.keys(testEnv).sort()).toEqual([...serverEnvNames].sort());
+  });
+
+  it.each(["http://localhost:54321", "http://127.0.0.1:54321", "http://[::1]:54321"])(
+    "accepts the local Supabase address %s",
+    (NEXT_PUBLIC_SUPABASE_URL) => {
+      const env = webServerEnv({ ...shell, NEXT_PUBLIC_SUPABASE_URL, SUPABASE_LOCAL: "1" });
+      expect(env).toMatchObject({ NEXT_PUBLIC_SUPABASE_URL });
+    },
+  );
+
+  it.each([
+    "https://leak.supabase.co",
+    "http://localhost.leak.test",
+    "http://localhost@leak.test",
+    "leak",
+    "",
+    undefined,
+  ])("refuses the Supabase address %j without printing a value", (address) => {
+    const source = {
+      NEXT_PUBLIC_SUPABASE_URL: address,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "leak-publishable",
+      SUPABASE_SECRET_KEY: "leak-secret",
+      SUPABASE_LOCAL: "1",
+    };
+    let error: unknown;
+    try {
+      webServerEnv(source);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).toContain("NEXT_PUBLIC_SUPABASE_URL must be on this computer");
+    expect(`${String(error)} ${JSON.stringify(error)}`).not.toContain("leak");
+  });
 
   it.each([undefined, "", "0", "true"])("ignores the shell when SUPABASE_LOCAL is %j", (flag) => {
     expect(webServerEnv({ ...shell, SUPABASE_LOCAL: flag })).toEqual(testEnv);

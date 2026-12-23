@@ -88,20 +88,19 @@ export const customerEndpoints = {
     return { Users: items.map(describeUser), PaginationToken: next };
   }),
 
-  ...define("user-groups/list", (_input, { state }) => ({
+  ...define("user-groups/list_v2", (_input, { state }) => ({
     Groups: state.groups.map((group) =>
       alsoInSpec(
         {
           GroupUuid: group.uuid,
           Name: group.name,
           Description: "",
-          IsFree: true,
           IsPaid: false,
           UserCount: state.users.filter((user) => user.groupUuid === group.uuid).length,
-          ProductDiscountRate: { HasValue: true, Value: group.productDiscount },
-          OfferDiscountRate: { HasValue: true, Value: group.playDiscount },
+          ProductDiscountRate: group.productDiscount,
+          OfferDiscountRate: group.playDiscount,
         },
-        { CenterUuid: fakeIds.center, MembershipTermsInfoMap: {}, MembershipTermsInfoMapV2: {} },
+        { MembershipTermsInfoMapV2: {} },
       ),
     ),
   })),
