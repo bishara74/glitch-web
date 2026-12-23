@@ -49,8 +49,9 @@ export function useModal(open: boolean, close: () => void): Modal {
       close();
     },
     onClose(event) {
-      // Browsers may close it without asking, on a second Escape for example.
-      if (event.target === ref.current && open) close();
+      // Browsers may close it without asking, on a second Escape for example. The event comes late:
+      // by then it can be open again.
+      if (event.target === ref.current && open && !ref.current?.open) close();
     },
     onKeyDown(event) {
       if (event.key === "Tab" && ref.current) keepInside(event, ref.current);

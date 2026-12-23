@@ -27,13 +27,13 @@ export function Segmented<Value extends string>({
   const name = useId();
   return (
     <fieldset
-      className={`flex min-w-0 gap-1 bg-surface-raised p-1 ${cut("sm", { ring: "within" })} ${className}`}
+      className={`flex min-w-0 flex-wrap gap-1 bg-surface-raised p-1 ${cut("sm", { ring: "within" })} ${className}`}
     >
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <label
           key={option.value}
-          className="type-ui press selectable relative grid min-h-11 min-w-0 flex-1 cursor-pointer place-items-center px-3 py-1 text-center font-semibold text-ink-muted hover:text-ink has-checked:bg-white has-checked:text-on-amber has-[:focus-visible:not(:checked)]:inset-ring-2 has-[:focus-visible:not(:checked)]:inset-ring-ink"
+          className="type-ui press selectable relative grid min-h-11 min-w-min flex-1 cursor-pointer place-items-center px-2 py-1 text-center font-semibold text-ink-muted hover:text-ink has-checked:bg-white has-checked:text-on-amber has-[:focus-visible:not(:checked)]:inset-ring-2 has-[:focus-visible:not(:checked)]:inset-ring-ink"
         >
           <input
             type="radio"
@@ -43,6 +43,12 @@ export function Segmented<Value extends string>({
             onChange={() => onChange(option.value)}
             onClick={() => {
               if (clearable && value === option.value) onChange(null);
+            }}
+            // Browsers ignore Space on a chosen radio button, so a keyboard could not clear it.
+            onKeyUp={(event) => {
+              if (event.key !== " " || !clearable || value !== option.value) return;
+              event.preventDefault();
+              onChange(null);
             }}
             className="absolute inset-0 cursor-pointer opacity-0"
           />

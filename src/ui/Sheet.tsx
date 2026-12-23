@@ -17,14 +17,17 @@ interface SheetProps {
   children: ReactNode;
 }
 
-/** Slides up from the bottom of the screen. Only its middle scrolls. */
+/**
+ * Slides up from the bottom of the screen. Only its middle scrolls, until large text or a keyboard
+ * leaves too little room for that: then all of it does.
+ */
 export function Sheet({ open, onClose, title, closeLabel, footer, children }: SheetProps) {
   const titleId = useId();
   const modal = useModal(open, onClose);
   useKeyboardRoom(modal.ref, open);
   return (
     <dialog {...modal} aria-labelledby={titleId} data-surface="" className="sheet">
-      <div className="flex max-h-[inherit] flex-col bg-surface text-ink">
+      <div className="flex max-h-[inherit] flex-col overflow-y-auto bg-surface text-ink">
         <span aria-hidden="true" className="mt-2.5 mb-1.5 h-1 w-10 flex-none self-center bg-line" />
         <header className="flex flex-none flex-wrap items-center justify-between gap-x-3 px-4 pt-1">
           <h2 id={titleId} className="type-sheet-title">

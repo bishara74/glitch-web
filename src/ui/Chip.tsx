@@ -42,7 +42,10 @@ interface RemovableStationProps {
   onRemove: () => void;
 }
 
-/** A picked station that a press takes off the list. */
+/**
+ * A picked station that a press takes off the list. The button goes away with it, so `onRemove`
+ * should move focus to the next station, or to the list when none is left.
+ */
 export function RemovableStationChip({ number, removeLabel, onRemove }: RemovableStationProps) {
   return (
     <button

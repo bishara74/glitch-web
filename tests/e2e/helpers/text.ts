@@ -26,6 +26,30 @@ export async function lostText(page: Page, root = "body"): Promise<string[]> {
     const start = document.querySelector(selector);
     if (!start) throw new Error(`Nothing on the page matches ${selector}`);
 
+    // Such text sits in a 1px box on purpose.
+    const forScreenReaders = (element: Element) => {
+      for (let box: Element | null = element; box; box = box.parentElement) {
+        const { width, height } = box.getBoundingClientRect();
+        if (width <= 1 && height <= 1) return true;
+      }
+      return false;
+    };
+
+    // What a scrolling box leaves in view of a line. Boxes that hold both lines move them together.
+    const inView = (line: Line, other: Line): Line => {
+      const seen = { ...line };
+      for (let box = line.node.parentElement; box; box = box.parentElement) {
+        if (box.contains(other.node)) break;
+        if (!/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+        const area = box.getBoundingClientRect();
+        seen.top = Math.max(seen.top, area.top);
+        seen.bottom = Math.min(seen.bottom, area.bottom);
+        seen.left = Math.max(seen.left, area.left);
+        seen.right = Math.min(seen.right, area.right);
+      }
+      return seen;
+    };
+
     const lines: Line[] = [];
     const walker = document.createTreeWalker(start, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
@@ -34,6 +58,7 @@ export async function lostText(page: Page, root = "body"): Promise<string[]> {
       if (!(node instanceof Text) || !node.data.trim() || !parent) continue;
       if (parent.closest("script, style, noscript")) continue;
       if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      if (forScreenReaders(parent)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const box of range.getClientRects()) {
@@ -85,7 +110,12 @@ export async function lostText(page: Page, root = "body"): Promise<string[]> {
         if (a.node === b.node) continue;
         const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (across > 2 && down > 2) problems.add(`overlap: ${a.text} | ${b.text}`);
+        if (across <= 2 || down <= 2) continue;
+        const [seenA, seenB] = [inView(a, b), inView(b, a)];
+        const together =
+          Math.min(seenA.right, seenB.right) - Math.max(seenA.left, seenB.left) > 2 &&
+          Math.min(seenA.bottom, seenB.bottom) - Math.max(seenA.top, seenB.top) > 2;
+        if (together) problems.add(`overlap: ${a.text} | ${b.text}`);
       }
     });
     return [...problems];

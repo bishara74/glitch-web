@@ -8,7 +8,7 @@ export function Skeleton({ className = "" }: { className?: string }) {
 /** Holds the blocks and tells screen readers once that something is loading. */
 export function Loading({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="status" aria-busy="true">
+    <div role="status">
       <span className="sr-only">{label}</span>
       {children}
     </div>

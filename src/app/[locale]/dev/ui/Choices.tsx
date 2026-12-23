@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Chip, RemovableStationChip, StationChip } from "@/ui/Chip";
 import { Segmented } from "@/ui/Segmented";
 import { Stepper } from "@/ui/Stepper";
@@ -13,7 +14,7 @@ export function Filters({ text }: { text: Copy["segmented"] }) {
   const [device, setDevice] = useState<"pc" | "ps5" | null>("pc");
   const [zone, setZone] = useState<"regular" | "vip" | null>(null);
   return (
-    <div className="flex max-w-90 gap-2">
+    <div className="flex max-w-90 flex-wrap gap-2">
       <Segmented
         label={text.device}
         options={[
@@ -23,7 +24,7 @@ export function Filters({ text }: { text: Copy["segmented"] }) {
         value={device}
         onChange={setDevice}
         clearable
-        className="flex-1"
+        className="flex-[1_1_8.5rem]"
       />
       <Segmented
         label={text.zone}
@@ -34,7 +35,7 @@ export function Filters({ text }: { text: Copy["segmented"] }) {
         value={zone}
         onChange={setZone}
         clearable
-        className="flex-1"
+        className="flex-[1_1_8.5rem]"
       />
     </div>
   );
@@ -67,8 +68,23 @@ export function Times({ text }: { text: Copy["chip"] }) {
 
 export function PickedStations({ text }: { text: Copy["chip"] }) {
   const [picked, setPicked] = useState(["20", "21", "22"]);
+  const list = useRef<HTMLDivElement>(null);
+
+  function remove(number: string) {
+    const next = picked.indexOf(number);
+    flushSync(() => setPicked(picked.filter((other) => other !== number)));
+    const buttons = list.current?.querySelectorAll("button") ?? [];
+    (buttons[Math.min(next, buttons.length - 1)] ?? list.current)?.focus();
+  }
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      ref={list}
+      role="group"
+      aria-label={text.picked}
+      tabIndex={-1}
+      className="flex flex-wrap items-center gap-2"
+    >
       <StationChip number="07" />
       <StationChip number="P6" />
       <span aria-hidden="true" className="mx-2 h-8 w-0.5 bg-metal" />
@@ -77,7 +93,7 @@ export function PickedStations({ text }: { text: Copy["chip"] }) {
           key={number}
           number={number}
           removeLabel={`${text.remove} ${number}`}
-          onRemove={() => setPicked(picked.filter((other) => other !== number))}
+          onRemove={() => remove(number)}
         />
       ))}
     </div>

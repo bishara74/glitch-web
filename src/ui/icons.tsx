@@ -57,12 +57,12 @@ export function PlusIcon(props: IconProps) {
   );
 }
 
-/** Three signal bars with a line through them. */
+/** Signal bars, with a cross where the strongest should be. */
 export function OfflineIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M5 20v-5M12 20V10M19 20V5" />
-      <path d="M3 3l18 18" />
+      <path d="M4 20v-5M11 20V9M18 20v-4" />
+      <path d="M15 5l6 6M21 5l-6 6" />
     </Icon>
   );
 }

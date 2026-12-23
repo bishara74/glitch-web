@@ -2,7 +2,7 @@ import type { Locale } from "@/i18n/locales";
 
 /* Words for the dev page only, taken from the canvas where it has them. */
 const ar = {
-  title: "قطع الواجهة",
+  title: "قطع الموقع",
   intro: "كل شاشة بتنبني من هدول. جرّبهم بالماوس وبالكيبورد.",
   sections: {
     button: "الأزرار",
@@ -29,7 +29,12 @@ const ar = {
     account: "حسابي",
   },
   segmented: { device: "نوع الجهاز", zone: "نوع المكان", regular: "عادي" },
-  chip: { taken: "، محجوز", remove: "شيل المحطة", times: "بتبلّش الساعة" },
+  chip: {
+    taken: "، محجوز",
+    remove: "شيل المحطة",
+    picked: "المحطات اللي اخترتها",
+    times: "بتبلّش الساعة",
+  },
   stepper: {
     label: "المدة",
     less: "أقل",
@@ -79,7 +84,7 @@ type Words<T> = {
 export type Copy = Words<typeof ar>;
 
 const en: Copy = {
-  title: "Interface pieces.",
+  title: "The pieces.",
   intro: "Every screen is built from these. Try them with a mouse and with a keyboard.",
   sections: {
     button: "Buttons",
@@ -106,7 +111,7 @@ const en: Copy = {
     account: "My account",
   },
   segmented: { device: "Device", zone: "Zone", regular: "Regular" },
-  chip: { taken: ", taken", remove: "Remove station", times: "Starts at" },
+  chip: { taken: ", taken", remove: "Remove station", picked: "Your stations", times: "Starts at" },
   stepper: {
     label: "How long",
     less: "Shorter",
