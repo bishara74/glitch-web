@@ -116,10 +116,6 @@ describe("GET /api/map/state", () => {
     expect(await answers[0]?.text()).toBe("");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalledTimes(1);
-
-    // Nobody waits for a failure to pass.
-    fetchMock.mockImplementation(database.works);
-    expect((await ask(1))[0]?.status).toBe(200);
   });
 
   it.each(["refuses", "talksNonsense"] as const)("answers 503 when it %s", async (fault) => {
@@ -127,6 +123,10 @@ describe("GET /api/map/state", () => {
     const [answer] = await ask(1);
     expect(answer?.status).toBe(503);
     expect(JSON.stringify(logged.mock.calls)).not.toContain(testEnv.SUPABASE_SECRET_KEY);
+
+    // Nobody waits for a failure to pass.
+    fetchMock.mockImplementation(database.works);
+    expect((await ask(1))[0]?.status).toBe(200);
   });
 
   it("asks nothing while a page is being prerendered", async () => {
