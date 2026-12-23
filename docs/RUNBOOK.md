@@ -73,7 +73,24 @@ Every 30 seconds the database calls the app at `/api/jobs/tick`, and the app doe
 
 `app_url` must be the final address, not one that sends visitors on to another (for example from `<our-domain>` to `www.<our-domain>`). The database would follow, but its POST turns into a GET on the way, and the app refuses that.
 
-In Supabase's Data API settings, **Exposed schemas** must never include `vault`, `net`, `cron` or `private`.
+**Check before the site opens**
+
+Anyone can read the publishable key in the site's code. The Data API must therefore never serve the places where the job secret is kept.
+
+1. In Supabase, open the **Data API** settings.
+2. Look at **Exposed schemas**. `vault`, `net`, `cron` and `private` must not be there, now or later.
+3. If `graphql_public` is there, take it out. The app doesn't use it.
+4. Save.
+5. Run this in PowerShell, on one line. Put in your own `<project-ref>` and `<publishable-key>`:
+
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" -H "apikey: <publishable-key>" -H "Accept-Profile: net" "https://<project-ref>.supabase.co/rest/v1/http_request_queue?limit=1"
+   ```
+
+6. The answer must be `406`: the Data API refuses that schema.
+7. Run it again three times, with `vault`, `cron` and `private` in place of `net`. Each answer must be `406`.
+
+`401` means the key is wrong, and `000` means the address is wrong. Neither proves anything, so correct it and run it again. Any other answer means the schema may be open: don't open the site, and go back to step 2.
 
 **Is it running?** Run this in the SQL Editor:
 
