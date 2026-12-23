@@ -46,6 +46,9 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 
+# our screens beside the approved pictures
+/design-compare/
+
 # ggLeap spike output may contain customer data or tokens
 /fixtures/ggleap/raw-private/
 
