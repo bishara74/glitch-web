@@ -64,8 +64,8 @@ test.describe("signing in", { tag: "@supabase" }, () => {
   test.afterEach(async () => deleteTestUser(user));
 
   test("gives a profile and a session that survives a reload", async ({ page }) => {
-    await signIn(page, user, "/en?from=callback");
-    expect(page.url()).toBe(`${siteAddress()}/en?from=callback`);
+    await signIn(page, user, "/en?from=callback&name=%D8%B1");
+    expect(page.url()).toBe(`${siteAddress()}/en?from=callback&name=%D8%B1`);
 
     const profiles = await queryStack(
       "select full_name, role::text from public.profiles where id = $1",
@@ -81,6 +81,19 @@ test.describe("signing in", { tag: "@supabase" }, () => {
     );
     expect(await page.evaluate(() => document.cookie)).not.toContain("auth-token");
   });
+
+  for (const [locale, title] of [
+    ["ar", "اختار محطتك"],
+    ["en", "Pick your station."],
+  ] as const) {
+    test(`lands on the home page in the person's language: ${locale}`, async ({ page }) => {
+      await queryStack("update public.profiles set locale = $2 where id = $1", [user.id, locale]);
+      await signIn(page, user);
+      expect(page.url()).toBe(`${siteAddress()}/${locale}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      expect(await personBehind((await savedSession(page.context()))?.session)).toBe(user.id);
+    });
+  }
 
   test("renews a session that ran out, on the next page load", async ({ page }) => {
     await signIn(page, user);

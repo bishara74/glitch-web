@@ -1,12 +1,27 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { refreshSession } from "@/server/db/session";
+import { type NextRequest, NextResponse } from "next/server";
+import { brokenAddress, isBroken, withLocale } from "./i18n/withLocale";
+import { refreshSession } from "./server/db/session";
 
-// T-004 adds the language handling: its response goes in where `NextResponse.next()` is now.
-export function proxy(request: NextRequest): Promise<NextResponse> {
-  return refreshSession(request, NextResponse.next());
+/* Addresses without a language: the API, sign-in, the short links and files. */
+const noLanguage = /^\/(?:api|auth|b)(?:\/|$)|^\/_(?:next|vercel)\/|\.[^/]+$/;
+
+/* Every page gets its session renewed. The addresses of noLanguage pass with their cookies untouched. */
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const { pathname } = request.nextUrl;
+  if (isBroken(pathname)) {
+    return noLanguage.test(pathname)
+      ? new NextResponse("Not found", { status: 404 })
+      : brokenAddress(request);
+  }
+  if (noLanguage.test(pathname)) return NextResponse.next();
+  return refreshSession(request, withLocale(request));
 }
 
 export const config = {
-  // Pages, server actions and /auth. Not /api, which has no session, nor files.
-  matcher: ["/((?!api/|_next/|.*\\.[a-z0-9]+$).*)"],
+  matcher: [
+    // All but the addresses of noLanguage. Next.js reads this list as text, so it repeats them.
+    "/((?!(?:api|auth|b)(?:/|$)|_next/|_vercel/|.*\\.[^/]+$).*)",
+    // Any address with a "%", to catch the broken ones.
+    "/(.*%.*)",
+  ],
 };
