@@ -98,3 +98,7 @@ One or two lines each, newest last.
 - 2026-12-23 · Design comparison (`pnpm design:compare`, `tests/design/`): a tool for looking and measuring, not a CI check, because fonts are drawn differently on each system. `sharp` reads and writes the pictures; Next already brought the same version.
 - 2026-12-23 · T-014: the short zone names on the map ("VIP 1", "PC عادي") are in the message files, `map.zoneNames`, by zone id. The longer names for sentences still come from the `zones` table.
 - 2026-12-23 · T-014: `geometry.source.test.ts` runs the script in `docs/design/Map.dc.html` and compares every number of the map with it. A change to either one alone fails the test.
+- 2026-12-23 · T-015: colours that only the floor map uses are `--map-*` variables in their own block of `tokens.css`, outside the theme, because the theme's colours must equal `tokens.json`. `src/styles/map.css` gives each look its colours.
+- 2026-12-23 · T-015: the Arabic tag of a booked room lets its time range run with the sentence, as in the approved picture, and so does not use `formatTimeRange`. The plan (section 9) keeps ranges left to right; the developer decides.
+- 2026-12-23 · T-015: a room's status tag stands beside its button, not inside as in the design's source: inside, its words count as the button's visible label and axe finds a mismatch with the name.
+- 2026-12-23 · T-015: a station that others took meanwhile shows as booked or playing even while it is in the customer's selection, as in the design's source.
