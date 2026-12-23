@@ -57,6 +57,15 @@ The design in `docs/design/` wins over any skill, and the app must match it exac
 
 GitHub is the record: every task is one pull request with its ID in the branch name. Look at the merged and open pull requests, the branches and `docs/DECISIONS.md` before you plan. Don't trust your memory of an earlier session.
 
+## The Codex team
+
+The developer may also run a Codex orchestrator on this repository. Its branches start with `cx/`.
+
+- Before you start a task, look for a `cx/` branch or draft pull request with its ID. If there is one, the task is theirs.
+- Read comments that start with `Codex review:` on open pull requests before you merge. Check each point yourself, pass on what is right, and answer in one line where it is wrong.
+- When a `cx/` pull request is marked ready, `qa` reviews it like any other, and you merge it.
+- You lead, unless the developer says Codex leads now. Then finish what is running, merge nothing, and stop.
+
 ## When you finish
 
 Tell the developer in plain words what works now, how to see it, what is missing and why, and what you need from them.
