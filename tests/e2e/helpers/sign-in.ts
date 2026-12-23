@@ -86,7 +86,7 @@ export async function codeFromGoogle(context: BrowserContext, user: TestUser): P
   if (!flow) throw new Error("Supabase kept no record of the sign-in");
 
   await context.addCookies(
-    [...cookies].map(([name, value]) => ({ name, value, url: siteAddress() })),
+    [...cookies].map(([name, value]) => ({ name, value, url: siteAddress(), httpOnly: true })),
   );
   return flow.auth_code;
 }
