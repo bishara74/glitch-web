@@ -1,0 +1,40 @@
+# The secret scan's rules: all of gitleaks' own, plus two it lacks.
+title = "GLITCH"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret key: it opens the whole database, past every access rule."
+regex = '''sb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "postgres-address-with-password"
+description = "Postgres address with a password in it."
+# Runs to the last @, so an unescaped @ in a password cannot hide the real host.
+regex = '''(?i)postgres(?:ql)?(?:\+\w+)?://[^\s:/@'"`]*:[^\s'"`]+@[^\s'"`]+'''
+keywords = ["postgres"]
+
+[[rules.allowlists]]
+description = "Databases on this computer. A list of hosts or a host= in the query is not allowed."
+regexTarget = "match"
+regexes = [
+  '''(?i)^postgres(?:ql)?(?:\+\w+)?://[^\s@]*@(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/)\];}>\\][^?,@]*)?(?:\?sslmode=\w+)?[,.]?$''',
+]
+
+[[rules.allowlists]]
+description = "The password is a ${VARIABLE}, so none is written down."
+regexTarget = "match"
+regexes = ['''(?i)^postgres(?:ql)?(?:\+\w+)?://[^\s:/@]*:\$\{\w+\}@[^\s@]*$''']
+
+[[rules.allowlists]]
+description = "Made-up addresses that prove the database tests refuse any other computer."
+condition = "AND"
+regexTarget = "match"
+paths = ['''^src/server/db/testing/local-address\.test\.ts$''']
+regexes = [
+  '''^postgresql://(?:postgres|localhost):hunter2@(?:db\.example\.com|localhost\.example\.com|127\.0\.0\.2)[:/]''',
+  '''^postgresql://u:p@localhost/db\?host=db\.example\.com$''',
+]
