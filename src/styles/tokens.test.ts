@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import design from "../../docs/design/tokens.json";
 import { canvasStyles } from "../app/[locale]/dev/tokens/canvasStyles";
-import { cssFor } from "./testing";
+import { cssFor, fontsIn } from "./testing";
 
 const css = readFileSync("src/styles/tokens.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -52,11 +52,10 @@ function pixels(value: string | undefined): string | undefined {
 async function typeStyle(className: string, lang: "ar" | "en" = "ar") {
   const built = await cssFor([className]);
   const rule = built.split(`.${className} {`)[1]?.split(/\n {2}\}/)[0] ?? "";
-  const [both = "", english = ""] = rule.split("&:where(:lang(en)) {");
+  // In English the :lang(en) parts join in where they stand, as the browser applies them.
+  const applied = lang === "en" ? rule : rule.replace(/&:where\(:lang\(en\)\) \{[^}]*\}/g, "");
   const set: Record<string, string> = {};
-  for (const [, name = "", value = ""] of (lang === "en" ? both + english : both).matchAll(
-    /([a-z-]+): ([^;]+);/g,
-  )) {
+  for (const [, name = "", value = ""] of applied.matchAll(/([a-z-]+): ([^;]+);/g)) {
     set[name] = value;
   }
   return {
@@ -157,50 +156,91 @@ describe("type styles equal docs/design/tokens.json", () => {
   });
 });
 
-describe("sizes from the canvas", () => {
-  const canvas = ["Main-phone", "Desktop", "Map"]
-    .map((name) => readFileSync(`docs/design/${name}.dc.html`, "utf8"))
-    .join("\n");
+describe("type styles from the canvas", () => {
+  const inDesign = ["Main-phone", "Desktop", "Map"].flatMap((name) =>
+    fontsIn(readFileSync(`docs/design/${name}.dc.html`, "utf8")),
+  );
 
-  it("shows each one on the token page", () => {
-    const fromDesign = design.type.groups.flatMap((group) => group.styles).map(({ name }) => name);
-    const names = Object.keys(root)
-      .map((name) => /^--type-(.+)$/.exec(name)?.[1] ?? "")
-      .filter((name) => name && !/-leading(-en)?$/.test(name) && !fromDesign.includes(name));
-    expect(names).toEqual(canvasStyles.map(({ name }) => name));
+  it("has one style for every font value of the three sources", () => {
+    expect(inDesign.length).toBeGreaterThan(80);
+    const listed = canvasStyles.flatMap(({ sources }) => sources);
+    expect([...listed].sort()).toEqual([...new Set(inDesign)].sort());
   });
 
-  /* The canvas names its fonts F.h (headlines) and F.b (text), and slants headlines with F.hs. */
+  it("shows each size on the token page", () => {
+    const fromDesign = design.type.groups.flatMap((group) => group.styles).map(({ name }) => name);
+    const names = Object.keys(root)
+      .map((name) => /^--(type-.+)$/.exec(name)?.[1] ?? "")
+      .filter((name) => name && !/-leading(-en)?$/.test(name))
+      .filter((name) => !fromDesign.includes(name.replace("type-", "")));
+    expect(names.sort()).toEqual(canvasStyles.map(({ className }) => className).sort());
+  });
+
+  /* F.h, F.b and F.sw of the canvas. F.sw is F.b for the words on the switch, which are in the
+     other language and carry its lang. */
   const fonts = {
-    ar: { headline: "ar-display", text: "ar-text", slant: "normal" },
-    en: { headline: "display", text: "ui", slant: "italic" },
+    ar: { "F.h": "ar-display", "F.b": "ar-text", "F.sw": "ar-text", slant: "normal" },
+    en: { "F.h": "display", "F.b": "ui", "F.sw": "ui", slant: "italic" },
   };
 
-  const cases = canvasStyles.flatMap((style) => [
-    { ...style, lang: "ar" as const },
-    { ...style, lang: "en" as const },
-  ]);
+  function look(source: string, lang: "ar" | "en") {
+    const [, slant, weight, size, leading, face = ""] =
+      /^(?:(\S+) )?(\d{3}) (\d+px)\/(\S+) (.+)$/.exec(source) ?? [];
+    const named = /^\{\{(F\.(?:h|b|sw))\}\}$/.exec(face)?.[1];
+    const written = face.startsWith("'Chakra") ? "ui" : "ar-text";
+    return {
+      family: named === "F.h" || named === "F.b" || named === "F.sw" ? fonts[lang][named] : written,
+      size,
+      leading: leading === "{{F.hl}}" ? { ar: "1.5", en: "1" }[lang] : leading,
+      slant: slant === "{{F.hs}}" ? fonts[lang].slant : (slant ?? "normal"),
+      weight,
+    };
+  }
 
-  it.each(cases)("$className in $lang", async ({ name, className, size, sizeEn, source, lang }) => {
-    expect(canvas).toContain(`font: ${source}`);
-    if (!sizeEn) expect(source).toContain(` ${size} `.trimStart());
+  const cases = canvasStyles.flatMap(({ className, sources }) =>
+    sources.flatMap((source) => [
+      { className, source, lang: "ar" as const },
+      { className, source, lang: "en" as const },
+    ]),
+  );
 
-    const [expectedSize, expectedLeading] = ((lang === "en" && sizeEn) || size).split("/");
-    // Seat chips stay in Chakra Petch in Arabic too, as on the phone (docs/DECISIONS.md).
-    const chakra = source.includes("Chakra") || name === "number-chip-lg";
-    const text = source.endsWith("{{F.h}}") ? fonts[lang].headline : fonts[lang].text;
+  it.each(cases)("$className in $lang is $source", async ({ className, source, lang }) => {
     expect(await typeStyle(className, lang)).toEqual({
-      family: chakra ? "ui" : text,
-      size: expectedSize,
-      leading: expectedLeading,
-      slant: source.startsWith("{{F.hs}}") ? fonts[lang].slant : "normal",
-      weight: /(?:^| )(\d{3}) /.exec(source)?.[1],
-      tracking: name === "hero" && lang === "en" ? "-0.01em" : "normal",
+      ...look(source, lang),
+      tracking: className === "type-hero" ? "-0.01em" : "normal",
     });
   });
 
-  it("takes the desktop headline's line height from each language", () => {
-    expect(canvas).toMatch(/hs: 'normal', hl: '1\.5'.*hs: 'italic', hl: '1'/);
+  it("gives no two styles the same look in both languages", () => {
+    const looks = canvasStyles.map(({ sources }) =>
+      JSON.stringify([look(sources[0], "ar"), look(sources[0], "en")]),
+    );
+    expect(new Set(looks).size).toBe(looks.length);
+  });
+
+  it("takes the desktop headline's line height and spacing from the canvas", () => {
+    const desktop = readFileSync("docs/design/Desktop.dc.html", "utf8");
+    expect(desktop).toMatch(/hs: 'normal', hl: '1\.5'.*hs: 'italic', hl: '1'/);
+    expect(desktop).toMatch(/\{\{F\.hl\}\} \{\{F\.h\}\}; letter-spacing: -0\.01em/);
+  });
+
+  it("lets the smaller link win on a quiet button", async () => {
+    const built = await cssFor(["type-link-sm", "type-link"]);
+    expect(built.indexOf(".type-link-sm {")).toBeGreaterThan(built.indexOf(".type-link {"));
+  });
+
+  it("lets font-ui set the PC username in Chakra Petch, as the canvas does", async () => {
+    const built = await cssFor(["type-input", "font-ui"]);
+    expect(built.indexOf(".font-ui {")).toBeGreaterThan(built.indexOf(".type-input {"));
+  });
+});
+
+describe("the logos", () => {
+  it.each(["mark", "wordmark-ar", "wordmark-en"])("glitch-%s is the design's file", (name) => {
+    const [app, approved] = ["src/ui/logo", "docs/design/logo"].map((folder) =>
+      readFileSync(`${folder}/glitch-${name}.svg`, "utf8"),
+    );
+    expect(app).toBe(approved);
   });
 });
 

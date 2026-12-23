@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createFakeServer } from "../../tools/fake-ggleap/node-server";
 import { queryStack, siteAddress } from "./helpers/sign-in";
 import { testEnv } from "./test-env";
 
@@ -27,8 +28,17 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
 
   const removeSecrets = () =>
     queryStack("delete from vault.secrets where name in ('app_url', 'job_secret')", []);
-  test.beforeEach(removeSecrets);
-  test.afterEach(removeSecrets);
+  // The app looks for ggLeap here (test-env.ts), and the live job asks it for every PC and console.
+  const ggleap = createFakeServer();
+  test.beforeEach(async () => {
+    await removeSecrets();
+    const { hostname, port } = new URL(testEnv.GGLEAP_BASE_URL);
+    await new Promise<void>((resolve) => ggleap.listen(Number(port), hostname, resolve));
+  });
+  test.afterEach(async () => {
+    ggleap.close();
+    await removeSecrets();
+  });
 
   test("Postgres posts every 30 seconds and the app answers 200", async () => {
     test.setTimeout(150_000);
@@ -59,8 +69,11 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
     console.log("Answers to Postgres:", JSON.stringify(seen));
     for (const { status_code, content } of seen) {
       expect(status_code).toBe(200);
-      const job = { name: "clock", ok: true, ms: expect.any(Number) as unknown, calls: 0 };
-      expect(JSON.parse(content)).toEqual({ status: "done", jobs: [job] });
+      const ms = expect.any(Number) as unknown;
+      const clock = { name: "clock", ok: true, ms, calls: 0 };
+      // It asks ggLeap at every tick while the center is open, and less often at night.
+      const live = { name: "live", ok: true, ms, calls: expect.any(Number) as unknown };
+      expect(JSON.parse(content)).toEqual({ status: "done", jobs: [clock, live] });
     }
     const gaps = seen.slice(1).map(({ at }, i) => at - (seen[i]?.at ?? 0));
     for (const gap of gaps) {

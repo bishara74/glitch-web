@@ -5,9 +5,7 @@ import type { Box } from "./glyphs";
  * top left corner of the plate.
  */
 
-export type Shape =
-  | ({ kind: "rect" } & Box)
-  | { kind: "path"; d: string };
+export type Shape = ({ kind: "rect" } & Box) | { kind: "path"; d: string };
 
 /** How a piece looks. The drawing gives each look its colours. */
 export type FurnitureLook = "wall" | "area" | "screen" | "solid" | "outline" | "contour" | "rug";
@@ -73,15 +71,9 @@ const upper: readonly Furniture[] = [
     name: "corridor lines",
     look: "contour",
     shapes: [
-      path(
-        "M 22 5 C 16 68 30 125 22 193 S 14 317 24 385 S 32 521 22 589 S 16 646 22 675",
-      ),
-      path(
-        "M 44 5 C 38 73 52 131 44 199 S 36 322 46 392 S 54 526 44 594 S 38 648 44 675",
-      ),
-      path(
-        "M 66 5 C 60 77 74 136 66 206 S 58 329 68 399 S 76 530 66 598 S 60 651 66 675",
-      ),
+      path("M 22 5 C 16 68 30 125 22 193 S 14 317 24 385 S 32 521 22 589 S 16 646 22 675"),
+      path("M 44 5 C 38 73 52 131 44 199 S 36 322 46 392 S 54 526 44 594 S 38 648 44 675"),
+      path("M 66 5 C 60 77 74 136 66 206 S 58 329 68 399 S 76 530 66 598 S 60 651 66 675"),
     ],
   },
   {

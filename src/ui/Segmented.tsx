@@ -42,7 +42,7 @@ export function Segmented<Value extends string>({
       {options.map((option) => (
         <label
           key={option.value}
-          className="type-ui press selectable relative grid min-h-11 min-w-min flex-1 cursor-pointer place-items-center px-2 py-1 text-center font-semibold text-ink-muted hover:text-ink has-checked:bg-white has-checked:text-on-amber has-[:focus-visible:not(:checked)]:inset-ring-2 has-[:focus-visible:not(:checked)]:inset-ring-ink"
+          className="type-choice press selectable relative grid min-h-11 min-w-min flex-1 cursor-pointer place-items-center px-2 py-3 text-center text-ink-muted lg:type-choice-lg hover:text-ink has-checked:bg-white has-checked:text-on-amber has-[:focus-visible:not(:checked)]:inset-ring-2 has-[:focus-visible:not(:checked)]:inset-ring-ink"
         >
           <input
             type="radio"

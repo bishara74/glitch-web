@@ -99,9 +99,12 @@ describe("reading a station from the address bar", () => {
     expect(isStationId("race-1")).toBe(true);
   });
 
-  it.each(["", "07", "P6", "pc-7", "pc-35", "ps-8", "R1", "PC-07", "toString"])("refuses %j", (value) => {
-    expect(isStationId(value)).toBe(false);
-  });
+  it.each(["", "07", "P6", "pc-7", "pc-35", "ps-8", "R1", "PC-07", "toString"])(
+    "refuses %j",
+    (value) => {
+      expect(isStationId(value)).toBe(false);
+    },
+  );
 
   it("finds a station by its label", () => {
     expect(stationByLabel("07")?.id).toBe("pc-07");

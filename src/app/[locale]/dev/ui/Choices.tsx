@@ -47,7 +47,7 @@ export function Times({ text }: { text: Copy["chip"] }) {
   const [time, setTime] = useState("20:00");
   return (
     <fieldset className="min-w-0">
-      <legend className="type-ui mb-2.5 font-semibold">{text.times}</legend>
+      <legend className="type-text-strong mb-2.5">{text.times}</legend>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] gap-2">
         {times.map((hour) => {
           const isTaken = taken.includes(hour);

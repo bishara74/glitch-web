@@ -26,9 +26,9 @@ port = 54323
 [local_smtp]
 port = 54324
 
-# Turn on with T-021, the live map feed, and take it off the CI job's --exclude list.
+# The live map feed. The CI job starts it too.
 [realtime]
-enabled = false
+enabled = true
 
 # Not used by the app.
 [storage]

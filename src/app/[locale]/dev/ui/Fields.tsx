@@ -34,7 +34,7 @@ export function LoginCard({ text }: { text: Copy["field"] }) {
         </h3>
         <p className="type-note text-ink-muted">{text.pcIntro}</p>
       </div>
-      <Field label={text.username} leftToRight placeholder="rami_k" autoComplete="off" />
+      <Field label={text.username} leftToRight brandFont placeholder="rami_k" autoComplete="off" />
       <Field
         label={text.password}
         error={short ? text.passwordError : undefined}

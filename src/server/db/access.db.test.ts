@@ -148,6 +148,107 @@ describe("settings", () => {
   });
 });
 
+describe("the live tables", () => {
+  const tables = ["gg_machines", "gg_consoles", "station_live", "map_status"];
+  beforeEach(() =>
+    db.admin(`
+      delete from public.gg_machines;
+      delete from public.gg_consoles;
+      delete from public.station_live;
+      insert into public.gg_machines (uuid, name, state, raw, synced_at)
+        values (gen_random_uuid(), 'PC 01', 'Off', '{}', now());
+      insert into public.gg_consoles (uuid, name, in_use, users, guests, raw, synced_at)
+        values (gen_random_uuid(), 'PS5 1', false, '{}', 0, '{}', now());
+      insert into public.station_live (station_id, state) values ('pc-01', 'free');`),
+  );
+
+  it.each(["gg_machines", "gg_consoles"])("only staff and owners read %s", async (table) => {
+    expect(await reachOfEach(`select * from public.${table}`)).toEqual({
+      anonymous: refused,
+      customer: 0,
+      staff: 1,
+      owner: 1,
+    });
+  });
+
+  it("everyone reads station_live and map_status, which hold nothing else", async () => {
+    const columns = {
+      station_live: ["busy_until", "state", "station_id", "updated_at"],
+      map_status: ["id", "live_at"],
+    };
+    for (const [table, names] of Object.entries(columns)) {
+      const sql = `select * from public.${table}`;
+      expect(await reachOfEach(sql)).toEqual(everyone(1));
+      const { rows } = await db.as<object>("anonymous", sql);
+      expect(Object.keys(rows[0] ?? {}).sort()).toEqual(names);
+    }
+  });
+
+  it.each(tables)("nobody writes %s, not even an owner or our own server", async (table) => {
+    const column = table === "map_status" ? "live_at" : table === "station_live" ? "state" : "raw";
+    const writes = [
+      `update public.${table} set ${column} = ${column}`,
+      `delete from public.${table}`,
+      `insert into public.${table} select * from public.${table}`,
+    ];
+    for (const sql of writes) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(refused);
+    }
+  });
+
+  it("only our server runs the two steps of the sync", async () => {
+    const steps = [
+      "select * from public.live_sync_context(now())",
+      "select public.save_live_sync(now(), null, null)",
+    ];
+    for (const sql of steps) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(1);
+    }
+  });
+});
+
+describe("the lock and its public copy", () => {
+  beforeEach(() =>
+    db.admin(`
+      delete from public.station_occupancy;
+      insert into public.station_occupancy (station_id, during, kind, booking_id, created_by)
+        values ('pc-01', '[2030-01-01,2030-01-02)', 'booking', gen_random_uuid(), gen_random_uuid());`),
+  );
+
+  it("only staff and owners read station_occupancy", async () => {
+    const sql = "select * from public.station_occupancy";
+    expect(await reachOfEach(sql)).toEqual({ anonymous: refused, customer: 0, staff: 1, owner: 1 });
+  });
+
+  it("everyone reads station_busy, which names no booking and no person", async () => {
+    const sql = "select * from public.station_busy";
+    expect(await reachOfEach(sql)).toEqual(everyone(1));
+    const { rows } = await db.as<object>("anonymous", sql);
+    const columns = ["ends_at", "id", "kind", "starts_at", "station_id"];
+    expect(Object.keys(rows[0] ?? {}).sort()).toEqual(columns);
+  });
+
+  it.each(["station_occupancy", "station_busy"])("nobody writes %s directly", async (table) => {
+    const writes = [
+      `update public.${table} set station_id = station_id`,
+      `delete from public.${table}`,
+      `insert into public.${table} select * from public.${table}`,
+    ];
+    for (const sql of writes) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(refused);
+    }
+  });
+
+  it("only our server reads the snapshot of the map", async () => {
+    const sql = "select public.map_snapshot()";
+    expect(await reachOfEach(sql)).toEqual(everyone(refused));
+    expect(await reach("server", sql)).toBe(1);
+  });
+});
+
 describe("profiles: reading", () => {
   it("a visitor reads none", async () => {
     expect(await reach("anonymous", "select id from public.profiles")).toBe(refused);

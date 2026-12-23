@@ -1,4 +1,5 @@
 import { ok } from "@/lib/result";
+import { addDays, dayOf } from "@/lib/time";
 import type { Call } from "./client";
 import { refuse, type GgleapResult } from "./errors";
 import type { GgLeapBooking } from "./schemas";
@@ -9,22 +10,13 @@ const DAY = 24 * HOUR;
 /** The booking horizon and a day. More would eat the calls people need. */
 const MOST_DAYS = 8;
 
-const centerDate = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Hebron",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 /** The center's dates that a window touches, as YYYY-MM-DD. */
 function datesIn({ from, to }: { from: Date; to: Date }): string[] {
   // An hour more on both sides: ggLeap and we may disagree on when summer time starts.
-  const first = Date.parse(centerDate.format(from.getTime() - HOUR));
-  const last = Date.parse(centerDate.format(to.getTime() + HOUR));
-  const count = Math.max(0, Math.round((last - first) / DAY) + 1);
-  return Array.from({ length: Math.min(count, MOST_DAYS + 3) }, (_, day) =>
-    new Date(first + day * DAY).toISOString().slice(0, 10),
-  );
+  const first = dayOf(new Date(from.getTime() - HOUR));
+  const last = dayOf(new Date(to.getTime() + HOUR));
+  const count = Math.max(0, Math.round((Date.parse(last) - Date.parse(first)) / DAY) + 1);
+  return Array.from({ length: Math.min(count, MOST_DAYS + 3) }, (_, day) => addDays(first, day));
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

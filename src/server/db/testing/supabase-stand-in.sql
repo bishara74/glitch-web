@@ -86,3 +86,6 @@ create function vault.create_secret(new_secret text, new_name text)
 returns uuid language sql as $$
   insert into vault.decrypted_secrets as s (name, decrypted_secret) values ($2, $1) returning s.id;
 $$;
+
+-- Realtime sends the changes of the tables in this list. Supabase starts it empty.
+create publication supabase_realtime;

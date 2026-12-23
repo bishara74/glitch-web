@@ -11,6 +11,8 @@ export interface Screen {
    * large pictures of the map are in docs/design/map, in English only.
    */
   picture: `${"phone" | "desktop"}-*-${string}` | "ground-floor" | "first-floor";
+  /** Names this part of the picture when another entry compares a different part of it. */
+  part?: string;
   /** Address after the language: "/dev/ui" opens /ar/dev/ui and /en/dev/ui. */
   path: `/${string}`;
   /** Clicks that lead to the state. Select by role and name, or by data attributes. */
@@ -70,4 +72,25 @@ export const screens: Screen[] = [
   map("desktop-*-07-another-day", "d=pc&t=vip&day=2026-11-22"),
   map("desktop-*-08-racing-picked", "d=race&s=R1"),
   map("desktop-*-09-racing-nothing-picked", "d=race"),
+  // The site header.
+  {
+    picture: "phone-*-01-map-whole-center",
+    part: "header",
+    path: "/",
+    crop: { x: 0, y: 0, w: 390, h: 60 },
+  },
+  {
+    picture: "desktop-*-01-pc-vip-picked",
+    part: "header",
+    path: "/",
+    crop: { x: 0, y: 0, w: 1440, h: 80 },
+  },
+  {
+    picture: "phone-*-08-pc-vip-lit",
+    part: "filters",
+    path: "/dev/ui",
+    steps: (page) => page.locator('[data-piece="segmented"]').getByText("VIP").click(),
+    crop: { x: 16, y: 162, w: 358, h: 52 },
+    element: '[data-piece="segmented"] > div',
+  },
 ];

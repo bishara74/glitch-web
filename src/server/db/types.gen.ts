@@ -26,6 +26,99 @@ export type Database = {
         };
         Relationships: [];
       };
+      gg_consoles: {
+        Row: {
+          created_at: string;
+          guests: number;
+          in_use: boolean;
+          name: string;
+          raw: NonNullable<Json>;
+          station_id: string | null;
+          synced_at: string;
+          updated_at: string;
+          users: string[];
+          uuid: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          guests: number;
+          in_use: boolean;
+          name: string;
+          raw: NonNullable<Json>;
+          station_id?: string | null;
+          synced_at: string;
+          updated_at?: string;
+          users: string[];
+          uuid: string;
+        };
+        Update: {
+          created_at?: string;
+          guests?: number;
+          in_use?: boolean;
+          name?: string;
+          raw?: NonNullable<Json>;
+          station_id?: string | null;
+          synced_at?: string;
+          updated_at?: string;
+          users?: string[];
+          uuid?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gg_consoles_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: false;
+            referencedRelation: "stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      gg_machines: {
+        Row: {
+          created_at: string;
+          name: string;
+          raw: NonNullable<Json>;
+          state: string;
+          station_id: string | null;
+          synced_at: string;
+          updated_at: string;
+          user_uuid: string | null;
+          uuid: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          name: string;
+          raw: NonNullable<Json>;
+          state: string;
+          station_id?: string | null;
+          synced_at: string;
+          updated_at?: string;
+          user_uuid?: string | null;
+          uuid: string;
+        };
+        Update: {
+          created_at?: string;
+          name?: string;
+          raw?: NonNullable<Json>;
+          state?: string;
+          station_id?: string | null;
+          synced_at?: string;
+          updated_at?: string;
+          user_uuid?: string | null;
+          uuid?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gg_machines_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: false;
+            referencedRelation: "stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       gg_sync_state: {
         Row: {
           calls_today: number;
@@ -54,6 +147,22 @@ export type Database = {
           last_ok_at?: string | null;
           last_run_at?: string | null;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      map_status: {
+        Row: {
+          id: number;
+          live_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          id: number;
+          live_at?: string | null;
+        };
+        Update: {
+          id?: number;
+          live_at?: string | null;
         };
         Relationships: [];
       };
@@ -240,6 +349,117 @@ export type Database = {
         };
         Relationships: [];
       };
+      station_busy: {
+        Row: {
+          ends_at: string;
+          id: string;
+          kind: Database["public"]["Enums"]["busy_kind"];
+          starts_at: string;
+          station_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ends_at: string;
+          id: string;
+          kind: Database["public"]["Enums"]["busy_kind"];
+          starts_at: string;
+          station_id: string;
+        };
+        Update: {
+          ends_at?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["busy_kind"];
+          starts_at?: string;
+          station_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "station_busy_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: false;
+            referencedRelation: "stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      station_live: {
+        Row: {
+          busy_until: string | null;
+          state: Database["public"]["Enums"]["station_live_state"];
+          station_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          busy_until?: string | null;
+          state: Database["public"]["Enums"]["station_live_state"];
+          station_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          busy_until?: string | null;
+          state?: Database["public"]["Enums"]["station_live_state"];
+          station_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "station_live_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: true;
+            referencedRelation: "stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      station_occupancy: {
+        Row: {
+          booking_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          during: unknown;
+          expires_at: string | null;
+          hold_key: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["occupancy_kind"];
+          station_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          during: unknown;
+          expires_at?: string | null;
+          hold_key?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["occupancy_kind"];
+          station_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          during?: unknown;
+          expires_at?: string | null;
+          hold_key?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["occupancy_kind"];
+          station_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "station_occupancy_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: false;
+            referencedRelation: "stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       stations: {
         Row: {
           active: boolean;
@@ -413,6 +633,21 @@ export type Database = {
         Args: { p_key: string; p_limit: number; p_window: string };
         Returns: boolean;
       };
+      live_sync_context: {
+        Args: { p_at: string };
+        Returns: {
+          closures: string[];
+          hours: Json;
+          live_at: string;
+          sync_enabled: boolean;
+          utc_offset_minutes: number;
+        }[];
+      };
+      map_snapshot: { Args: Record<PropertyKey, never>; Returns: Json };
+      save_live_sync: {
+        Args: { p_at: string; p_consoles: Json; p_machines: Json };
+        Returns: undefined;
+      };
       set_profile_role: {
         Args: { new_role: Database["public"]["Enums"]["user_role"]; profile_id: string };
         Returns: undefined;
@@ -420,7 +655,10 @@ export type Database = {
     };
     Enums: {
       app_locale: "ar" | "en";
+      busy_kind: "booked" | "held" | "blocked";
       device_kind: "pc" | "ps5";
+      occupancy_kind: "booking" | "hold" | "block";
+      station_live_state: "free" | "playing" | "offline";
       user_role: "customer" | "staff" | "owner";
       zone_tier: "regular" | "vip";
     };
@@ -535,7 +773,10 @@ export const Constants = {
   public: {
     Enums: {
       app_locale: ["ar", "en"],
+      busy_kind: ["booked", "held", "blocked"],
       device_kind: ["pc", "ps5"],
+      occupancy_kind: ["booking", "hold", "block"],
+      station_live_state: ["free", "playing", "offline"],
       user_role: ["customer", "staff", "owner"],
       zone_tier: ["regular", "vip"],
     },

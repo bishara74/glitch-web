@@ -79,9 +79,10 @@ function describe(
 
 for (const screen of screens) {
   for (const locale of screen.picture.includes("*") ? locales : (["en"] as const)) {
-    const name = screen.picture.replace("*", locale);
+    const picture = screen.picture.replace("*", locale);
+    const name = screen.part ? `${picture}.${screen.part}` : picture;
     test(name, async ({ browser, baseURL }) => {
-      const original = designFile(name);
+      const original = designFile(picture);
       expect(existsSync(original), `${original} exists`).toBe(true);
       const appFile = `${outputFolder}/${name}.png`;
       const comparisonFile = `${outputFolder}/${name}.compare.png`;
@@ -98,10 +99,10 @@ for (const screen of screens) {
 
       const crop = screen.crop && "ar" in screen.crop ? screen.crop[locale] : screen.crop;
       const place = crop && screen.element ? await placeOnPage(page, screen.element, crop) : crop;
-      const picture = await takePicture(page, appFile);
+      const taken = await takePicture(page, appFile);
       const [design, app] = await Promise.all([
         readPicture(original, crop),
-        readPicture(picture, place),
+        readPicture(taken, place),
       ]);
       const difference = compare(design, app);
       await writeComparison(comparisonFile, design, app, difference);

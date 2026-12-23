@@ -18,7 +18,10 @@ function QueryReader({ onRead }: { onRead: (query: string) => void }) {
   return null;
 }
 
-/** Opens the same page, query string and #hash included, in the other language, and remembers the choice. */
+/**
+ * Opens the same page, query string and #hash included, in the other language, and remembers the
+ * choice. A box on a phone, a plain word in the desktop's row of links.
+ */
 export function LanguageSwitch() {
   const { locale, label, name } = targets[useLocale()];
   const path = usePathname();
@@ -35,7 +38,7 @@ export function LanguageSwitch() {
         locale={locale}
         lang={locale}
         aria-label={name}
-        className="type-body edge grid min-h-11 min-w-11 place-items-center px-3 font-semibold inset-ring inset-ring-line"
+        className="type-switch edge press grid min-h-11 min-w-11 place-items-center px-2.5 py-3 inset-ring inset-ring-line lg:type-text lg:-mx-2 lg:px-3 lg:py-0 lg:inset-ring-0"
       >
         {label}
       </Link>
