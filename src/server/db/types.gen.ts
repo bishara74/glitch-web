@@ -1,0 +1,474 @@
+// Made by `pnpm db:types` from supabase/migrations. Do not edit.
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      closures: {
+        Row: {
+          created_at: string;
+          date: string;
+          reason: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          date: string;
+          reason?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          date?: string;
+          reason?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      opening_hours: {
+        Row: {
+          closed: boolean;
+          closes: string;
+          created_at: string;
+          opens: string;
+          updated_at: string;
+          weekday: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          closed?: boolean;
+          closes: string;
+          created_at?: string;
+          opens: string;
+          updated_at?: string;
+          weekday: number;
+        };
+        Update: {
+          closed?: boolean;
+          closes?: string;
+          created_at?: string;
+          opens?: string;
+          updated_at?: string;
+          weekday?: number;
+        };
+        Relationships: [];
+      };
+      profiles: {
+        Row: {
+          booking_paused_until: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          full_name: string | null;
+          ggleap_employee_uuid: string | null;
+          ggleap_user_uuid: string | null;
+          ggleap_username: string | null;
+          id: string;
+          level_id: number;
+          lifetime_coins: number;
+          locale: Database["public"]["Enums"]["app_locale"];
+          phone_e164: string | null;
+          phone_verified_at: string | null;
+          role: Database["public"]["Enums"]["user_role"];
+          updated_at: string;
+          whatsapp_e164: string | null;
+          whatsapp_opt_in: boolean;
+          whatsapp_opt_in_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_paused_until?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          full_name?: string | null;
+          ggleap_employee_uuid?: string | null;
+          ggleap_user_uuid?: string | null;
+          ggleap_username?: string | null;
+          id: string;
+          level_id?: number;
+          lifetime_coins?: number;
+          locale?: Database["public"]["Enums"]["app_locale"];
+          phone_e164?: string | null;
+          phone_verified_at?: string | null;
+          role?: Database["public"]["Enums"]["user_role"];
+          updated_at?: string;
+          whatsapp_e164?: string | null;
+          whatsapp_opt_in?: boolean;
+          whatsapp_opt_in_at?: string | null;
+        };
+        Update: {
+          booking_paused_until?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          full_name?: string | null;
+          ggleap_employee_uuid?: string | null;
+          ggleap_user_uuid?: string | null;
+          ggleap_username?: string | null;
+          id?: string;
+          level_id?: number;
+          lifetime_coins?: number;
+          locale?: Database["public"]["Enums"]["app_locale"];
+          phone_e164?: string | null;
+          phone_verified_at?: string | null;
+          role?: Database["public"]["Enums"]["user_role"];
+          updated_at?: string;
+          whatsapp_e164?: string | null;
+          whatsapp_opt_in?: boolean;
+          whatsapp_opt_in_at?: string | null;
+        };
+        Relationships: [];
+      };
+      settings: {
+        Row: {
+          booking_enabled: boolean;
+          booking_horizon_days: number;
+          cancel_cutoff_minutes: number;
+          created_at: string;
+          hold_minutes: number;
+          id: number;
+          lead_time_minutes: number;
+          low_balance_threshold_ils: number;
+          max_active_bookings: number;
+          max_booking_minutes: number;
+          max_stations_per_booking: number;
+          min_booking_minutes: number;
+          no_show_minutes: number;
+          push_enabled: boolean;
+          push_starting_minutes_before: number;
+          reminder_minutes_before: number;
+          show_price_estimate: boolean;
+          slot_step_minutes: number;
+          strike_limit: number;
+          strike_pause_days: number;
+          strike_window_days: number;
+          strikes_enabled: boolean;
+          sync_enabled: boolean;
+          updated_at: string;
+          utc_offset_override_minutes: number | null;
+          walkin_buffer_minutes: number;
+          whatsapp_enabled: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_enabled?: boolean;
+          booking_horizon_days?: number;
+          cancel_cutoff_minutes?: number;
+          created_at?: string;
+          hold_minutes?: number;
+          id?: number;
+          lead_time_minutes?: number;
+          low_balance_threshold_ils?: number;
+          max_active_bookings?: number;
+          max_booking_minutes?: number;
+          max_stations_per_booking?: number;
+          min_booking_minutes?: number;
+          no_show_minutes?: number;
+          push_enabled?: boolean;
+          push_starting_minutes_before?: number;
+          reminder_minutes_before?: number;
+          show_price_estimate?: boolean;
+          slot_step_minutes?: number;
+          strike_limit?: number;
+          strike_pause_days?: number;
+          strike_window_days?: number;
+          strikes_enabled?: boolean;
+          sync_enabled?: boolean;
+          updated_at?: string;
+          utc_offset_override_minutes?: number | null;
+          walkin_buffer_minutes?: number;
+          whatsapp_enabled?: boolean;
+        };
+        Update: {
+          booking_enabled?: boolean;
+          booking_horizon_days?: number;
+          cancel_cutoff_minutes?: number;
+          created_at?: string;
+          hold_minutes?: number;
+          id?: number;
+          lead_time_minutes?: number;
+          low_balance_threshold_ils?: number;
+          max_active_bookings?: number;
+          max_booking_minutes?: number;
+          max_stations_per_booking?: number;
+          min_booking_minutes?: number;
+          no_show_minutes?: number;
+          push_enabled?: boolean;
+          push_starting_minutes_before?: number;
+          reminder_minutes_before?: number;
+          show_price_estimate?: boolean;
+          slot_step_minutes?: number;
+          strike_limit?: number;
+          strike_pause_days?: number;
+          strike_window_days?: number;
+          strikes_enabled?: boolean;
+          sync_enabled?: boolean;
+          updated_at?: string;
+          utc_offset_override_minutes?: number | null;
+          walkin_buffer_minutes?: number;
+          whatsapp_enabled?: boolean;
+        };
+        Relationships: [];
+      };
+      stations: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          device: Database["public"]["Enums"]["device_kind"];
+          ggleap_device_uuid: string | null;
+          id: string;
+          label: string;
+          updated_at: string;
+          zone_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          device: Database["public"]["Enums"]["device_kind"];
+          ggleap_device_uuid?: string | null;
+          id: string;
+          label: string;
+          updated_at?: string;
+          zone_id: string;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          device?: Database["public"]["Enums"]["device_kind"];
+          ggleap_device_uuid?: string | null;
+          id?: string;
+          label?: string;
+          updated_at?: string;
+          zone_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "stations_zone_id_device_fkey";
+            columns: ["zone_id", "device"];
+            isOneToOne: false;
+            referencedRelation: "zones";
+            referencedColumns: ["id", "device"];
+          },
+        ];
+      };
+      zones: {
+        Row: {
+          created_at: string;
+          device: Database["public"]["Enums"]["device_kind"];
+          floor: number;
+          id: string;
+          name_ar: string;
+          name_en: string;
+          tier: Database["public"]["Enums"]["zone_tier"];
+          updated_at: string;
+          whole_room: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          device: Database["public"]["Enums"]["device_kind"];
+          floor: number;
+          id: string;
+          name_ar: string;
+          name_en: string;
+          tier: Database["public"]["Enums"]["zone_tier"];
+          updated_at?: string;
+          whole_room?: boolean;
+        };
+        Update: {
+          created_at?: string;
+          device?: Database["public"]["Enums"]["device_kind"];
+          floor?: number;
+          id?: string;
+          name_ar?: string;
+          name_en?: string;
+          tier?: Database["public"]["Enums"]["zone_tier"];
+          updated_at?: string;
+          whole_room?: boolean;
+        };
+        Relationships: [];
+      };
+    };
+    Views: {
+      settings_public: {
+        Row: {
+          booking_enabled: boolean;
+          booking_horizon_days: number;
+          cancel_cutoff_minutes: number;
+          hold_minutes: number;
+          lead_time_minutes: number;
+          max_active_bookings: number;
+          max_booking_minutes: number;
+          max_stations_per_booking: number;
+          min_booking_minutes: number;
+          no_show_minutes: number;
+          show_price_estimate: boolean;
+          slot_step_minutes: number;
+          utc_offset_override_minutes: number | null;
+          walkin_buffer_minutes: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_enabled?: boolean | null;
+          booking_horizon_days?: number | null;
+          cancel_cutoff_minutes?: number | null;
+          hold_minutes?: number | null;
+          lead_time_minutes?: number | null;
+          max_active_bookings?: number | null;
+          max_booking_minutes?: number | null;
+          max_stations_per_booking?: number | null;
+          min_booking_minutes?: number | null;
+          no_show_minutes?: number | null;
+          show_price_estimate?: boolean | null;
+          slot_step_minutes?: number | null;
+          utc_offset_override_minutes?: number | null;
+          walkin_buffer_minutes?: number | null;
+        };
+        Update: {
+          booking_enabled?: boolean | null;
+          booking_horizon_days?: number | null;
+          cancel_cutoff_minutes?: number | null;
+          hold_minutes?: number | null;
+          lead_time_minutes?: number | null;
+          max_active_bookings?: number | null;
+          max_booking_minutes?: number | null;
+          max_stations_per_booking?: number | null;
+          min_booking_minutes?: number | null;
+          no_show_minutes?: number | null;
+          show_price_estimate?: boolean | null;
+          slot_step_minutes?: number | null;
+          utc_offset_override_minutes?: number | null;
+          walkin_buffer_minutes?: number | null;
+        };
+        Relationships: [];
+      };
+    };
+    Functions: {
+      set_profile_role: {
+        Args: { new_role: Database["public"]["Enums"]["user_role"]; profile_id: string };
+        Returns: undefined;
+      };
+    };
+    Enums: {
+      app_locale: "ar" | "en";
+      device_kind: "pc" | "ps5";
+      user_role: "customer" | "staff" | "owner";
+      zone_tier: "regular" | "vip";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_locale: ["ar", "en"],
+      device_kind: ["pc", "ps5"],
+      user_role: ["customer", "staff", "owner"],
+      zone_tier: ["regular", "vip"],
+    },
+  },
+} as const;

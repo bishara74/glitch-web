@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { brokenAddress, isBroken, withLocale } from "./i18n/withLocale";
+import { refreshSession } from "./server/db/session";
 
 /* Addresses without a language: the API, sign-in, the short links and files. */
 const noLanguage = /^\/(?:api|auth|b)(?:\/|$)|^\/_(?:next|vercel)\/|\.[^/]+$/;
 
-/* T-007 passes the last response on: `return refreshSession(request, withLocale(request))`. */
-export function proxy(request: NextRequest): NextResponse {
+/* Every page gets its session renewed. The addresses of noLanguage pass with their cookies untouched. */
+export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   if (isBroken(pathname)) {
     return noLanguage.test(pathname)
@@ -13,7 +14,7 @@ export function proxy(request: NextRequest): NextResponse {
       : brokenAddress(request);
   }
   if (noLanguage.test(pathname)) return NextResponse.next();
-  return withLocale(request);
+  return refreshSession(request, withLocale(request));
 }
 
 export const config = {
