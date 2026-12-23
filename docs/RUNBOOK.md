@@ -52,7 +52,7 @@ Do this if **Confirm email** was ever off in this project, even for a moment, or
 
 1. In Supabase, open **Authentication**, then **Users**.
 2. Search for the address of each owner.
-3. Delete every account with that address that the owner didn't make with Google. If the account shows any provider besides Google, delete it too. The owner simply signs in again.
+3. Delete every account with that address, even if it shows only Google: a stranger's account can look the same. The owner simply signs in again.
 
 If the site is already open, ask for help before you delete: the account may hold real data.
 
@@ -60,8 +60,9 @@ If the site is already open, ask for help before you delete: the account may hol
 
 1. For Production, set `OWNER_EMAILS` to the owners' Google addresses, separated by commas.
 2. For Production, set `NEXT_PUBLIC_SITE_URL` to `https://<our-domain>`. The `https` also makes the browser send the session cookie over https only.
-3. Deploy again. New values work only after a new build.
-4. In the project's settings, open **Deployment Protection**. Keep **Vercel Authentication** on, with **Standard Protection**. Every old deployment keeps its own address and its old `OWNER_EMAILS`. This setting closes those addresses to strangers.
+3. All required values in `.env.example` must be set first. For `JOB_SECRET`, see "Make the secret".
+4. Deploy again. New values work only after a new build.
+5. In the project's settings, open **Deployment Protection**. Keep **Vercel Authentication** on, with **Standard Protection**. Every old deployment keeps its own address and its old `OWNER_EMAILS`. This setting closes those addresses to strangers.
 
 **Last, sign in once on the site with a real Google account.** Our tests use a stand-in for Google, so this is the only check of that part.
 
