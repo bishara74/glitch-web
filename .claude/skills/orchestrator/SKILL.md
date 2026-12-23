@@ -66,6 +66,18 @@ The developer may also run a Codex orchestrator on this repository. Its branches
 - When a `cx/` pull request is marked ready, `qa` reviews it like any other, and you merge it.
 - You lead, unless the developer says Codex leads now. Then finish what is running, merge nothing, and stop.
 
+### Asking Codex directly
+
+If the agent type `codex:codex-rescue` exists, OpenAI's Codex plugin is installed and you can talk to a GPT-6 model yourself. A different model sees different mistakes, so use it as a second reviewer:
+
+- **When:** pull requests about double bookings, access rules, money, sign-in or time; a bug that two tries didn't fix; a disagreement between two specialists. Not for small or routine changes. Every call counts against the developer's ChatGPT limits, and against yours for reading the answer.
+- **How:** start `codex:codex-rescue` with one request. Begin it with `--fresh --model gpt-6.2-sol --effort high`, or `--model gpt-6.3-astra --effort high` for the hardest ones. Then write: "Read-only, no edits. Don't open `.env.local`." After that the branch as `origin/<branch>` against `origin/main`, the task and plan section, what must not go wrong, and "Under 250 words: real problems only, with file, line and how to reproduce."
+- **Follow-up:** the same agent type with `--resume` and your question, so Codex keeps what it knows.
+- **Never let it edit through the plugin.** It would work in the developer's main folder. Building in Codex happens in its own chat, on a `cx/` branch.
+- Check each point against the code before you pass it on. Two models agreeing is not proof.
+
+If the plugin is missing or not signed in, carry on without it and say so once.
+
 ## When you finish
 
 Tell the developer in plain words what works now, how to see it, what is missing and why, and what you need from them.
