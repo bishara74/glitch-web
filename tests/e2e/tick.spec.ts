@@ -4,7 +4,8 @@ import { testEnv } from "./test-env";
 
 const tick = "/api/jobs/tick";
 
-for (const headers of [{}, { authorization: "Bearer wrong" }]) {
+const refused: Record<string, string>[] = [{}, { authorization: "Bearer wrong" }];
+for (const headers of refused) {
   test(`the tick refuses ${JSON.stringify(headers)} without a word`, async ({ request }) => {
     const response = await request.post(tick, { headers });
     expect(response.status()).toBe(401);
@@ -58,7 +59,7 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
     console.log("Answers to Postgres:", JSON.stringify(seen));
     for (const { status_code, content } of seen) {
       expect(status_code).toBe(200);
-      const job = { name: "clock", ok: true, ms: expect.any(Number) as number, calls: 0 };
+      const job = { name: "clock", ok: true, ms: expect.any(Number) as unknown, calls: 0 };
       expect(JSON.parse(content)).toEqual({ status: "done", jobs: [job] });
     }
     const gaps = seen.slice(1).map(({ at }, i) => at - (seen[i]?.at ?? 0));
