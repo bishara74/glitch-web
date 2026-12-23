@@ -56,6 +56,15 @@ describe("bookings/create", () => {
     expect(await at("2027-07-01T20:00:00")).toBe("2027-07-01T17:00:00Z");
   });
 
+  it("refuses a StartLocal in the hour that summer time skips", async () => {
+    const fake = await startFake();
+    const skipped = await create(fake, local("2027-03-27T02:30:00"));
+    expect(skipped.status).toBe(400);
+    expect((await errorOf(skipped)).ValidationFailures?.[0]?.PropertyName).toBe("StartLocal");
+    expect((await create(fake, local("2027-03-27T01:30:00.5"))).ok).toBe(true);
+    expect((await create(fake, { ...local("2027-03-27T03:00"), Machines: [pc(2)] })).ok).toBe(true);
+  });
+
   it.each([
     ["the same time", "2026-12-23T18:00:00Z", 120],
     ["across the start", "2026-12-23T17:00:00Z", 61],

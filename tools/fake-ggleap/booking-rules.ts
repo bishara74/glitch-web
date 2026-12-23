@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { newBookingSchema } from "../../src/server/ggleap/schemas";
-import { fromLocalText } from "./center-time";
+import { fromLocalText, toLocalText } from "./center-time";
 import { ApiError, invalid } from "./errors";
 import type { Booking, State } from "./state";
 
@@ -29,7 +29,14 @@ export function startOf(input: {
   StartLocal?: string | null;
 }): number | undefined {
   if (input.Start) return Date.parse(input.Start);
-  return input.StartLocal ? fromLocalText(input.StartLocal) : undefined;
+  if (!input.StartLocal) return undefined;
+  const start = fromLocalText(input.StartLocal);
+  // GUESS (S1): the hour skipped when summer time starts does not exist, so ggLeap refuses it.
+  const wanted = new Date(`${input.StartLocal}Z`).toISOString().slice(0, 19);
+  if (toLocalText(start) !== wanted) {
+    throw invalid("StartLocal", "This time is skipped when summer time starts");
+  }
+  return start;
 }
 
 /** GUESS (S1): ggLeap refuses a start in the past, and one more than a year ahead. */

@@ -1,0 +1,79 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { bookingSchema, type GgLeapBooking } from "./schemas";
+import type { Call } from "./client";
+import { refuse } from "./errors";
+import { findBookingByCode } from "./find-booking";
+
+const booking = (BookingUuid: string, Name: string, more: object = {}): GgLeapBooking =>
+  bookingSchema.parse({
+    BookingUuid,
+    Name,
+    Start: "2026-12-23T18:00:00Z",
+    Duration: 60,
+    Machines: [],
+    Consoles: [],
+    ...more,
+  });
+
+function find(bookings: GgLeapBooking[], from: string, to = from, code = "GL-12") {
+  const asked: unknown[] = [];
+  const call = (async (_name: string, input: unknown) => {
+    asked.push(input);
+    return { ok: true, data: { Bookings: asked.length === 1 ? bookings : [] } };
+  }) as unknown as Call;
+  const window = { from: new Date(from), to: new Date(to) };
+  const answer = findBookingByCode(call, code, window, { priority: "interactive" });
+  return answer.then((result) => ({ result, asked }));
+}
+const NOON = "2026-12-23T10:00:00Z";
+const foundIn = async (bookings: GgLeapBooking[]) => {
+  const { result } = await find(bookings, NOON);
+  return result.ok && result.data?.BookingUuid;
+};
+
+describe("findBookingByCode", () => {
+  it("looks at the name first, then at the metadata", async () => {
+    const byMetadata = booking("m", "Other", { Metadata: { glitch_id: "GL-12" } });
+    expect(await foundIn([byMetadata, booking("n", "GL-12 Lina")])).toBe("n");
+    expect(await foundIn([byMetadata])).toBe("m");
+  });
+
+  it("takes the whole code only", async () => {
+    expect(await foundIn([booking("a", "GL-123"), booking("b", "XGL-12"), booking("c", "")])).toBe(
+      undefined,
+    );
+  });
+
+  it("prefers a live booking, and still finds a deleted one", async () => {
+    const deleted = booking("d", "GL-12", { Deleted: true });
+    expect(await foundIn([deleted, booking("live", "GL-12")])).toBe("live");
+    expect(await foundIn([deleted])).toBe("d");
+  });
+
+  it("asks for the center's dates, with an hour to spare around midnight", async () => {
+    expect((await find([], NOON)).asked).toEqual([{ Date: "2026-12-23", Days: 1 }]);
+    // 00:30 in Bethlehem on the 24th.
+    expect((await find([], "2026-12-23T22:30:00Z")).asked).toEqual([
+      { Date: "2026-12-23", Days: 2 },
+    ]);
+    expect((await find([], NOON, "2026-12-25T10:00:00Z")).asked).toEqual([
+      { Date: "2026-12-23", Days: 2 },
+      { Date: "2026-12-25", Days: 1 },
+    ]);
+  });
+
+  it("refuses an empty code, a backwards window and a very long one", async () => {
+    const refused = { ok: false, error: { kind: "validation" } };
+    expect((await find([], NOON, NOON, " ")).result).toMatchObject(refused);
+    expect((await find([], NOON, "2026-12-20T10:00:00Z")).result).toMatchObject(refused);
+    expect((await find([], NOON, "2027-12-20T10:00:00Z")).result).toMatchObject(refused);
+  });
+
+  it("says it does not know when a look fails", async () => {
+    const call = (async () => refuse("rate_limited", "full")) as unknown as Call;
+    const window = { from: new Date(NOON), to: new Date(NOON) };
+    const answer = await findBookingByCode(call, "GL-12", window, { priority: "background" });
+    expect(answer).toMatchObject({ ok: false, error: { kind: "rate_limited" } });
+  });
+});

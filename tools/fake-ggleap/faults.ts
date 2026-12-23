@@ -3,11 +3,7 @@ import { ApiError, DroppedResponseError } from "./errors";
 
 type Fault = { left: number; endpoint?: EndpointName };
 
-/** POST endpoints that change something. */
-const isWrite = (name: EndpointName) =>
-  endpoints[name].method === "POST" &&
-  name !== "authorization/public-api/auth" &&
-  name !== "bookings/get-available-machines";
+const isWrite = (name: EndpointName) => endpoints[name].kind === "write";
 
 function consume(fault: Fault | null, name: EndpointName): boolean {
   if (!fault || fault.left <= 0) return false;
