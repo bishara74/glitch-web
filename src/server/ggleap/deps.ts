@@ -16,6 +16,23 @@ export type GgleapDeps = {
   random: () => number;
 };
 
+/** Waits, or ends early when the caller gives up. */
+export async function sleepUntil(
+  deps: Pick<GgleapDeps, "sleep">,
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!signal) return deps.sleep(ms);
+  if (signal.aborted) return;
+  let stop: () => void = () => undefined;
+  const stopped = new Promise<void>((resolve) => {
+    stop = resolve;
+    signal.addEventListener("abort", stop, { once: true });
+  });
+  await Promise.race([deps.sleep(ms), stopped]);
+  signal.removeEventListener("abort", stop);
+}
+
 export const realTime: Pick<GgleapDeps, "now" | "sleep" | "startTimer" | "random"> = {
   now: Date.now,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

@@ -1,5 +1,5 @@
 import { toUtcText } from "../center-time";
-import { invalid } from "../errors";
+import { invalid, notFound } from "../errors";
 import { page } from "../page";
 import { fakeIds, seedGamePasses, seedProducts } from "../seed";
 import type { TopUp } from "../state";
@@ -9,15 +9,15 @@ import { alsoInSpec, define } from "./define";
 const HISTORY_PER_PAGE = 50;
 
 /** GUESS (S10): how a top-up looks in the history. */
-const describeTopUp = ({ uuid, number, at, amount, employeeUuid, user }: TopUp) =>
+const describeTopUp = ({ uuid, number, at, amount, employeeUuid, user, refundedAt }: TopUp) =>
   alsoInSpec(
     {
       TransactionUuid: uuid,
       TransactionId: String(number),
       Type: "Sale" as const,
-      Status: "Paid" as const,
+      Status: refundedAt === null ? ("Paid" as const) : ("Refunded" as const),
       Source: "Employee",
-      CanBeRefunded: true,
+      CanBeRefunded: refundedAt === null,
       Details: {
         DateTime: toUtcText(at),
         TotalGross: amount,
@@ -60,6 +60,7 @@ export const moneyEndpoints = {
       amount: input.Amount,
       employeeUuid: input.EmployeeUuid ?? fakeIds.employee,
       user,
+      refundedAt: null,
     });
     return undefined;
   }),
@@ -73,6 +74,52 @@ export const moneyEndpoints = {
     );
     return { Transactions: items.map(describeTopUp), PaginationToken: next };
   }),
+
+  ...define("transactions/search", (input, { state }) => {
+    const from = input.Start ? Date.parse(input.Start) : -Infinity;
+    const to = input.End ? Date.parse(input.End) : Infinity;
+    const found = state.topUps
+      .toReversed()
+      .filter(({ at, refundedAt }) => at >= from && at <= to && (!input.IsRefund || refundedAt));
+    const { items, next } = page(found, input.Limit ?? HISTORY_PER_PAGE, input.PaginationToken);
+    return { Transactions: items.map(describeTopUp), PaginationToken: next };
+  }),
+
+  // GUESS (S10): a refund takes the money off the balance and marks the sale as refunded.
+  ...define("transactions/refund", (input, { state, now }) => {
+    const topUp = state.topUps.find(({ uuid }) => uuid === input.TransactionUuid);
+    if (!topUp) throw notFound("The transaction");
+    if (topUp.refundedAt !== null) throw invalid("TransactionUuid", "It is already refunded");
+    if (input.Cart.balance !== 1) throw invalid("Cart", "Set the items to refund");
+    topUp.refundedAt = now;
+    topUp.user.balance = Number((topUp.user.balance - topUp.amount).toFixed(2));
+    return undefined;
+  }),
+
+  // GUESS (S3): coins earned by playing are not in the log, only changes made by staff or prizes.
+  ...define("activity-logs/search", (input, { state }) => {
+    const wanted = input["UserUuids[]"];
+    const actions = input["Actions[]"];
+    const found = state.coinChanges
+      .toReversed()
+      .filter(({ userUuid }) => !wanted || wanted.includes(userUuid))
+      .filter(() => !actions || actions.includes("AdjustCoins"));
+    const { items, next } = page(found, input.Limit ?? HISTORY_PER_PAGE, input.PaginationToken);
+    return {
+      Entries: items.map(({ uuid, at, userUuid, amount }) => ({
+        Uuid: uuid,
+        DateTime: toUtcText(at),
+        Action: "AdjustCoins",
+        UserUuid: userUuid,
+        IsGuest: false,
+        Data: { Amount: String(amount) },
+      })),
+      PaginationToken: next,
+    };
+  }),
+
+  // GUESS (S3): nobody has won a challenge, so the board is empty.
+  ...define("leaderboards/coins", () => ({ Leaderboard: { Items: [], Total: 0 } })),
 
   ...define("sessions/get-user-sessions", (input, { state, now }) => {
     const from = input.Start ? Date.parse(input.Start) : -Infinity;

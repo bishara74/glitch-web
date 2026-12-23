@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { ok } from "@/lib/result";
 import type { GgleapDeps } from "./deps";
-import { errorFromAnswer, refuse, type GgleapError, type GgleapResult } from "./errors";
+import {
+  errorFromAnswer,
+  refuse,
+  stoppedEarly,
+  type GgleapError,
+  type GgleapResult,
+} from "./errors";
 import { report } from "./log";
 import { readText } from "./read-text";
 import { describeBody, privateValues, redactText, safePath } from "./redact";
@@ -15,6 +21,8 @@ export type SendOptions = {
   timeoutMs: number;
   jwt?: string;
   correlationId?: string;
+  /** The caller's. It ends the request at once. */
+  signal?: AbortSignal;
 };
 
 export type Send = <N extends EndpointName>(
@@ -37,13 +45,14 @@ function toRequest(
   // A redirect would carry the token somewhere else, so it is not followed.
   const init: RequestInit = { headers, signal, redirect: "manual", cache: "no-store" };
 
-  if (endpoints[endpoint].method === "GET") {
+  const { method } = endpoints[endpoint];
+  if (method !== "POST") {
     for (const [name, value] of Object.entries(input) as [string, unknown][]) {
       for (const item of [value].flat()) {
         if (item !== undefined) url.searchParams.append(name, String(item));
       }
     }
-    return new Request(url, init);
+    return new Request(url, { ...init, method });
   }
   headers.set("content-type", "application/json");
   return new Request(url, { ...init, method: "POST", body: JSON.stringify(input) });
@@ -81,7 +90,7 @@ export function createSend(deps: GgleapDeps): Send {
     input: GgLeapRequest<N>,
     options: SendOptions,
   ): Promise<GgleapResult<GgLeapResponse<N>>> {
-    const { priority, timeoutMs } = options;
+    const { priority, timeoutMs, signal } = options;
     const { kind } = endpoints[endpoint];
     const unclear = kind === "write" ? ({ outcome: "unknown" } as const) : {};
     const hide = [deps.authToken, options.jwt ?? "", ...privateValues(input)];
@@ -90,11 +99,14 @@ export function createSend(deps: GgleapDeps): Send {
       endpoint === SIGN_IN ? "<sign-in answer>" : describeBody(body, hide);
 
     const abort = new AbortController();
-    const request = toRequest(deps.baseUrl, endpoint, input as object, options, abort.signal);
+    const either = signal ? AbortSignal.any([abort.signal, signal]) : abort.signal;
+    const request = toRequest(deps.baseUrl, endpoint, input as object, options, either);
     const slot = await store.takeCall(endpoint, priority);
     if (slot.verdict !== "ok") {
       return refuse(slot.verdict, "Not sent: our own limiter is full", { retryAt: slot.retry_at });
     }
+
+    if (signal?.aborted) return stoppedEarly();
 
     async function exchange(): Promise<GgleapResult<GgLeapResponse<N>>> {
       const stopTimer = deps.startTimer(timeoutMs, () => abort.abort());
@@ -105,7 +117,7 @@ export function createSend(deps: GgleapDeps): Send {
         status = response.status;
         text = await readText(response);
       } catch (cause) {
-        const failure = abort.signal.aborted ? "timeout" : "network";
+        const failure = either.aborted ? "timeout" : "network";
         report(deps.log, () => ({
           event: "ggleap_call_failed",
           endpoint,

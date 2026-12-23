@@ -45,6 +45,17 @@ const queryInt = z.union([
     .transform((text) => Number(text)),
 ]);
 
+const timeFrames = [
+  "Custom",
+  "Today",
+  "Yesterday",
+  "ThisWeek",
+  "Last7Days",
+  "ThisMonth",
+  "LastMonth",
+  "LastYear",
+] as const;
+
 /** Endpoints that answer 204 with no body. */
 const noContent = z.undefined();
 const noInput = z.strictObject({});
@@ -280,6 +291,13 @@ const getBookingsRequest = z.strictObject({
 });
 const getBookingsResponse = z.object({ Bookings: z.array(bookingSchema) });
 
+const getBookingRequest = z.strictObject({
+  BookingUuid: id,
+  ExpandMachines: queryFlag.optional(),
+  ExpandConsoles: queryFlag.optional(),
+});
+const getBookingResponse = z.object({ Booking: bookingSchema });
+
 /** PCs only; there is no such check for consoles. Start and Duration in steps of 15 minutes. */
 const availableMachinesRequest = z.strictObject({
   Start: utcDateTime.nullish(),
@@ -388,6 +406,9 @@ export const userSchema = z.object({
   Deleted: flag,
   Locked: flag,
 });
+/** A soft delete. GUESS (S9): the username stays taken. */
+const deleteUserRequest = z.strictObject({ Uuid: id });
+
 /** GUESS (S9): an unknown customer gives 200 without a User. The spec does not require it. */
 const userDetailsResponse = z.object({ User: userSchema.nullish() });
 
@@ -464,6 +485,65 @@ const transactionHistoryResponse = z.object({
   PaginationToken: z.string().nullish(),
 });
 
+const searchTransactionsRequest = z.strictObject({
+  /** GUESS (S10): needed for Start and End to count. */
+  TimeFrameType: z.enum(timeFrames).optional(),
+  Start: utcDateTime.optional(),
+  End: utcDateTime.optional(),
+  Limit: queryInt.pipe(z.int().min(1)).optional(),
+  PaginationToken: id.optional(),
+  IsRefund: queryFlag.optional(),
+});
+const searchTransactionsResponse = z.object({
+  Transactions: z.array(transactionSchema).nullish(),
+  PaginationToken: z.string().nullish(),
+});
+
+/** Needs an X-Correlation-Id header. GUESS (S10): a top-up can be refunded like a sale. */
+const refundRequest = z.strictObject({
+  TransactionUuid: id,
+  IncreaseStock: z.boolean().optional(),
+  /** What to refund: the keys of the sale's `Items`, with how many of each. */
+  Cart: z.record(id, z.int().min(0)),
+  /** Amounts for items that are refunded in part. Required, and empty for a full refund. */
+  PartialRefundAmounts: z.record(id, z.number()),
+  RefundSource: z.enum(["Cash", "Card", "Balance"]).optional(),
+});
+
+/** GUESS (S3): the actions with coins in them. The spec has some 200 others. */
+export const coinActions = [
+  "AdjustCoins",
+  "SpentCoins",
+  "ResetCoins",
+  "CoinsPrizeAwarded",
+] as const;
+/** A page can be empty and still have a token for the next one. */
+const activityLogRequest = z.strictObject({
+  "UserUuids[]": z.array(id).max(100).optional(),
+  "Actions[]": z.array(z.enum(coinActions)).optional(),
+  TimeFrameType: z.enum(timeFrames).optional(),
+  Start: utcDateTime.optional(),
+  End: utcDateTime.optional(),
+  Limit: queryInt.pipe(z.int().min(1)).optional(),
+  PaginationToken: id.optional(),
+});
+const activityLogResponse = z.object({
+  Entries: z.array(
+    z.object({
+      Uuid: z.string().nullish(),
+      DateTime: utcDateTime.nullish(),
+      Action: z.string().nullish(),
+      UserUuid: z.string().nullish(),
+      EmployeeUuid: z.string().nullish(),
+      MachineUuid: z.string().nullish(),
+      DeviceUuid: z.string().nullish(),
+      IsGuest: flag,
+      Data: z.record(z.string(), z.string().nullable()).nullish(),
+    }),
+  ),
+  PaginationToken: z.string().nullish(),
+});
+
 /** GUESS (S3): UserUuid is needed, and Start and End select sessions that touch the range. */
 const userSessionsRequest = z.strictObject({
   UserUuid: id,
@@ -493,6 +573,30 @@ const coinBalanceRequest = z.strictObject({
 });
 /** GUESS (S3): a customer without coins may be missing from the map, which means 0. */
 const coinBalanceResponse = z.object({ Balances: z.record(z.string(), z.number()) });
+
+/** GUESS (S3): coins won in challenges and quests, and not every coin a customer earned. */
+const coinsLeaderboardRequest = z.strictObject({
+  PageSize: queryInt.pipe(z.int().min(1)).optional(),
+  PageOffset: queryInt.pipe(z.int().min(0)).optional(),
+  Period: z.enum(["Month", "Week"]).optional(),
+  /** -1 is the period before. */
+  PeriodOffset: z.union([z.int(), z.string().transform(Number)]).optional(),
+});
+const coinsLeaderboardResponse = z.object({
+  Leaderboard: z.object({
+    Items: z.array(
+      z.object({
+        UserUuid: z.string().nullish(),
+        Username: z.string().nullish(),
+        Total: z.number().nullish(),
+        QuestCoins: z.number().nullish(),
+        ChallengeCoins: z.number().nullish(),
+        TimesAwarded: z.number().nullish(),
+      }),
+    ),
+    Total: z.number().nullish(),
+  }),
+});
 
 // From user-groups/list_v2. The spec marks user-groups/list as deprecated.
 export const userGroupSchema = z.object({
@@ -557,14 +661,14 @@ export const errorResponseSchema = z.object({
 });
 
 type Endpoint = {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   /** A write changes something at ggLeap, so the client never repeats it. */
   kind: "read" | "write";
   request: z.ZodType;
   response: z.ZodType;
 };
 
-/** Every endpoint GLITCH calls, by its path below the base URL. GET requests are query strings. */
+/** Every endpoint GLITCH calls, by its path below the base URL. GET and DELETE requests are query strings. */
 export const endpoints = {
   "authorization/public-api/auth": {
     method: "POST",
@@ -595,6 +699,12 @@ export const endpoints = {
     kind: "read",
     request: getBookingsRequest,
     response: getBookingsResponse,
+  },
+  "bookings/get-booking": {
+    method: "GET",
+    kind: "read",
+    request: getBookingRequest,
+    response: getBookingResponse,
   },
   "bookings/create": {
     method: "POST",
@@ -656,6 +766,12 @@ export const endpoints = {
     request: userDetailsRequest,
     response: userDetailsResponse,
   },
+  "users/delete": {
+    method: "DELETE",
+    kind: "write",
+    request: deleteUserRequest,
+    response: noContent,
+  },
   "users/summaries": {
     method: "GET",
     kind: "read",
@@ -673,6 +789,30 @@ export const endpoints = {
     kind: "read",
     request: transactionHistoryRequest,
     response: transactionHistoryResponse,
+  },
+  "transactions/search": {
+    method: "GET",
+    kind: "read",
+    request: searchTransactionsRequest,
+    response: searchTransactionsResponse,
+  },
+  "transactions/refund": {
+    method: "POST",
+    kind: "write",
+    request: refundRequest,
+    response: noContent,
+  },
+  "activity-logs/search": {
+    method: "GET",
+    kind: "read",
+    request: activityLogRequest,
+    response: activityLogResponse,
+  },
+  "leaderboards/coins": {
+    method: "GET",
+    kind: "read",
+    request: coinsLeaderboardRequest,
+    response: coinsLeaderboardResponse,
   },
   "sessions/get-user-sessions": {
     method: "GET",
@@ -718,6 +858,7 @@ export type EndpointName = keyof typeof endpoints;
 export const correlationIdEndpoints = [
   "users/create",
   "users/add-balance",
+  "transactions/refund",
 ] as const satisfies readonly EndpointName[];
 export type CorrelationIdEndpoint = (typeof correlationIdEndpoints)[number];
 

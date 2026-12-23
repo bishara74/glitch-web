@@ -314,7 +314,7 @@ grant execute on function
 to service_role;
 
 -- ---------------------------------------------------------------------------
--- How each background job is doing. The jobs write it, staff read it.
+-- How each background job is doing. Staff read it. Only the functions of the clock write it.
 -- ---------------------------------------------------------------------------
 create table public.gg_sync_state (
   job          text primary key check (job <> ''),
@@ -335,4 +335,4 @@ create policy "Staff read" on public.gg_sync_state for select to authenticated
   using ((select private.is_staff()));
 
 grant select on public.gg_sync_state to authenticated;
-grant select, insert, update, delete on public.gg_sync_state to service_role;
+grant select on public.gg_sync_state to service_role;

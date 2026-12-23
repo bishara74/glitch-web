@@ -45,15 +45,23 @@ describe("who may use the shared state", () => {
     },
   );
 
-  it("staff read the state of the jobs, customers see nothing, only the server writes", async () => {
-    await db.as("server", "insert into public.gg_sync_state (job) values ('live')");
+  it("staff read the state of the jobs, customers see nothing, and nobody writes it directly", async () => {
+    await db.admin("insert into public.gg_sync_state (job) values ('live')");
     const read = "select job from public.gg_sync_state";
     expect((await db.as(await db.createPerson("staff"), read)).count).toBe(1);
     expect((await db.as(await db.createPerson("customer"), read)).count).toBe(0);
     await expect(db.as("anonymous", read)).rejects.toMatchObject({ code: "42501" });
-    const owner = await db.createPerson("owner");
-    const write = "update public.gg_sync_state set last_error = 'x'";
-    await expect(db.as(owner, write)).rejects.toMatchObject({ code: "42501" });
+    expect((await db.as("server", read)).count).toBe(1);
+    const writes = [
+      "update public.gg_sync_state set last_error = 'x'",
+      "insert into public.gg_sync_state (job) values ('other')",
+      "delete from public.gg_sync_state",
+    ];
+    for (const actor of ["server", await db.createPerson("owner")] as const) {
+      for (const write of writes) {
+        await expect(db.as(actor, write)).rejects.toMatchObject({ code: "42501" });
+      }
+    }
   });
 });
 

@@ -127,7 +127,7 @@ describe("the token", () => {
   it("gives up on a sign-in after 8 seconds, well before its lease ends", async () => {
     const world = createWorld(db);
     await world.control("latency", { ms: 8000, count: 1, endpoint: AUTH });
-    expect(await world.api.getMachines(job)).toMatchObject({ error: { kind: "timeout" } });
+    expect(await world.api.getMachines(person)).toMatchObject({ error: { kind: "timeout" } });
   });
 });
 
@@ -216,7 +216,7 @@ describe("the limits", () => {
 describe("trouble on the way", () => {
   it.each([
     [person, 8000],
-    [job, 15_000],
+    [job, 6000],
   ])("%j waits at most %i ms", async (options, limit) => {
     const world = createWorld(db);
     await world.control("latency", { ms: limit - 1, count: 1, endpoint: "machines/get-all" });
@@ -501,6 +501,57 @@ describe("a write that went out is never called `not sent`", () => {
       advance = (ms) => world.clock.advance(ms);
       expect(await write(world)).toMatchObject({ error: { kind: "timeout", outcome: "unknown" } });
     });
+  });
+});
+
+describe("a job that is stopped", () => {
+  function stoppable() {
+    const world = createWorld(db);
+    const stop = new AbortController();
+    return { world, stop, options: { ...job, signal: stop.signal } };
+  }
+
+  it("before the call sends nothing", async () => {
+    const { world, stop, options } = stoppable();
+    stop.abort();
+    const answer = await world.api.createBooking(newBooking("GL-1"), options);
+    expect(answer).toMatchObject({ ok: false, error: { kind: "timeout" } });
+    expect(answer).not.toHaveProperty("error.outcome");
+    expect(world.sent).toEqual([]);
+  });
+
+  it.each([
+    ["createBooking", "unknown"],
+    ["getMachines", undefined],
+  ] as const)("while %s is out ends it at once", async (name, outcome) => {
+    const { world, stop, options } = stoppable();
+    await world.api.getMachines(person);
+    world.clock.startTimer(1000, () => stop.abort());
+    const endpoint = name === "getMachines" ? "machines/get-all" : "bookings/create";
+    await world.control("latency", { ms: 2000, count: 1, endpoint });
+    const answer = await (name === "getMachines"
+      ? world.api.getMachines(options)
+      : world.api.createBooking(newBooking("GL-1"), options));
+    expect(answer).toMatchObject({ ok: false, error: { kind: "timeout" } });
+    expect(answer.ok ? undefined : answer.error.outcome).toBe(outcome);
+    expect(world.clock.waits).toEqual([]);
+  });
+
+  it("between two tries does not try again", async () => {
+    const { world, stop, options } = stoppable();
+    await world.control("fail", { status: 503, count: 9, endpoint: "machines/get-all" });
+    world.clock.startTimer(100, () => stop.abort());
+    expect(await world.api.getMachines(options)).toMatchObject({ error: { kind: "server" } });
+    expect(world.count("machines/get-all")).toBe(1);
+  });
+
+  it("during the sign-in does not hold up a person", async () => {
+    const { world, stop, options } = stoppable();
+    world.clock.startTimer(1000, () => stop.abort());
+    await world.control("latency", { ms: 2000, count: 1, endpoint: AUTH });
+    expect(await world.api.getMachines(options)).toMatchObject({ error: { kind: "timeout" } });
+    expect((await world.api.getMachines(person)).ok).toBe(true);
+    expect(world.clock.waits).toEqual([]);
   });
 });
 

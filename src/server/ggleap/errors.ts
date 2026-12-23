@@ -46,6 +46,9 @@ export const refuse = (
   more: Omit<GgleapError, "kind" | "message"> = {},
 ): Result<never, GgleapError> => ({ ok: false, error: { kind, message, ...more } });
 
+/** The caller aborted before this call went out. */
+export const stoppedEarly = () => refuse("timeout", "Not sent: the caller stopped");
+
 /** GUESS (S2): ggLeap says which of the two limits was hit only in words. */
 const soundsDaily = ({ ErrorCode, Message }: GgLeapErrorResponse) =>
   /quota|daily|per day/i.test(`${ErrorCode ?? ""} ${Message ?? ""}`);

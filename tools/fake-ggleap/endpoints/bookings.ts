@@ -97,6 +97,13 @@ export const bookingEndpoints = {
     return { Bookings: found.map((booking) => describeBooking(state, booking, input)) };
   }),
 
+  // GUESS (S1): unlike the other calls, it also finds a deleted booking.
+  ...define("bookings/get-booking", (input, { state }) => {
+    const booking = state.bookings.find(({ uuid }) => uuid === input.BookingUuid);
+    if (!booking) throw notFound("The booking");
+    return { Booking: describeBooking(state, booking, input) };
+  }),
+
   ...define("bookings/create", ({ Booking }, { state, now }) => {
     checkStart(startOf(Booking) ?? now, now);
     return { BookingUuid: addBooking(state, now, Booking, "PublicApi") };
