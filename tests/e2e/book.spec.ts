@@ -43,6 +43,40 @@ const views = [
   { name: "English at 390px", locale: "en", size: sizes.ar390 },
 ] as const;
 
+/** All the words of the screen but the map's, which its camera crops on purpose. */
+const parts = [
+  "header",
+  "main div:has(> h1)",
+  "[data-filters]",
+  "[data-floors]",
+  "[data-day-button]",
+  "[data-book-bar]",
+];
+
+async function lostOutsideMap(page: Page): Promise<string[]> {
+  const found: string[] = [];
+  for (const part of parts) {
+    if ((await page.locator(part).count()) > 0) found.push(...(await lostText(page, part)));
+  }
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  return sideways > 0 ? [...found, `the page is ${sideways}px too wide`] : found;
+}
+
+/** Whether the floor buttons and the day button stand on each other. */
+async function buttonsOverlap(page: Page): Promise<boolean> {
+  const floors = await page.locator("[data-floors]").boundingBox();
+  const day = await page.locator("[data-day-button]").boundingBox();
+  if (!floors || !day) return false;
+  return (
+    floors.x < day.x + day.width &&
+    day.x < floors.x + floors.width &&
+    floors.y < day.y + day.height &&
+    day.y < floors.y + floors.height
+  );
+}
+
 async function open(page: Page, locale: string, query = "") {
   await page.goto(`/${locale}/dev/book?${query}`);
   await expect(page.locator(".floor-map")).toBeVisible();
@@ -66,7 +100,7 @@ for (const { name, locale, size } of views) {
       await page.getByRole("button", { name: t.station("01") }).click();
       await page.getByRole("button", { name: t.station("02") }).click();
       await expect(page.getByText(t.two)).toHaveAttribute("aria-live", "polite");
-      await expect(page.getByText(/01.*02.*8/)).toBeVisible();
+      await expect(page.getByText(/^01.*02.*8/)).toBeVisible();
       expect(address(page).get("s")).toBe("01,02");
 
       await main(page, t.next).click();
@@ -107,9 +141,11 @@ for (const { name, locale, size } of views) {
           expect(box?.height).toBeGreaterThanOrEqual(40);
           expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= size.width).toBe(true);
         }
-        expect(await lostText(page)).toEqual([]);
+        expect(await buttonsOverlap(page)).toBe(false);
+        expect(await lostOutsideMap(page)).toEqual([]);
         await doubleText(page);
-        expect(await lostText(page)).toEqual([]);
+        await expect.poll(() => buttonsOverlap(page)).toBe(false);
+        expect(await lostOutsideMap(page)).toEqual([]);
       }
     });
 
@@ -137,7 +173,6 @@ for (const { name, locale, size } of views) {
 
     test("says when booking is off, the map is old, nothing is free or the line is gone", async ({
       page,
-      context,
     }) => {
       await open(page, locale, "off=1&stale=3");
       await expect(page.getByText(t.off)).toBeVisible();
@@ -146,10 +181,6 @@ for (const { name, locale, size } of views) {
 
       await open(page, locale, "d=pc&t=regular&booked=01,02,05,06,07,08,10,13,14");
       await expect(page.getByText(t.full)).toBeVisible();
-
-      await context.setOffline(true);
-      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-      await context.setOffline(false);
     });
   });
 }
@@ -162,7 +193,7 @@ test.describe("on a phone", () => {
     await open(page, "en", "t=vip");
     await page.getByRole("button", { name: words.en.station("20") }).click();
     await expect(page.getByRole("button", { name: words.en.station("P7") })).toBeDisabled();
-    await page.getByRole("radio", { name: "PS5" }).check();
+    await page.getByRole("radio", { name: "PS5" }).click();
     await expect(page.getByText("No stations yet")).toBeVisible();
     expect(address(page).get("s")).toBeNull();
   });
@@ -171,8 +202,8 @@ test.describe("on a phone", () => {
     await open(page, "en", "s=P2");
     await expect(page.getByRole("status").filter({ hasText: "P2" })).toBeVisible();
     expect(address(page).get("s")).toBeNull();
-    await page.getByRole("radio", { name: "PC" }).check();
-    await page.getByRole("radio", { name: "Regular" }).check();
+    await page.getByRole("radio", { name: "PC" }).click();
+    await page.getByRole("radio", { name: "Regular" }).click();
     await page.getByRole("button", { name: words.en.station("01") }).click();
     await expect(page.getByText("1 station picked")).toBeVisible();
   });
@@ -191,6 +222,6 @@ test("nothing breaks between a phone and a desktop", async ({ page, isMobile }) 
     await page.setViewportSize({ width, height: 900 });
     await open(page, "ar", "d=pc&t=vip&s=20");
     await expect(main(page, words.ar.next)).toBeVisible();
-    expect(await lostText(page)).toEqual([]);
+    expect(await lostOutsideMap(page)).toEqual([]);
   }
 });

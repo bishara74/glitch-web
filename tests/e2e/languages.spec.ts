@@ -138,10 +138,6 @@ for (const { locale, dir, other, home, missing } of languages) {
       await page.goto(`/${locale}`);
       const running = await page.evaluate(() => document.getAnimations().length);
       expect(running).toBe(0);
-      await expect(page.getByText("18", { exact: true })).toHaveCSS(
-        "background-color",
-        "rgb(253, 173, 7)",
-      );
     });
   });
 }

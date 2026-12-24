@@ -21,7 +21,10 @@ export function BookBar(props: BookBarProps) {
   const tDetails = useTranslations("details");
   const { title, line, stale, canContinue, bookingEnabled, onContinue, notice } = props;
   return (
-    <div className="@container -mx-(--margin) -mb-[env(safe-area-inset-bottom)] flex min-h-33 flex-col gap-3 bg-surface px-(--margin) pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]">
+    <div
+      data-book-bar
+      className="@container -mx-(--margin) -mb-[env(safe-area-inset-bottom)] flex min-h-33 flex-col gap-3 bg-surface px-(--margin) pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]"
+    >
       {stale && <p className="type-legend text-ink-muted">{stale}</p>}
       <Legend />
       <div>
