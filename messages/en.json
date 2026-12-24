@@ -28,7 +28,7 @@
     "consoles": "{count, plural, =0 {no consoles} one {{digits} console} other {{digits} consoles}}",
     "hours": "{count, plural, =0 {no hours} one {{digits} hour} other {{digits} hours}}",
     "halfHour": "30 min",
-    "hoursAndHalf": "{digits}.5 hours",
+    "hoursAndHalf": "{count, plural, one {{digits}.5 hours} other {{digits}.5 hours}}",
     "minutes": "{count, plural, one {{digits} minute} other {{digits} minutes}}"
   },
   "price": {
