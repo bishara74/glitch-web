@@ -76,9 +76,10 @@ const routes: Record<string, (rawBody: unknown, controls: Controls) => unknown> 
       ms: z.int().min(0).max(60_000),
       count: z.int().min(1).default(Infinity),
       endpoint,
+      lost: z.boolean().default(false),
     }),
-    ({ ms, count, endpoint }, { faults }) => {
-      faults.latency = { ms, left: count, endpoint };
+    ({ ms, count, endpoint, lost }, { faults }) => {
+      faults.latency = { ms, left: count, endpoint, lost };
     },
   ),
 
@@ -165,6 +166,30 @@ const routes: Record<string, (rawBody: unknown, controls: Controls) => unknown> 
       BookingUuid: addBooking(state, clock.now(), booking, "WebAdmin", allowOverlap),
     }),
   ),
+
+  // Nothing is checked: staff can do more in the admin than the API allows, and ggLeap may drop rows.
+  "change-booking": route(
+    z.strictObject({
+      uuid: z.string(),
+      start: z.iso.datetime({ offset: true }).optional(),
+      minutes: z.int().optional(),
+      machines: z.array(z.string()).optional(),
+      consoles: z.array(z.string()).optional(),
+      deleted: z.boolean().optional(),
+      finished: z.boolean().optional(),
+      dropped: z.boolean().optional(),
+    }),
+    ({ uuid, start, finished, dropped, ...changes }, { state, clock }) => {
+      const booking = state.bookings.find((item) => item.uuid === uuid);
+      if (!booking) throw notFound("The booking");
+      Object.assign(booking, changes, { updatedAt: clock.now() });
+      if (start !== undefined) booking.start = Date.parse(start);
+      if (finished !== undefined) booking.finishedAt = finished ? clock.now() : null;
+      if (dropped) state.bookings = state.bookings.filter((item) => item !== booking);
+    },
+  ),
+
+  "list-bookings": route(z.strictObject({}), (_body, { state }) => ({ bookings: state.bookings })),
 
   limits: route(
     z.strictObject({ perMinute: positive, perDay: positive, authPerMinute: positive }),

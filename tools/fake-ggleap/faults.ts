@@ -16,7 +16,7 @@ function consume(fault: Fault | null, name: EndpointName): boolean {
 export class Faults {
   failure: (Fault & { status: number; afterWrite: boolean }) | null = null;
   drop: Fault | null = null;
-  latency: (Fault & { ms: number }) | null = null;
+  latency: (Fault & { ms: number; lost: boolean }) | null = null;
 
   /** Before the call runs: throws when it was told to fail. Nothing is applied then. */
   before(name: EndpointName): void {
@@ -34,8 +34,9 @@ export class Faults {
     if (this.failure?.afterWrite && counts(this.failure)) this.fail(this.failure, name);
   }
 
-  takeLatency(name: EndpointName): number {
-    return this.latency && consume(this.latency, name) ? this.latency.ms : 0;
+  takeLatency(name: EndpointName): { ms: number; lost: boolean } {
+    if (!this.latency || !consume(this.latency, name)) return { ms: 0, lost: false };
+    return { ms: this.latency.ms, lost: this.latency.lost };
   }
 
   private fail(failure: Fault & { status: number }, name: EndpointName): void {

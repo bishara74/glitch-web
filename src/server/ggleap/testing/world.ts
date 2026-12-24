@@ -83,12 +83,13 @@ export function createWorld(db: TestDatabase, change: Partial<GgleapDeps> = {}) 
   const store = testStore(db, clock);
   const edits = new Map<string, (body: never) => unknown>();
 
-  async function control(path: string, body: unknown = {}): Promise<void> {
+  async function control(path: string, body: unknown = {}): Promise<unknown> {
     const url = `http://fake.test/__control/${path}`;
     const answer = await fake.fetch(
       new Request(url, { method: "POST", body: JSON.stringify(body) }),
     );
     if (!answer.ok) throw new Error(await answer.text());
+    return answer.json();
   }
   const setFakeClock = () => control("clock", { now: new Date(clock.now()).toISOString() });
 

@@ -156,6 +156,10 @@ export function createFakeGgleap(options: FakeGgleapOptions = {}): FakeGgleap {
     }
     faults.before(name);
     const latency = faults.takeLatency(name);
+    if (latency.lost) {
+      await sleep(latency.ms);
+      throw new DroppedResponseError();
+    }
 
     const answerNow = (): Response => {
       const input = request.method === "POST" ? readBody(request, text) : readQuery(url);
@@ -168,7 +172,7 @@ export function createFakeGgleap(options: FakeGgleapOptions = {}): FakeGgleap {
       return answerNow();
     } finally {
       // The write has landed by now, as when a real answer comes too late.
-      if (latency > 0) await sleep(latency);
+      if (latency.ms > 0) await sleep(latency.ms);
     }
   }
 
