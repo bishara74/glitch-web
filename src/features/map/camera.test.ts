@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFor, viewFor } from "./camera";
+import { cameraFor, isInView, viewFor, type MapView } from "./camera";
 import { zones } from "./geometry";
 
 const phone = { w: 358, h: 498 };
@@ -33,5 +33,21 @@ describe("the camera", () => {
     expect(scale).toBeCloseTo(Math.min(358 / 130, (498 - 56) / 350, 1.7), 5);
     expect(x + (124 + 55) * scale).toBeCloseTo(179, 5);
     expect(y + (370 + 165) * scale).toBeCloseTo((498 - 56) / 2, 5);
+  });
+});
+
+describe("what the camera leaves out", () => {
+  const inView = (view: MapView) => {
+    const camera = cameraFor(view, [], phone);
+    return zones.filter((zone) => isInView(zone, camera, phone)).map(({ id }) => id);
+  };
+
+  it("is nothing while the whole center shows", () => {
+    expect(inView("center")).toHaveLength(zones.length);
+  });
+
+  it("is the other floor's zones while one floor shows", () => {
+    expect(inView(1)).toEqual(["ps5-vip-1", "ps5-vip-2"]);
+    expect(inView(0)).toEqual(["ps5-regular", "racing", "pc-vip-1", "pc-regular", "pc-vip-2"]);
   });
 });

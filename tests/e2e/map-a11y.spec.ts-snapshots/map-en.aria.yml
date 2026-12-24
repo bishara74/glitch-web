@@ -1,0 +1,55 @@
+- paragraph: Ground floor
+- group "Ground floor":
+    - paragraph: "Café: six tables and a TV"
+    - button "Show PS5": PS5
+    - button "Show Racing": Racing
+    - button "Show VIP 1": VIP 1
+    - button "Show PC": PC
+    - button "Show VIP 2": VIP 2
+    - button "Station 01, PC, free" [disabled]: "01"
+    - button "Station 02, PC, free" [disabled]: "02"
+    - button "Station 03, PC, booked" [disabled]: "03"
+    - button "Station 04, PC, booked" [disabled]: "04"
+    - button "Station 05, PC, free" [disabled]: "05"
+    - button "Station 06, PC, free" [disabled]: "06"
+    - button "Station 07, PC, free" [disabled]: "07"
+    - button "Station 08, PC, free" [disabled]: "08"
+    - button "Station 09, PC, booked" [disabled]: "09"
+    - button "Station 10, PC, free" [disabled]: "10"
+    - button "Station 11, PC, playing now" [disabled]: "11"
+    - button "Station 12, PC, playing now" [disabled]: "12"
+    - button "Station 13, PC, free" [disabled]: "13"
+    - button "Station 14, PC, free" [disabled]: "14"
+    - button "Station 15, VIP 1, free" [disabled]: "15"
+    - button "Station 16, VIP 1, free" [disabled]: "16"
+    - button "Station 17, VIP 1, booked" [disabled]: "17"
+    - button "Station 18, VIP 1, booked" [disabled]: "18"
+    - button "Station 19, VIP 1, free" [disabled]: "19"
+    - button "Station 20, VIP 1, free" [disabled]: "20"
+    - button "Station 21, VIP 1, free" [disabled]: "21"
+    - button "Station 22, VIP 1, free" [disabled]: "22"
+    - button "Station 23, VIP 1, free" [disabled]: "23"
+    - button "Station 24, VIP 1, free" [disabled]: "24"
+    - button "Station 25, VIP 2, free" [disabled]: "25"
+    - button "Station 26, VIP 2, playing now" [disabled]: "26"
+    - button "Station 27, VIP 2, booked" [disabled]: "27"
+    - button "Station 28, VIP 2, free" [disabled]: "28"
+    - button "Station 29, VIP 2, free" [disabled]: "29"
+    - button "Station 30, VIP 2, playing now" [disabled]: "30"
+    - button "Station 31, VIP 2, free" [disabled]: "31"
+    - button "Station 32, VIP 2, free" [disabled]: "32"
+    - button "Station 33, VIP 2, free" [disabled]: "33"
+    - button "Station 34, VIP 2, free" [disabled]: "34"
+    - button "Station P1, PS5, free" [disabled]: P1
+    - button "Station P2, PS5, booked" [disabled]: P2
+    - button "Station P3, PS5, free" [disabled]: P3
+    - button "Station P4, PS5, playing now" [disabled]: P4
+    - button "Station P5, PS5, free" [disabled]: P5
+    - button "Station R1, Steering wheel (racing), free" [disabled]: R1
+- paragraph: First floor
+- group "First floor":
+    - paragraph: Corridor
+    - button "Show VIP PS5 1": VIP PS5 1
+    - button "Show VIP PS5 2": VIP PS5 2
+    - button "Station P6, VIP PS5 1, Playing · free at 21:00" [disabled]: P6
+    - button "Station P7, VIP PS5 2, free" [disabled]: P7

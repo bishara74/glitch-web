@@ -136,3 +136,7 @@ One or two lines each, newest last.
 - 2026-12-24 · T-016: the filters are the radio buttons of `Segmented`, with Enter added, not the source's toggle buttons. A floor button is drawn 40px high as in the design and takes presses over 44px.
 - 2026-12-24 · T-017: with reduced motion the 140 ms colour fade inside a station is off too. The design's source leaves it running; the task asks for every animation and transition to stop.
 - 2026-12-24 · T-017: a station's beam is always in the drawing, unseen until the station is picked, as in the design's source. A beam added on the pick would power on a second time.
+- 2026-12-24 · T-018: an unpressable station or zone is `aria-disabled` with `tabindex="-1"`, never `disabled`, so it is still read and keeps the keyboard if it is taken while focused. A zone off the screen is only left out of Tab: a screen reader may press it, and the camera goes there.
+- 2026-12-24 · T-018: a free station that can't be pressed says why in its description: show its zone first, one device type per booking, or the selection is full. A taken one says it in its name already.
+- 2026-12-24 · T-018: Tab takes the stations by number, not in the design's source order. The furniture is named once a floor, "Café: six tables and a TV" and "Corridor", for screen readers only.
+- 2026-12-24 · T-018: the map's focus ring is made larger inside the scaled world to stay about 2px on the screen, 1px off what it is round. With the whole center showing, the map stops clipping while something in it has focus, so the ring of an edge zone is whole.

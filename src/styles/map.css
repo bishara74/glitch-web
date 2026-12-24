@@ -84,7 +84,7 @@
       background-color 260ms;
   }
 
-  .map-zone:enabled {
+  .map-zone:not([aria-disabled]) {
     cursor: pointer;
   }
 
@@ -93,9 +93,23 @@
     opacity: var(--dimmed);
   }
 
-  /* Dimmed, the ring would fade with the zone, below 3:1. */
-  .map-zone:focus-visible {
+  /*
+   * The focus ring is drawn inside the scaled world, so it is made as much larger to stay 2px on
+   * the screen. Rounded up: browsers cut a line's width down to whole pixels.
+   */
+  .map-world :focus-visible {
+    outline: round(up, calc(2px / var(--map-scale)), 1px) solid var(--color-amber);
+    outline-offset: round(up, calc(1px / var(--map-scale)), 1px);
+    /* Dimmed, the ring would fade with what it is round, below 3:1. */
     opacity: 1;
+  }
+
+  /*
+   * The whole center reaches the window's edges, where the ring of a zone would be cut off. Nothing
+   * else of that view lies outside the window.
+   */
+  .floor-map[data-view="center"]:has(:focus-visible) {
+    overflow: visible;
   }
 
   .map-zone:is([data-look="lit"], [data-look="spotlit"]) {
@@ -171,12 +185,25 @@
     --screen: var(--color-line);
     position: absolute;
     pointer-events: none;
+    touch-action: manipulation;
     transition:
       transform 100ms cubic-bezier(0.23, 1, 0.32, 1),
       opacity 260ms;
   }
 
-  .map-station:enabled:active {
+  /* 4px more to press on every side. Rows of PCs stand 4px apart, so it never covers another. */
+  .map-station::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  /* Its ring over the neighbours, and under the tag of a room. */
+  .map-station:focus-visible {
+    z-index: 1;
+  }
+
+  .map-station:not([aria-disabled]):active {
     transform: scale(0.94);
   }
 
@@ -184,7 +211,7 @@
     pointer-events: auto;
   }
 
-  .map-station:enabled {
+  .map-station:not([aria-disabled]) {
     cursor: pointer;
   }
 
@@ -294,6 +321,7 @@
   /* In the middle of an occupied room. */
   .map-tag {
     position: absolute;
+    z-index: 2;
     transform: translateX(-50%);
     display: inline-flex;
     align-items: center;
@@ -332,6 +360,22 @@
     clip-path: none;
   }
 
+  /*
+   * High contrast drops fills and shadows, which is all a zone is drawn with. The drawings keep
+   * their own colours.
+   */
+  @media (forced-colors: active) {
+    .map-zone {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .map-zone:is([data-look="lit"], [data-look="spotlit"]) {
+      outline: 3px solid Highlight;
+      outline-offset: -3px;
+    }
+  }
+
   /* Everything stands still, in its end state. */
   @media (prefers-reduced-motion: reduce) {
     .map-world,
@@ -350,7 +394,7 @@
       animation: none;
     }
 
-    .map-station:enabled:active {
+    .map-station:not([aria-disabled]):active {
       transform: none;
     }
   }
