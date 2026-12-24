@@ -1,10 +1,10 @@
 "use client";
 
-import { roomyWidth, viewFor } from "@/features/map/camera";
+import { roomyWidth, viewFor, type MapView, type Size } from "@/features/map/camera";
 import { FloorButtons } from "@/features/map/FloorButtons";
 import { FloorMap, type FloorMapProps } from "@/features/map/FloorMap";
 import type { Floor } from "@/features/map/choices";
-import type { Zone } from "@/features/map/geometry";
+import { world, type Zone } from "@/features/map/geometry";
 import type { ReactNode } from "react";
 import { useBoxSize } from "./useBoxSize";
 
@@ -19,6 +19,19 @@ interface BookMapProps extends Omit<FloorMapProps, "view" | "size"> {
 const oneRow = 44;
 
 /**
+ * How much of the box the camera gets. A floor or a lit zone already stays clear of one row. The
+ * whole center does not, so on a short screen it is given only what lies above the buttons.
+ */
+function mapHeight(view: MapView, { w, h }: Size, buttons: number): number {
+  if (view === "center" && w < roomyWidth) {
+    const drawn = world.h * Math.min(w / world.w, h / world.h);
+    const clear = h - buttons - 8;
+    if ((h + drawn) / 2 > clear) return clear;
+  }
+  return h - Math.max(0, buttons - oneRow);
+}
+
+/**
  * The map in the room that is left for it, with its buttons over its foot. Where the buttons need
  * a second row, the map gives it to them.
  */
@@ -26,8 +39,8 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
   // The size on the design's phone, until the box is measured.
   const { ref: boxRef, size: box, isSettled } = useBoxSize({ w: 358, h: 498 });
   const { ref: controlsRef, size: controls } = useBoxSize({ w: 358, h: oneRow });
-  const size = { w: box.w, h: box.h - Math.max(0, controls.h - oneRow) };
-  const view = viewFor(map.filter, floor, size);
+  const view = viewFor(map.filter, floor, box);
+  const size = { w: box.w, h: mapHeight(view, box, controls.h) };
   return (
     <div ref={boxRef} data-map className="relative min-h-70 grow basis-0">
       <div
