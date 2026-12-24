@@ -3,20 +3,21 @@
  * only the time that passes is taken from the phone.
  */
 export function createDatabaseClock(readAt: string) {
-  let anchor = { database: 0, wall: 0, steady: 0 };
+  // Set at first use and not here: a page that is rendered on the server must not read a clock.
+  let anchor: { database: number; wall: number; steady: number } | undefined;
 
   function set(database: number) {
     anchor = { database, wall: Date.now(), steady: performance.now() };
+    return anchor;
   }
 
   /* `performance.now` can stand still while a phone sleeps, and `Date.now` can be set back by hand.
      The larger of the two is right in both cases. */
   function now(): number {
-    const passed = Math.max(Date.now() - anchor.wall, performance.now() - anchor.steady);
-    return anchor.database + passed;
+    const from = anchor ?? set(Date.parse(readAt));
+    const passed = Math.max(Date.now() - from.wall, performance.now() - from.steady);
+    return from.database + passed;
   }
-
-  set(Date.parse(readAt));
 
   return {
     now,

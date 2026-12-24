@@ -16,7 +16,7 @@ export type FeedState = {
 };
 
 const beatMs = 1000;
-/** With the socket, for what it does not carry; without it, for everything. */
+/** With the socket, for what it does not carry; without it or after a failure, to catch up. */
 const readEveryMs = { up: 60_000, down: 30_000 };
 /** An answer can be a few seconds old. One more read after this surely starts after "now". */
 const settleMs = 6000;
@@ -34,7 +34,7 @@ export function createStationFeed(initial: MapSnapshot) {
     now: new Date(now),
     ...staleness(feed.view.liveAt, now),
   });
-  let state = at(clock.now());
+  let state = at(Date.parse(initial.readAt));
 
   function publish() {
     const next = at(clock.now());
@@ -55,8 +55,10 @@ export function createStationFeed(initial: MapSnapshot) {
 
   /** Connects to the server. Returns how to disconnect, after which nothing is left behind. */
   function start(): () => void {
+    clock.now(); // From here on it runs.
     let stopped = false;
     let up = false;
+    let failed = false;
     let askedAt = performance.now();
     let settleAt = Infinity;
     let reopenAt = Infinity;
@@ -81,8 +83,10 @@ export function createStationFeed(initial: MapSnapshot) {
         const snapshot = await readState(request.signal);
         if (stopped || request.signal.aborted) return;
         clock.agree(snapshot.readAt, oldestAnswerMs + performance.now() - askedAt);
+        failed = false;
         set(withSnapshot(feed, snapshot));
       } catch {
+        failed = true;
         // The last good map stays. `liveAt` grows old and the page says so.
       } finally {
         if (reading === request) reading = undefined;
@@ -114,7 +118,9 @@ export function createStationFeed(initial: MapSnapshot) {
         up = status === "up";
         if (up) catchUp();
         if (status === "closed") {
-          closeChannel();
+          const close = closeChannel;
+          closeChannel = () => {}; // Closing reports "closed" once more.
+          close();
           reopenAt = performance.now() + reopenMs;
         }
       },
@@ -141,7 +147,7 @@ export function createStationFeed(initial: MapSnapshot) {
       if (time >= settleAt) {
         settleAt = Infinity;
         void read();
-      } else if (time - askedAt >= readEveryMs[up ? "up" : "down"]) void read();
+      } else if (time - askedAt >= readEveryMs[up && !failed ? "up" : "down"]) void read();
       publish();
     }
 

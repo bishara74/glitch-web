@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createStationFeed } from "./feedStore";
 import { aRange, aSnapshot, at, epoch } from "./feedTesting";
 import type { MapSnapshot } from "./snapshot";
 import { useStationFeed } from "./useStationFeed";
@@ -10,7 +11,7 @@ type Status = (status: string) => void;
 class FakeChannel {
   listeners = new Map<string, Listener>();
   report: Status = () => {};
-  removed = false;
+  removed = 0;
   constructor(readonly options: unknown) {}
   on(_type: string, filter: { table: string }, listener: Listener) {
     this.listeners.set(filter.table, listener);
@@ -33,7 +34,7 @@ const createClient = vi.fn((...args: [string, string, unknown]) => {
       return mine;
     },
     removeAllChannels: async () => {
-      if (mine) mine.removed = true;
+      if (mine) mine.removed += 1;
       mine?.report("CLOSED");
     },
   };
@@ -161,6 +162,12 @@ describe("the first view", () => {
     expect(result.current).toMatchObject({ isStale: false, staleMinutes: 0, isOffline: false });
   });
 
+  it("reads no clock while it renders, which a prerender would refuse", () => {
+    const clock = vi.spyOn(Date, "now");
+    createStationFeed(aSnapshot()).getState();
+    expect(clock).not.toHaveBeenCalled();
+  });
+
   it("opens one channel for both tables, with the publishable key and no session", async () => {
     await open();
     expect(channels).toHaveLength(1);
@@ -214,6 +221,16 @@ describe("Realtime", () => {
     await pass(600);
     expect(request).toHaveBeenCalledTimes(11);
     expect(result.current.isStale).toBe(false);
+  });
+
+  it("tries a failed read again after 30 seconds", async () => {
+    await open();
+    await connect();
+    answer = async () => new Response(null, { status: 503 });
+    await pass(60);
+    expect(request).toHaveBeenCalledTimes(1);
+    await pass(30);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it("reads again for a change that it cannot understand", async () => {
@@ -292,7 +309,7 @@ describe("without the socket", () => {
     await say("CLOSED");
     await pass(31);
     expect(channels).toHaveLength(2);
-    expect(channels[0]?.removed).toBe(true);
+    expect(channels[0]?.removed).toBe(1);
   });
 
   it("keeps the last good map when a read fails, and says that it is stale", async () => {
@@ -418,7 +435,7 @@ describe("its life", () => {
     const hook = await open();
     await say("SUBSCRIBED");
     hook.unmount();
-    expect(channel().removed).toBe(true);
+    expect(channel().removed).toBe(1);
     expect(vi.getTimerCount()).toBe(0);
     request.mockClear();
     setOnline(true);
@@ -430,7 +447,7 @@ describe("its life", () => {
 
   it("runs once in StrictMode: one channel, one timer, one read at a time", async () => {
     await open(aSnapshot(), { reactStrictMode: true });
-    expect(channels.filter((made) => !made.removed)).toHaveLength(1);
+    expect(channels.filter((made) => made.removed === 0)).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(1);
     await pass(30);
     expect(request).toHaveBeenCalledTimes(1);
