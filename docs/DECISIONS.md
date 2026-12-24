@@ -145,7 +145,7 @@ One or two lines each, newest last.
 - 2026-12-24 · T-019: the summary line says when the window is ("Tomorrow 20:00–22:00 · …") only when the day button cannot: `at` or `len` in the address, or a night with no start left. The approved picture of another day has no such words.
 - 2026-12-24 · T-019: the summary line wraps to a second line where the design cuts it with "…", as ACCESSIBILITY.md wants no text cut. It runs into the space under the row, so nothing else moves.
 - 2026-12-24 · T-019: until the sheet exists, the main button with stations picked shows one line: online booking opens soon, book at the counter. A picked station that stops being free leaves the selection and is named there.
-- 2026-12-24 · T-019: `/dev/book` shows the booking page's own component with the pictures' data and clock and no database; it is closed on the live site. One PS5 is "جهاز وحدة", as the design says it.
+- 2026-12-24 · T-019: `/dev/book` shows the booking page's own component with the pictures' data and clock and no database; it is closed on the live site.
 - 2026-12-24 · T-018: an unpressable station or zone is `aria-disabled` with `tabindex="-1"`, never `disabled`, so it is still read and keeps the keyboard if it is taken while focused. A zone off the screen is only left out of Tab: a screen reader may press it, and the camera goes there.
 - 2026-12-24 · T-018: a free station that can't be pressed says why in its description: show its zone first, one device type per booking, or the selection is full. A taken one says it in its name already.
 - 2026-12-24 · T-018: Tab takes the stations by number, not in the design's source order. The furniture is named once a floor, "Café: six tables and a TV" and "Corridor", for screen readers only.
@@ -159,3 +159,4 @@ One or two lines each, newest last.
 - 2026-12-24 · T-020: picks that differ in zone name what they share ("VIP rooms"), and differing prices show as a range ("₪16 – ₪24 per person"). `/dev/book?desk=1` and `desk=race` give the desktop pictures' times.
 - 2026-12-24 · T-020: from 640 to 1023px the booking map's box is 592px tall, not 540: the day button takes a row, and 200% zoom still draws the center 540px. No room is kept under the map where it has no buttons.
 - 2026-12-24 · T-020: the day button, panel, map and list name one day. When today has no start left (late at night, or closed) and the address names no day, it is the next day that has one; a picked day with none stays, is written as `day=` and shows no controls. The filter's device decides, as the racing seat starts later. Replaces that part of the two T-019 lines.
+- 2026-12-24 · T-019: one PS5 is "جهاز واحد". The design writes "جهاز وحدة"; the developer chose the correct grammar, so this differs from the pictures on purpose.

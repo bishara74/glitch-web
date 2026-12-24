@@ -25,7 +25,7 @@
   },
   "counts": {
     "stations": "{count, plural, zero {ولا محطة} one {محطة وحدة} two {محطتين} few {{digits} محطات} other {{digits} محطة}}",
-    "consoles": "{count, plural, zero {ولا جهاز} one {جهاز وحدة} two {جهازين} few {{digits} أجهزة} other {{digits} جهاز}}",
+    "consoles": "{count, plural, zero {ولا جهاز} one {جهاز واحد} two {جهازين} few {{digits} أجهزة} other {{digits} جهاز}}",
     "hours": "{count, plural, zero {ولا ساعة} one {ساعة} two {ساعتين} few {{digits} ساعات} other {{digits} ساعة}}",
     "halfHour": "نص ساعة",
     "hoursAndHalf": "{count, plural, one {ساعة ونص} two {ساعتين ونص} few {{digits} ساعات ونص} other {{digits} ساعة ونص}}",
