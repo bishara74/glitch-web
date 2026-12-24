@@ -163,6 +163,12 @@ describe("the tag of an occupied room", () => {
     }
   });
 
+  it("tells the time by the center's clock when the owner has set it", () => {
+    const states = { ...sampleStates(0), "ps-7": { kind: "booked" as const, from, to } };
+    const { container } = show("en", { states, clock: { utcOffsetMinutes: 180 } });
+    expect([...container.querySelectorAll(".map-tag")][1]?.textContent).toBe("Booked 21:00–23:00");
+  });
+
   it("is missing in a free room and on every other station", () => {
     const { container } = show("en");
     expect(container.querySelectorAll(".map-tag")).toHaveLength(1);

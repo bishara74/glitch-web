@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StationId } from "@/features/map/geometry";
 import type { MapSnapshot } from "@/features/map/snapshot";
 import { clockTime, type Day } from "@/lib/time";
-import { judged, lengthAt, longestFree, startChoices, type Question } from "./times";
+import { judged, lengthAt, longestFree, startChoices, timeChoices, type Question } from "./times";
 
 const day: Day = "2026-11-19";
 /** A moment of that evening in Bethlehem; "25:00" is one in the morning after it. */
@@ -130,5 +130,44 @@ describe("where the longer button stops", () => {
   it("is nothing when the start itself is taken", () => {
     const ranges = [busy("pc-01", "20:00", "21:00")];
     expect(longestFree(question(["pc-01"], ranges), at("20:00"))).toBe(0);
+  });
+});
+
+describe("the time controls", () => {
+  const window = (from: string, to: string) => ({ start: at(from), end: at(to) });
+
+  it("stop the longer button before a range over midnight, not at one that only touches", () => {
+    const asked = question(["pc-01"], [busy("pc-01", "25:00", "26:00")]);
+    expect(timeChoices(asked, window("23:00", "24:00"))).toMatchObject({ length: 60, max: 120 });
+  });
+
+  it("keep the longer button at the shortest when the start itself is taken", () => {
+    const asked = question(["pc-01"], [busy("pc-01", "20:00", "21:00")]);
+    expect(timeChoices(asked, window("20:00", "21:00")).max).toBe(60);
+  });
+
+  it("go by half hours for the racing seat, up to the next booking", () => {
+    const asked = question(["race-1"], [busy("race-1", "21:30", "22:00")], { device: "race" });
+    expect(timeChoices(asked, window("20:00", "20:30"))).toMatchObject({
+      min: 30,
+      step: 30,
+      max: 90,
+    });
+  });
+
+  it("say which length each start gives, and when every start is taken", () => {
+    const late = timeChoices(question(["pc-01"]), window("23:00", "26:00"));
+    expect(late.starts.at(-1)?.minutes).toBe(60);
+    const full = timeChoices(
+      question(["pc-01"], [busy("pc-01", "12:00", "26:00")]),
+      window("20:00", "21:00"),
+    );
+    expect(full.isAllTaken).toBe(true);
+  });
+
+  it("leave the racing seat out unless Racing is on", () => {
+    expect(judged([], { device: null, tier: null }).ids).not.toContain("race-1");
+    expect(judged([], { device: null, tier: "regular" }).ids).not.toContain("race-1");
+    expect(judged([], { device: "race", tier: null }).ids).toEqual(["race-1"]);
   });
 });

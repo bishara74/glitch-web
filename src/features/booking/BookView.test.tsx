@@ -82,9 +82,9 @@ const view = (now: Date, busy: MapSnapshot["busy"] = []) => (
   </NextIntlClientProvider>
 );
 
-const open = (query: string, now: Date) => {
+const open = (query: string, now: Date, busy: MapSnapshot["busy"] = []) => {
   replace(null, "", `/book${query}`);
-  return render(view(now));
+  return render(view(now, busy));
 };
 
 const dayButtons = () => screen.getAllByRole("button", { name: /Booking day/ });
@@ -151,5 +151,68 @@ describe("a picked station that somebody else takes", () => {
     await act(async () => chip("20").blur());
     await act(async () => rerender(view(now, [taken("20")])));
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("the window the map answers for", () => {
+  const evening = night("19:45");
+  const phoneLine = () => document.querySelector("[data-book-bar] .type-picks")?.textContent;
+  const range = (id: MapSnapshot["busy"][number]["stationId"], from: string, to: string) => ({
+    id: `${id} ${from}`,
+    stationId: id,
+    from: night(from).toISOString(),
+    to: night(to).toISOString(),
+  });
+  const chipsAt = (time: string) =>
+    screen.queryByRole("button", { name: messages.details.timeTaken.replace("{time}", time) });
+  const longer = () => screen.getByRole("button", { name: messages.details.more });
+  const raceFull = [range("race-1", "20:00", "20:30")];
+
+  it("is said before the words of the phone's line when the address chose it", () => {
+    open("?d=pc&t=vip&at=21:00&len=120", evening);
+    expect(phoneLine()).toContain("Today");
+    expect(phoneLine()).toContain("21:00–23:00");
+    expect(phoneLine()).toContain(messages.book.tapFree);
+  });
+
+  it("strikes a start once a station it is taken for is picked, and stops + before it", () => {
+    open("?d=pc&t=vip", evening, [range("pc-20", "22:00", "23:00")]);
+    expect(chipsAt("22:00")).toBeNull();
+    expect(longer().getAttribute("aria-disabled")).toBeNull();
+    cleanup();
+    open("?d=pc&t=vip&s=20", evening, [range("pc-20", "22:00", "23:00")]);
+    expect(chipsAt("22:00")?.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(longer());
+    expect(longer().getAttribute("aria-disabled")).toBe("true");
+    expect(panel().textContent).toContain("20:00 to 22:00");
+  });
+
+  it("offers the start times when nothing lit is free, and the phone says so in words", () => {
+    open("?d=race", evening, raceFull);
+    expect(phoneLine()).toBe(messages.book.nothingFree);
+    const offer = screen.getByRole("button", { name: messages.book.nothingFreeTime });
+    act(() => offer.focus());
+    fireEvent.click(offer);
+    expect(document.activeElement?.textContent).toBe("20:30");
+    fireEvent.click(document.activeElement as HTMLElement);
+    expect(screen.queryByRole("button", { name: messages.book.nothingFreeTime })).toBeNull();
+  });
+
+  it("offers no other time when the day has none", () => {
+    open("?d=race", evening, [range("race-1", "12:00", "23:59")]);
+    expect(screen.queryByRole("button", { name: messages.book.nothingFreeTime })).not.toBeNull();
+    cleanup();
+    const allDay = { ...range("race-1", "12:00", "13:00"), to: night("03:00", 20).toISOString() };
+    open("?d=race", evening, [allDay]);
+    expect(screen.queryByRole("button", { name: messages.book.nothingFreeTime })).toBeNull();
+    expect(panel().textContent).toContain(messages.book.nothingFree);
+  });
+
+  it("asks how many controllers for picked consoles, whatever the filter says", () => {
+    open("?s=P1", evening);
+    expect(panel().textContent).toContain(messages.details.controllers);
+    cleanup();
+    open("?s=20", evening);
+    expect(panel().textContent).not.toContain(messages.details.controllers);
   });
 });

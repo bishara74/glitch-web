@@ -8,7 +8,7 @@ import { isLit, stationLook, zoneLook, zoneOf } from "./looks";
 import { StationButton } from "./StationButton";
 import { ZoneButton } from "./ZoneButton";
 
-type MapProps = "states" | "picked" | "filter" | "onStation" | "onZone";
+type MapProps = "states" | "clock" | "picked" | "filter" | "onStation" | "onZone";
 
 /** The Tab key goes by number: 01 to 34, then P1 to P5, R1, and upstairs P6 and P7. */
 const byNumber = stations.toSorted((a, b) => a.label.localeCompare(b.label, "en"));
@@ -70,6 +70,7 @@ export function Plate(props: PlateProps) {
                 key={station.id}
                 station={station}
                 state={state}
+                clock={map.clock}
                 look={stationLook(station, state, map.picked.includes(station.id), map.filter)}
                 isReachable={canPickStations && isLit(zoneOf(station), map.filter)}
                 canAdd={canAdd(map.picked, station.id, map.maxStations)}
