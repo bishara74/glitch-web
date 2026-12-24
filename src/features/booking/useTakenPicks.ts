@@ -18,6 +18,9 @@ export function useTakenPicks(
   const kept = picks.join();
   const [gone, setGone] = useState<{ labels: string[]; kept: string } | null>(null);
 
+  // Once the selection has moved on, the line is done: picking the same again does not bring it back.
+  if (gone && gone.kept !== kept) setGone(null);
+
   useEffect(() => {
     if (!lost) return;
     const ids = lost.split(",") as StationId[];

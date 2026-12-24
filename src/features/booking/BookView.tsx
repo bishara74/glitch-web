@@ -40,13 +40,15 @@ export function BookView(props: BookViewProps) {
   const shown = device === "race" ? race : main;
   const summary = useSummary({ snapshot, now, filter: map, picks, states, ...shown });
 
-  /* Booking online comes later. The line stays until the selection changes. */
+  /* Booking online comes later. The line stays until the selection changes, by hand or not. */
+  const selection = `${picks.join()}|${taken?.join() ?? ""}`;
   const [askedFor, setAskedFor] = useState<string | null>(null);
-  const soon = askedFor === picks.join() && picks.length > 0 ? t("opensSoon") : null;
-  const askToBook = () => setAskedFor(picks.join());
-  const notice = taken
-    ? t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") })
-    : soon;
+  if (askedFor !== null && askedFor !== selection) setAskedFor(null);
+  const soon = askedFor === selection && picks.length > 0 ? t("opensSoon") : null;
+  const askToBook = () => setAskedFor(selection);
+  const notice =
+    soon ??
+    (taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") }));
   const stale = !isStale
     ? null
     : staleMinutes > 0

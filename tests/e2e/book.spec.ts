@@ -19,7 +19,7 @@ const words = {
     off: "الحجز أونلاين واقف هلّأ. احكي معنا على الكاونتر.",
     stale: "آخر تحديث قبل 3 دقايق",
     offline: "ما في إنترنت. اللي شايفه ممكن يكون قديم.",
-    full: "ولا محطة فاضية بهالوقت. جرّب وقت ثاني",
+    full: "ولا محطة فاضية بهالوقت. جرّب يوم ثاني",
   },
   en: {
     pick: "Pick a station first",
@@ -33,7 +33,7 @@ const words = {
     off: "Online booking is off right now. Talk to us at the counter.",
     stale: "Last updated 3 minutes ago",
     offline: "You're offline. What you see may be out of date.",
-    full: "Nothing free at this time. Try another time",
+    full: "Nothing free at this time. Try another day",
   },
 };
 
@@ -138,6 +138,23 @@ for (const { name, locale, size } of views) {
       expect(address(page).get("s")).toBeNull();
     });
 
+    test("keeps the whole day list over the floor buttons with larger text", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page, locale);
+      await doubleText(page);
+      await page.getByRole("button", { name: t.days }).click();
+      for (const option of await page.getByRole("option").all()) {
+        await option.scrollIntoViewIfNeeded();
+        const isOnTop = await option.evaluate((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [0.1, 0.5, 0.9].every((part) =>
+            element.contains(document.elementFromPoint(x + width * part, y + height / 2)),
+          );
+        });
+        expect(isOnTop).toBe(true);
+      }
+    });
+
     test("keeps every control large enough and inside the screen", async ({ page }) => {
       for (const query of ["", "d=pc&t=vip&s=20,21,22", "off=1&stale=3"]) {
         await open(page, locale, query);
@@ -221,6 +238,95 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("radio", { name: "Racing" })).toBeChecked();
     await expect(page.getByText("Racing picked")).toBeVisible();
     await expect(page.getByText("R1 · ₪10 per 30 min")).toBeVisible();
+  });
+});
+
+test.describe("after a pick was taken", () => {
+  test.use({ viewport: sizes.ar390 });
+  test.skip(({ isMobile }) => !isMobile, "These are a phone's sizes");
+
+  test("Continue answers, and the old line does not come back", async ({ page }) => {
+    await open(page, "en", "d=pc&t=regular&s=01,02&booked=02");
+    const gone = page.getByRole("status").filter({ hasText: "No longer free" });
+    const soon = page.getByRole("status").filter({ hasText: words.en.soon });
+    await expect(gone).toBeVisible();
+    await main(page, words.en.next).click();
+    await expect(soon).toBeVisible();
+
+    const third = page.getByRole("button", { name: words.en.station("05") });
+    await third.click();
+    await expect(soon).toHaveCount(0);
+    await third.click();
+    await expect(page.getByText("1 station picked")).toBeVisible();
+    await expect(gone).toHaveCount(0);
+    await expect(soon).toHaveCount(0);
+  });
+});
+
+test("the day button covers no seat on a tall middle screen", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The desktop project sets the sizes");
+  for (const [width, height] of [
+    [700, 900],
+    [768, 1024],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, "en", "d=pc&t=vip");
+    await expect
+      .poll(async () => {
+        const day = await page.locator("[data-day-button=map]").boundingBox();
+        let lowest = 0;
+        for (const label of ["19", "24"]) {
+          const seat = await page
+            .getByRole("button", { name: words.en.station(label) })
+            .boundingBox();
+          lowest = Math.max(lowest, (seat?.y ?? 0) + (seat?.height ?? 0));
+        }
+        return lowest - (day?.y ?? 0);
+      })
+      .toBeLessThanOrEqual(0);
+  }
+});
+
+test.describe("the first paint", () => {
+  test.skip(({ isMobile }) => isMobile, "The desktop project sets the sizes");
+  const screens = [
+    [320, 640],
+    [390, 844],
+    [768, 1024],
+  ] as const;
+
+  test("fits the map in its box before the scripts arrive", async ({ page }) => {
+    await page.route("**/*.js", (route) => route.abort());
+    for (const [width, height] of screens) {
+      await page.setViewportSize({ width, height });
+      await open(page, "ar", "d=pc&t=vip");
+      const box = await page.locator("[data-map]").boundingBox();
+      const world = await page.locator(".map-world").boundingBox();
+      if (!box || !world) throw new Error("No map on the page");
+      expect(world.x).toBeGreaterThanOrEqual(box.x - 1);
+      expect(world.y).toBeGreaterThanOrEqual(box.y - 1);
+      expect(world.x + world.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(world.y + world.height).toBeLessThanOrEqual(box.y + box.height + 1);
+    }
+  });
+
+  test("shifts nothing when the page takes over", async ({ page }) => {
+    await page.addInitScript(() => {
+      const held = window as unknown as { shifted: number };
+      held.shifted = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          held.shifted += (entry as unknown as { value: number }).value;
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    for (const [width, height] of screens) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/ar/dev/book?d=pc&t=vip", { waitUntil: "load" });
+      await page.waitForTimeout(1000);
+      const shifted = await page.evaluate(() => (window as unknown as { shifted: number }).shifted);
+      expect(shifted, `${width}px`).toBeLessThan(0.05);
+    }
   });
 });
 

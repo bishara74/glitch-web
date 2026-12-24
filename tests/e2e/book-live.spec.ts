@@ -72,7 +72,11 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
     const [one, two] = [await visit(browser), await visit(browser)];
     for (const page of [one, two]) await expect(seat(page, first.label, "free")).toBeVisible();
     // The channel is up a moment after the page is; a change before then comes with the next read.
-    await two.waitForTimeout(3000);
+    await two.waitForTimeout(8000);
+    // With the reads cut off, only Realtime can bring the change.
+    for (const page of [one, two]) {
+      await page.route("**/api/map/state", (route) => route.abort());
+    }
 
     await block(first.id);
     await expect(seat(two, first.label, "booked")).toBeVisible({ timeout: 2000 });
@@ -99,8 +103,23 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
       page.routeWebSocket(/\/realtime\//, (socket) => void socket.close()),
     );
     await expect(seat(page, first.label, "free")).toBeVisible();
+    // Past the catch-up read at 6 seconds, so that the next read on its timer has to bring it.
+    await page.waitForTimeout(8000);
     await block(first.id);
     await expect(seat(page, first.label, "booked")).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("shows the booking page itself at home, in both languages", async ({ browser }) => {
+    const page = await visit(browser);
+    for (const [locale, title] of [
+      ["ar", "اختار محطتك"],
+      ["en", "Pick your station."],
+    ] as const) {
+      await page.goto(`/${locale}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      await expect(page.locator(".floor-map")).toBeVisible();
+      await expect(page.locator("[data-day-button=map]")).toBeVisible();
+    }
   });
 
   test("says when the map is old and when the line is gone", async ({ browser }) => {

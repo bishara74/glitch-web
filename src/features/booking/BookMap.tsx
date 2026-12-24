@@ -5,7 +5,7 @@ import { FloorButtons } from "@/features/map/FloorButtons";
 import { FloorMap, type FloorMapProps } from "@/features/map/FloorMap";
 import type { Floor } from "@/features/map/choices";
 import { world, type Zone } from "@/features/map/geometry";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useBoxSize } from "./useBoxSize";
 
 interface BookMapProps extends Omit<FloorMapProps, "view" | "size"> {
@@ -18,12 +18,15 @@ interface BookMapProps extends Omit<FloorMapProps, "view" | "size"> {
 /** The buttons take one row of 44px. The camera leaves that much room for them by itself. */
 const oneRow = 44;
 
+/** For the drawing before the first measure, in map.css. */
+const worldSize = { "--world-w": `${world.w}px`, "--world-h": `${world.h}px` } as CSSProperties;
+
 /**
  * How much of the box the camera gets. A floor or a lit zone already stays clear of one row. The
- * whole center does not, so on a short screen it is given only what lies above the buttons.
+ * whole center does not, so where it would reach the buttons it gets only what lies above them.
  */
 function mapHeight(view: MapView, { w, h }: Size, buttons: number): number {
-  if (view === "center" && w < roomyWidth) {
+  if (view === "center") {
     const drawn = world.h * Math.min(w / world.w, h / world.h);
     const clear = h - buttons - 8;
     if ((h + drawn) / 2 > clear) return clear;
@@ -37,7 +40,7 @@ function mapHeight(view: MapView, { w, h }: Size, buttons: number): number {
  */
 export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
   // The size on the design's phone, until the box is measured.
-  const { ref: boxRef, size: box, isSettled } = useBoxSize({ w: 358, h: 498 });
+  const { ref: boxRef, size: box, isMeasured, isSettled } = useBoxSize({ w: 358, h: 498 });
   const { ref: controlsRef, size: controls } = useBoxSize({ w: 358, h: oneRow });
   const view = viewFor(map.filter, floor, box);
   const size = { w: box.w, h: mapHeight(view, box, controls.h) };
@@ -45,12 +48,13 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
     <div
       ref={boxRef}
       data-map
-      className="relative min-h-70 grow basis-0 sm:min-h-135 lg:h-135 lg:w-170 lg:max-w-full lg:grow-0 lg:basis-auto"
+      className="@container relative min-h-70 grow basis-0 sm:min-h-135 lg:h-135 lg:w-170 lg:max-w-full lg:grow-0 lg:basis-auto"
     >
       {/* From a tablet's width the map stays 540px tall or more, so that browser zoom enlarges it. */}
       {/* The last pixel is left to the line along the top of the bar below. */}
       <div
-        className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] lg:[clip-path:none] ${isSettled ? "" : "[&_.map-world]:transition-none"}`}
+        className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] lg:[clip-path:none] ${isMeasured ? "" : "map-unmeasured"} ${isSettled ? "" : "[&_.map-world]:transition-none"}`}
+        style={worldSize}
       >
         <FloorMap {...map} view={view} size={size} />
       </div>
@@ -59,7 +63,11 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
         className="pointer-events-none absolute inset-x-0 bottom-2 flex flex-wrap items-end justify-between gap-2 *:pointer-events-auto"
       >
         {size.w < roomyWidth && (
-          <FloorButtons view={view} onFloor={onFloor} className="relative z-10" />
+          <FloorButtons
+            view={view}
+            onFloor={onFloor}
+            className="relative z-10 @min-[600px]:hidden"
+          />
         )}
         <div className="ms-auto lg:hidden">{dayButton}</div>
       </div>
