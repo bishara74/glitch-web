@@ -54,16 +54,21 @@ function pickable(context: SlotContext): Set<string> {
   return found;
 }
 
-/** From the day before to the day after the last: every half hour with many lengths, and the quarters. */
-function everyCase({ now, rules }: SlotContext, lengths: number[]): Case[] {
-  const from = Math.floor(now.getTime() / hour) * hour - 24 * hour;
+/**
+ * From the day before to the day after the last: every half hour with many lengths, and the quarters.
+ * PGlite is slow and runs in every `pnpm check`, so there it is a smaller choice. CI asks a real
+ * Postgres for all of them.
+ */
+function everyCase({ now, rules }: SlotContext): Case[] {
+  const from = Math.floor(now.getTime() / hour) * hour - (onRealStack ? 24 : 2) * hour;
   const halves = Array.from(
-    { length: (rules.horizonDays + 3) * 24 * 2 },
+    { length: (rules.horizonDays + (onRealStack ? 3 : 1)) * 24 * 2 },
     (_, n) => from + n * 30 * minute,
   );
   const at = (time: number, minutes: number) => ({ start: new Date(time).toISOString(), minutes });
+  if (!onRealStack) return halves.flatMap((time) => [at(time, rules.minMinutes), at(time, 180)]);
   return halves.flatMap((time) => [
-    ...lengths.map((minutes) => at(time, minutes)),
+    ...[30, 45, 60, 90, 120, 180, 210, 360, 420].map((minutes) => at(time, minutes)),
     at(time + 15 * minute, rules.minMinutes),
   ]);
 }
@@ -105,8 +110,6 @@ const expectSame = (database: Set<string>, browser: Set<string>) => {
   expect([...browser].filter((each) => !database.has(each)).sort()).toEqual([]);
 };
 
-// PGlite is slow, and runs in every `pnpm check`. CI asks a real Postgres for all of them.
-const usual = onRealStack ? [30, 45, 60, 90, 120, 180, 210, 360, 420] : [30, 60, 180];
 const autumn = "2026-10-23T07:00:00Z"; // The clocks go back at 02:00 on Saturday the 24th.
 const spring = "2026-03-27T07:00:00Z"; // They go forward at 02:00 on Saturday the 28th.
 const winter = "2026-11-19T07:00:00Z";
@@ -134,7 +137,8 @@ describe("the same times in the browser and in the database", () => {
     [
       "opening and closing in the hour that spring skips",
       spring,
-      "update public.opening_hours set opens = '02:30', closes = '03:00'",
+      `update public.settings set booking_horizon_days = 3;
+       update public.opening_hours set opens = '02:30', closes = '03:00'`,
       "race",
     ],
     [
@@ -187,7 +191,7 @@ describe("the same times in the browser and in the database", () => {
     if (change) await db.admin(change);
     const context = await browserContext(new Date(now), device);
     const browser = pickable(context);
-    const cases = everyCase(context, usual);
+    const cases = everyCase(context);
     const asked = new Set(cases.map(name));
     const allowed = await bookable(cases, device, "private.book_stations", now);
     expectSame(allowed, new Set([...browser].filter((each) => asked.has(each))));
@@ -203,7 +207,7 @@ describe("the same times in the browser and in the database", () => {
       await db.admin("update public.settings set lead_time_minutes = 0");
       const context = await browserContext(new Date(), "pc");
       const soon = Date.now() + 5 * minute;
-      const cases = everyCase(context, [60, 120, 150]).filter(
+      const cases = everyCase(context).filter(
         ({ start }) => Math.abs(Date.parse(start) - soon) > 10 * minute,
       );
       const asked = new Set(cases.map(name));

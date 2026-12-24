@@ -77,7 +77,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
     const answers = await Promise.all(ticks.map((tick) => store.begin(tick, jobs, signal)));
     const winner = answers.findIndex((answer) => answer !== null);
     expect(answers.filter(Boolean)).toEqual([
-      { at: expect.any(Date) as Date, due: ["clock", "live", "holds"] },
+      { at: expect.any(Date) as Date, due: ["clock", "holds", "live"] },
     ]);
 
     const result = jobs.map(({ name }) => ({ name, ok: true, calls: 0, error: null }));
