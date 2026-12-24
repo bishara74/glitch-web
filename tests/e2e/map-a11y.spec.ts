@@ -237,3 +237,27 @@ test("the browser's own zoom stays free", async ({ page }) => {
   const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
   expect(viewport).not.toMatch(/user-scalable|maximum-scale/);
 });
+
+test("at 200% text no zone name lies under a number, nor a floor name on its plate", async ({
+  page,
+}) => {
+  await open(page, 390);
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  const overlaps = await page.evaluate(() => {
+    const boxes = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((element) => element.getBoundingClientRect());
+    const covered = boxes(".map-zone-name").concat(boxes(".map-floor"));
+    const over = boxes(".map-number").concat(boxes(".map-plate"));
+    const plates = boxes(".map-plate");
+    return covered.filter((a, index) =>
+      (index < 7 ? over.slice(0, -plates.length) : plates).some(
+        (b) =>
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5,
+      ),
+    ).length;
+  });
+  expect(overlaps).toBe(0);
+});
