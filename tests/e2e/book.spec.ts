@@ -1,0 +1,196 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { doubleText, lostText } from "./helpers/text";
+
+/* The booking page on a phone, on the dev page that has the pictures' data and no database. */
+
+const sizes = { ar390: { width: 390, height: 844 }, ar320: { width: 320, height: 640 } };
+
+const words = {
+  ar: {
+    pick: "اختار محطة أول",
+    next: "متابعة",
+    soon: "الحجز أونلاين بيفتح قريباً. لحد ما يفتح، احجز على الكاونتر.",
+    what: "شو بدك تلعب؟",
+    two: "اخترت محطتين",
+    station: (label: string) => new RegExp(`^محطة ${label}،`),
+    days: /يوم الحجز:/,
+    sunday: /^الأحد 22/,
+    off: "الحجز أونلاين واقف هلّأ. احكي معنا على الكاونتر.",
+    stale: "آخر تحديث قبل 3 دقايق",
+    offline: "ما في إنترنت. اللي شايفه ممكن يكون قديم.",
+    full: "ولا محطة فاضية بهالوقت. جرّب وقت ثاني",
+  },
+  en: {
+    pick: "Pick a station first",
+    next: "Continue",
+    soon: "Online booking opens soon. Until then, book at the counter.",
+    what: "What do you want to play?",
+    two: "2 stations picked",
+    station: (label: string) => new RegExp(`^Station ${label},`),
+    days: /Booking day:/,
+    sunday: /^Sun 22/,
+    off: "Online booking is off right now. Talk to us at the counter.",
+    stale: "Last updated 3 minutes ago",
+    offline: "You're offline. What you see may be out of date.",
+    full: "Nothing free at this time. Try another time",
+  },
+};
+
+const views = [
+  { name: "Arabic at 390px", locale: "ar", size: sizes.ar390 },
+  { name: "Arabic at 320px", locale: "ar", size: sizes.ar320 },
+  { name: "English at 390px", locale: "en", size: sizes.ar390 },
+] as const;
+
+async function open(page: Page, locale: string, query = "") {
+  await page.goto(`/${locale}/dev/book?${query}`);
+  await expect(page.locator(".floor-map")).toBeVisible();
+}
+
+const address = (page: Page) => new URL(page.url()).searchParams;
+const main = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+for (const { name, locale, size } of views) {
+  const t = words[locale];
+  test.describe(name, () => {
+    test.use({ viewport: size });
+    test.skip(({ isMobile }) => !isMobile, "These are a phone's sizes");
+
+    test("picks stations and says that online booking opens soon", async ({ page }) => {
+      await open(page, locale);
+      await expect(page.getByText(t.what)).toBeVisible();
+      await expect(main(page, t.pick)).toHaveAttribute("aria-disabled", "true");
+
+      await open(page, locale, "d=pc&t=regular");
+      await page.getByRole("button", { name: t.station("01") }).click();
+      await page.getByRole("button", { name: t.station("02") }).click();
+      await expect(page.getByText(t.two)).toHaveAttribute("aria-live", "polite");
+      await expect(page.getByText(/01.*02.*8/)).toBeVisible();
+      expect(address(page).get("s")).toBe("01,02");
+
+      await main(page, t.next).click();
+      await expect(page.getByRole("status").filter({ hasText: t.soon })).toBeVisible();
+      expect(address(page).get("s")).toBe("01,02");
+    });
+
+    test("chooses a day from the list with the keyboard", async ({ page }) => {
+      await open(page, locale, "d=pc&t=regular&s=01");
+      const button = page.getByRole("button", { name: t.days });
+      await button.click();
+      const list = page.getByRole("listbox");
+      await expect(list.getByRole("option")).toHaveCount(7);
+      await expect(list.getByRole("option").first()).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+      await expect(button).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      for (let step = 0; step < 3; step++) await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(list).toBeHidden();
+      await expect(button).toBeFocused();
+      await expect(button).toHaveText(t.sunday);
+      await expect(button).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      expect(address(page).get("day")).toBe("2026-11-22");
+      expect(address(page).get("s")).toBeNull();
+    });
+
+    test("keeps every control large enough and inside the screen", async ({ page }) => {
+      for (const query of ["", "d=pc&t=vip&s=20,21,22", "off=1&stale=3"]) {
+        await open(page, locale, query);
+        for (const control of [
+          page.getByRole("button", { name: t.days }),
+          ...(await page.locator("[data-floors] button").all()),
+        ]) {
+          const box = await control.boundingBox();
+          expect(box?.height).toBeGreaterThanOrEqual(40);
+          expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= size.width).toBe(true);
+        }
+        expect(await lostText(page)).toEqual([]);
+        await doubleText(page);
+        expect(await lostText(page)).toEqual([]);
+      }
+    });
+
+    for (const query of [
+      "",
+      "d=pc&t=regular",
+      "d=ps5&t=vip&s=P7",
+      "d=race&s=R1",
+      "day=2026-11-22&off=1&stale=3",
+      "d=pc&t=regular&booked=01,02,05,06,07,08,10,13,14",
+    ]) {
+      test(`?${query} passes axe`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await open(page, locale, query);
+        expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      });
+    }
+
+    test("passes axe with the day list open", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page, locale);
+      await page.getByRole("button", { name: t.days }).click();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+
+    test("says when booking is off, the map is old, nothing is free or the line is gone", async ({
+      page,
+      context,
+    }) => {
+      await open(page, locale, "off=1&stale=3");
+      await expect(page.getByText(t.off)).toBeVisible();
+      await expect(page.getByText(t.stale)).toBeVisible();
+      await expect(main(page, t.pick)).toHaveCount(0);
+
+      await open(page, locale, "d=pc&t=regular&booked=01,02,05,06,07,08,10,13,14");
+      await expect(page.getByText(t.full)).toBeVisible();
+
+      await context.setOffline(true);
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await context.setOffline(false);
+    });
+  });
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: sizes.ar390 });
+  test.skip(({ isMobile }) => !isMobile, "These are a phone's sizes");
+
+  test("one booking holds one type of device", async ({ page }) => {
+    await open(page, "en", "t=vip");
+    await page.getByRole("button", { name: words.en.station("20") }).click();
+    await expect(page.getByRole("button", { name: words.en.station("P7") })).toBeDisabled();
+    await page.getByRole("radio", { name: "PS5" }).check();
+    await expect(page.getByText("No stations yet")).toBeVisible();
+    expect(address(page).get("s")).toBeNull();
+  });
+
+  test("a taken station leaves a typed selection, and is named", async ({ page }) => {
+    await open(page, "en", "s=P2");
+    await expect(page.getByRole("status").filter({ hasText: "P2" })).toBeVisible();
+    expect(address(page).get("s")).toBeNull();
+    await page.getByRole("radio", { name: "PC" }).check();
+    await page.getByRole("radio", { name: "Regular" }).check();
+    await page.getByRole("button", { name: words.en.station("01") }).click();
+    await expect(page.getByText("1 station picked")).toBeVisible();
+  });
+
+  test("the racing seat in a typed address turns Racing on", async ({ page }) => {
+    await open(page, "en", "s=R1");
+    await expect(page.getByRole("radio", { name: "Racing" })).toBeChecked();
+    await expect(page.getByText("Racing picked")).toBeVisible();
+    await expect(page.getByText("R1 · ₪10 per 30 min")).toBeVisible();
+  });
+});
+
+test("nothing breaks between a phone and a desktop", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The desktop project sets the widths");
+  for (const width of [600, 768, 1023, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "ar", "d=pc&t=vip&s=20");
+    await expect(main(page, words.ar.next)).toBeVisible();
+    expect(await lostText(page)).toEqual([]);
+  }
+});

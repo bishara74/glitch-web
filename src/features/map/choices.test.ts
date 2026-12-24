@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canAdd,
+  dropStations,
   pressDevice,
   pressFloor,
   pressStation,
@@ -49,6 +50,12 @@ describe("a floor button", () => {
 
   it("needs no word for the whole center while nothing is filtered", () => {
     expect(pressFloor({ ...empty, floor: 0 }, null)).toEqual(empty);
+  });
+});
+
+describe("stations taken by others", () => {
+  it("leave the selection, and only they", () => {
+    expect(dropStations(vipPcs, ["pc-20", "pc-05"]).picked).toEqual(["pc-21"]);
   });
 });
 
