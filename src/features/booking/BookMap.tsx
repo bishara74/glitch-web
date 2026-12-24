@@ -43,8 +43,9 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
   const size = { w: box.w, h: mapHeight(view, box, controls.h) };
   return (
     <div ref={boxRef} data-map className="relative min-h-70 grow basis-0">
+      {/* The last pixel is left to the line along the top of the bar below. */}
       <div
-        className={`absolute inset-0 overflow-clip ${isSettled ? "" : "[&_.map-world]:transition-none"}`}
+        className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] ${isSettled ? "" : "[&_.map-world]:transition-none"}`}
       >
         <FloorMap {...map} view={view} size={size} />
       </div>
