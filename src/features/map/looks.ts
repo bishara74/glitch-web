@@ -33,9 +33,14 @@ export interface StationLook {
   /** The light from the screen to the seat. */
   beam: "soft" | "strong" | null;
   isGlowing: boolean;
+  /** A lit VIP screen comes on after those before it in its room. Null: nothing to power on. */
+  powerDelayMs: number | null;
   /** An occupied VIP room says in its middle until when. */
   hasTag: boolean;
 }
+
+/** From one screen of a VIP room to the next. */
+const powerStepMs = 55;
 
 /** A station that others took meanwhile shows as taken, even when it is in the selection. */
 export function stationLook(
@@ -57,6 +62,7 @@ export function stationLook(
     hasAmberScreen: isPoweredOn || paint === "picked",
     beam: paint !== "picked" ? null : isVipPc ? "strong" : "soft",
     isGlowing: paint === "picked" && isVipPc,
+    powerDelayMs: isPoweredOn ? station.powerOrder * powerStepMs : null,
     hasTag: isRoom && !isOpen,
   };
 }

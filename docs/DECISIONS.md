@@ -134,3 +134,5 @@ One or two lines each, newest last.
 - 2026-12-24 · T-016: one device type per selection (plan 5) is kept by the map, which switches off the other type's free stations. The design's source lets a Regular or VIP filter alone mix them. Pressing R1 still replaces the selection and turns Racing on, on any screen, as in the source.
 - 2026-12-24 · T-016: a page with the map wraps it in its own `NextIntlClientProvider` with the `map` messages only, because the root provider sends none to the browser. The address is read with `zod/mini`, to keep the map light.
 - 2026-12-24 · T-016: the filters are the radio buttons of `Segmented`, with Enter added, not the source's toggle buttons. A floor button is drawn 40px high as in the design and takes presses over 44px.
+- 2026-12-24 · T-017: with reduced motion the 140 ms colour fade inside a station is off too. The design's source leaves it running; the task asks for every animation and transition to stop.
+- 2026-12-24 · T-017: a station's beam is always in the drawing, unseen until the station is picked, as in the design's source. A beam added on the pick would power on a second time.
