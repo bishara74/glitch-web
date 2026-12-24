@@ -33,7 +33,11 @@ export function BookView(props: BookViewProps) {
   const t = useTranslations("book");
   const locale = useLocale();
   const map = useMapView({ maxStations: snapshot.rules.maxStations });
-  const { days, day, main, race, states, pickDay, pickTime } = useWindowStates(snapshot, now);
+  const { days, day, main, race, states, pickDay, pickTime } = useWindowStates(
+    snapshot,
+    now,
+    map.device === "race" ? "race" : "other",
+  );
   const { picks, taken } = useTakenPicks(map.picked, states, map.drop);
   const [first] = picks;
   const device = first === undefined ? map.device : deviceOf(first);

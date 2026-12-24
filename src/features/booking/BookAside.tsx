@@ -68,27 +68,35 @@ export function BookAside(props: BookAsideProps) {
         </p>
         <p className="type-date-line mt-0.5">{formatDate(day, locale)}</p>
       </div>
-      <AsideChips picks={picks} onRemove={props.onRemove} />
-      <AsideTime
-        question={{ snapshot, now, day, device, stations }}
-        window={window}
-        onTime={props.onTime}
+      {/* A day with no start left says so here, and offers nothing that would do nothing. */}
+      <AsideChips
+        picks={picks}
+        emptyText={window ? t("panelEmpty") : t("noTimes")}
+        onRemove={props.onRemove}
       />
-      {device === "race" && <p className="type-empty">{tDetails("onePlayer")}</p>}
-      {device === "ps5" && <AsideControllers value={controllers} onChange={setControllers} />}
+      {window && (
+        <AsideTime
+          question={{ snapshot, now, day, device, stations }}
+          window={window}
+          onTime={props.onTime}
+        />
+      )}
+      {window && device === "race" && <p className="type-empty">{tDetails("onePlayer")}</p>}
+      {window && device === "ps5" && (
+        <AsideControllers value={controllers} onChange={setControllers} />
+      )}
       {picks.length > 0 && window && <AsidePrice prices={prices} minutes={length} />}
       <p className="type-note-strong text-ink-muted">{tDetails("note")}</p>
       <div>
-        {snapshot.rules.bookingEnabled ? (
+        {!snapshot.rules.bookingEnabled && <p className="type-note-strong">{t("off")}</p>}
+        {snapshot.rules.bookingEnabled && window && (
           <Button
-            unavailable={picks.length > 0 && window ? undefined : tDetails("pickFirst")}
+            unavailable={picks.length > 0 ? undefined : tDetails("pickFirst")}
             onClick={props.onBook}
             className="w-full"
           >
             {label}
           </Button>
-        ) : (
-          <p className="type-note-strong">{t("off")}</p>
         )}
         <div role="status">{notice && <p className="type-note-strong pt-2">{notice}</p>}</div>
       </div>

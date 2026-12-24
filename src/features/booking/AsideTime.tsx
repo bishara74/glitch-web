@@ -11,20 +11,17 @@ import { useDuration } from "./useDuration";
 
 interface AsideTimeProps {
   question: Question;
-  window: BookingWindow | null;
+  window: BookingWindow;
   onTime: (at: string, minutes: number) => void;
 }
 
 /** When the booking starts and how long it lasts. */
 export function AsideTime({ question, window, onTime }: AsideTimeProps) {
   const t = useTranslations("details");
-  const tBook = useTranslations("book");
   const duration = useDuration();
   const { snapshot, device, stations } = question;
   const { schedule } = snapshot;
   const rules = rulesFor(snapshot.rules, device);
-
-  if (!window) return <p className="type-empty">{tBook("noTimes")}</p>;
 
   const length = (window.end.getTime() - window.start.getTime()) / 60_000;
   const choices = startChoices(question, length);
@@ -40,7 +37,8 @@ export function AsideTime({ question, window, onTime }: AsideTimeProps) {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(max(3.5rem,calc((100%-24px)/4)),1fr))] gap-2">
           {choices.map(({ start, isOff }) => (
             <Chip
-              key={start.getTime()}
+              // By the clock's words: focus stays on 21:00 when the page moves to the next day.
+              key={clock(start)}
               pressed={!isOff && start.getTime() === window.start.getTime()}
               taken={isOff}
               aria-label={isOff ? t("timeTaken", { time: clock(start) }) : undefined}
