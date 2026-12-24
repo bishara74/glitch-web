@@ -26,7 +26,10 @@
   "counts": {
     "stations": "{count, plural, =0 {no stations} one {{digits} station} other {{digits} stations}}",
     "consoles": "{count, plural, =0 {no consoles} one {{digits} console} other {{digits} consoles}}",
-    "hours": "{count, plural, =0 {no hours} one {{digits} hour} other {{digits} hours}}"
+    "hours": "{count, plural, =0 {no hours} one {{digits} hour} other {{digits} hours}}",
+    "halfHour": "30 min",
+    "hoursAndHalf": "{digits}.5 hours",
+    "minutes": "{count, plural, one {{digits} minute} other {{digits} minutes}}"
   },
   "price": {
     "label": "Price",
@@ -102,7 +105,10 @@
       "pcRegular": "Regular PCs, ground floor",
       "pcVip": "VIP rooms, ground floor",
       "ps5Regular": "PS5 lounge, ground floor",
-      "ps5Vip": "VIP PS5 rooms, first floor"
+      "ps5Vip": "VIP PS5 rooms, first floor",
+      "vip1": "VIP room 1, ground floor",
+      "vip2": "VIP room 2, ground floor",
+      "racing": "Steering wheel (racing), ground floor"
     },
     "racingPicked": "Racing picked",
     "loading": "Loading the map",
@@ -132,7 +138,12 @@
     "bookStation": "Book the station",
     "bookConsole": "Book the console",
     "bookCount": "Book {stations}",
-    "pickFirst": "Pick a station first"
+    "pickFirst": "Pick a station first",
+    "bookOneStation": "Book 1 station",
+    "bookOneConsole": "Book 1 console",
+    "bookWheel": "Book the steering wheel",
+    "onePlayer": "One player at a time.",
+    "noFreeTime": "No free time on this day for your stations. Try another day or change your stations."
   },
   "checkout": {
     "title": "One last step.",

@@ -10,11 +10,33 @@ interface DayButtonProps {
   days: readonly Day[];
   day: Day;
   onPick: (day: Day) => void;
+  /** map: over the foot of a phone's map. bar: after a desktop's filters, its list below. */
+  variant?: "map" | "bar";
   className?: string;
 }
 
-/** The day the map shows. A short list of seven days opens above it (OWNER-DECISIONS Q1). */
-export function DayButton({ days, day, onPick, className = "" }: DayButtonProps) {
+const looks = {
+  map: {
+    list: "pop bottom-[calc(100%+4px)] w-55",
+    option: "type-option px-3",
+    date: "type-tab",
+    button: "type-day gap-2 px-3",
+    today: "bg-night/92",
+    icon: 16,
+  },
+  bar: {
+    list: "top-[calc(100%+6px)] z-10 w-65",
+    option: "type-option-lg px-3.5",
+    date: "type-detail",
+    button: "type-choice-lg min-h-13 gap-2.5 px-4",
+    today: "bg-surface-raised",
+    icon: 18,
+  },
+};
+
+/** The day the map shows, with a short list of seven days (OWNER-DECISIONS Q1). */
+export function DayButton({ days, day, onPick, variant = "map", className = "" }: DayButtonProps) {
+  const look = looks[variant];
   const t = useTranslations("book");
   const tDays = useTranslations("days");
   const locale = useLocale();
@@ -55,7 +77,7 @@ export function DayButton({ days, day, onPick, className = "" }: DayButtonProps)
             role="listbox"
             aria-label={t("day")}
             onKeyDown={move}
-            className="edge pop absolute end-0 bottom-[calc(100%+4px)] flex w-55 flex-col gap-0.5 bg-surface p-1 shadow-pop"
+            className={`edge absolute end-0 flex flex-col gap-0.5 bg-surface p-1 shadow-pop ${look.list}`}
           >
             {days.map((each) => (
               <button
@@ -69,10 +91,10 @@ export function DayButton({ days, day, onPick, className = "" }: DayButtonProps)
                   onPick(each);
                   close();
                 }}
-                className="type-option selectable group flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 text-start aria-selected:bg-white aria-selected:text-night"
+                className={`selectable group flex min-h-11 cursor-pointer items-center justify-between gap-3 text-start aria-selected:bg-white aria-selected:text-night ${look.option}`}
               >
                 <span>{formatDayName(each, names)}</span>
-                <span className="type-tab text-ink-muted group-aria-selected:text-metal">
+                <span className={`text-ink-muted group-aria-selected:text-metal ${look.date}`}>
                   {formatDayMonth(each, locale)}
                 </span>
               </button>
@@ -88,11 +110,11 @@ export function DayButton({ days, day, onPick, className = "" }: DayButtonProps)
         aria-expanded={isOpen}
         aria-label={`${label}, ${t("day")}: ${formatDate(day, locale)}`}
         onClick={() => setOpen(!isOpen)}
-        className={`type-day edge press relative flex min-h-11 cursor-pointer items-center gap-2 px-3 whitespace-nowrap ${
-          isToday ? "bg-night/92 inset-ring inset-ring-line" : "bg-white text-night"
+        className={`edge press relative flex min-h-11 cursor-pointer items-center whitespace-nowrap ${look.button} ${
+          isToday ? `inset-ring inset-ring-line ${look.today}` : "bg-white text-night"
         }`}
       >
-        <Glyph size={16} stroke={2} path="M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4" />
+        <Glyph size={look.icon} stroke={2} path="M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4" />
         <span>{label}</span>
         <Glyph size={12} stroke={2.5} path={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
       </button>

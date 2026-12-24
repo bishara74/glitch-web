@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@/ui/Button";
+import { Legend } from "./Legend";
 
 export interface BookBarProps {
   title: string;
@@ -23,7 +24,7 @@ export function BookBar(props: BookBarProps) {
   return (
     <div
       data-book-bar
-      className="@container -mx-(--margin) -mb-[env(safe-area-inset-bottom)] flex min-h-33 flex-col gap-3 bg-surface px-(--margin) pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]"
+      className="@container -mx-(--margin) -mb-[env(safe-area-inset-bottom)] flex min-h-33 flex-col gap-3 bg-surface px-(--margin) pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)] lg:hidden"
     >
       {stale && <p className="type-legend text-ink-muted">{stale}</p>}
       <Legend />
@@ -41,7 +42,7 @@ export function BookBar(props: BookBarProps) {
             <Button
               unavailable={canContinue ? undefined : tDetails("pickFirst")}
               onClick={onContinue}
-              className="flex-none lg:type-action lg:min-h-13"
+              className="flex-none"
             >
               {t("continue")}
             </Button>
@@ -53,34 +54,5 @@ export function BookBar(props: BookBarProps) {
         <div role="status">{notice && <p className="type-note-strong pt-2">{notice}</p>}</div>
       </div>
     </div>
-  );
-}
-
-const keys = [
-  { name: "free", swatch: "inset-ring-[1.5px] inset-ring-line" },
-  {
-    name: "booked",
-    swatch:
-      "bg-[repeating-linear-gradient(135deg,var(--color-hatch)_0_2px,transparent_2px_5px)] inset-ring inset-ring-hatch",
-  },
-  { name: "playing", swatch: "bg-hatch" },
-  { name: "picked", swatch: "bg-amber" },
-] as const;
-
-/** What the colours of the seats mean. */
-function Legend() {
-  const t = useTranslations("map");
-  return (
-    <ul
-      aria-label={t("key")}
-      className="type-legend flex flex-wrap gap-x-3.5 gap-y-1 text-ink-muted"
-    >
-      {keys.map(({ name, swatch }) => (
-        <li key={name} className="flex items-center gap-1.5">
-          <span aria-hidden="true" className={`edge size-3.5 flex-none ${swatch}`} />
-          {t(name)}
-        </li>
-      ))}
-    </ul>
   );
 }

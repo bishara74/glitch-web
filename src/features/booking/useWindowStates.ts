@@ -8,7 +8,7 @@ import type { StationStates } from "@/features/map/stationState";
 import type { Day } from "@/lib/time";
 import { stationStates } from "./availability";
 import { rulesFor } from "./rules";
-import { listedDays, readDay, referenceWindow, writeDay } from "./window";
+import { listedDays, readDay, referenceWindow, writeDay, writeTime } from "./window";
 
 /** The racing seat is judged by its own window: it starts and is booked by the half hour. */
 const raceSeat = "race-1";
@@ -49,5 +49,11 @@ export function useWindowStates(snapshot: MapSnapshot, now: Date) {
     [today],
   );
 
-  return { ...found, pickDay };
+  /** The start as the clock shows it, and the length in minutes. */
+  const pickTime = useCallback((at: string, minutes: number) => {
+    const { pathname, search, hash } = window.location;
+    window.history.replaceState(null, "", `${pathname}${writeTime(search, at, minutes)}${hash}`);
+  }, []);
+
+  return { ...found, pickDay, pickTime };
 }

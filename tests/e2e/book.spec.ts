@@ -49,7 +49,7 @@ const parts = [
   "main div:has(> h1)",
   "[data-filters]",
   "[data-floors]",
-  "[data-day-button]",
+  "[data-day-button]:visible",
   "[data-book-bar]",
 ];
 
@@ -67,7 +67,7 @@ async function lostOutsideMap(page: Page): Promise<string[]> {
 /** Whether the floor buttons and the day button stand on each other. */
 async function buttonsOverlap(page: Page): Promise<boolean> {
   const floors = await page.locator("[data-floors]").boundingBox();
-  const day = await page.locator("[data-day-button]").boundingBox();
+  const day = await page.locator("[data-day-button]:visible").boundingBox();
   if (!floors || !day) return false;
   return (
     floors.x < day.x + day.width &&

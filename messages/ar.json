@@ -26,7 +26,10 @@
   "counts": {
     "stations": "{count, plural, zero {ولا محطة} one {محطة وحدة} two {محطتين} few {{digits} محطات} other {{digits} محطة}}",
     "consoles": "{count, plural, zero {ولا جهاز} one {جهاز وحدة} two {جهازين} few {{digits} أجهزة} other {{digits} جهاز}}",
-    "hours": "{count, plural, zero {ولا ساعة} one {ساعة} two {ساعتين} few {{digits} ساعات} other {{digits} ساعة}}"
+    "hours": "{count, plural, zero {ولا ساعة} one {ساعة} two {ساعتين} few {{digits} ساعات} other {{digits} ساعة}}",
+    "halfHour": "نص ساعة",
+    "hoursAndHalf": "{count, plural, one {ساعة ونص} two {ساعتين ونص} few {{digits} ساعات ونص} other {{digits} ساعة ونص}}",
+    "minutes": "{count, plural, one {دقيقة} two {دقيقتين} few {{digits} دقايق} other {{digits} دقيقة}}"
   },
   "price": {
     "label": "السعر",
@@ -102,7 +105,10 @@
       "pcRegular": "PC عادي، الطابق الأرضي",
       "pcVip": "غرف VIP، الطابق الأرضي",
       "ps5Regular": "PS5 عادي، الطابق الأرضي",
-      "ps5Vip": "غرف VIP PS5، الطابق الأول"
+      "ps5Vip": "غرف VIP PS5، الطابق الأول",
+      "vip1": "غرفة VIP 1، الطابق الأرضي",
+      "vip2": "غرفة VIP 2، الطابق الأرضي",
+      "racing": "سباق، الطابق الأرضي"
     },
     "racingPicked": "اخترت السباق",
     "loading": "عم نحمّل الخريطة",
@@ -132,7 +138,12 @@
     "bookStation": "احجز المحطة",
     "bookConsole": "احجز الجهاز",
     "bookCount": "احجز {stations}",
-    "pickFirst": "اختار محطة أول"
+    "pickFirst": "اختار محطة أول",
+    "bookOneStation": "احجز المحطة",
+    "bookOneConsole": "احجز الجهاز",
+    "bookWheel": "احجز السباق",
+    "onePlayer": "لاعب واحد بكل مرة.",
+    "noFreeTime": "ولا وقت فاضي للمحطات اللي اخترتها بهاليوم. جرّب يوم ثاني أو غيّر المحطات."
   },
   "checkout": {
     "title": "آخر خطوة",

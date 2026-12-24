@@ -85,7 +85,23 @@ function phoneScreen(picture: Screen["picture"], address: string, steps?: Screen
 }
 
 async function openDays(page: Page) {
-  await page.locator("[data-day-button]").click();
+  await page.locator("[data-day-button]:visible").click();
+}
+
+/** The whole booking screen of a desktop, with the start and the length its panel shows. */
+function desktopScreen(
+  picture: Screen["picture"],
+  address: string,
+  steps?: Screen["steps"],
+): Screen {
+  const desk = address.includes("d=race") ? "race" : "1";
+  const len = desk === "race" ? 30 : 120;
+  return {
+    picture,
+    part: "screen",
+    path: `/dev/book?desk=${desk}&${address}&at=20:00&len=${len}`,
+    steps,
+  };
 }
 
 export const screens: Screen[] = [
@@ -104,6 +120,15 @@ export const screens: Screen[] = [
   phoneScreen("phone-*-13-ps5-vip-picked", "d=ps5&t=vip&s=P7"),
   phoneScreen("phone-*-21-racing-lit", "d=race"),
   phoneScreen("phone-*-22-racing-picked", "d=race&s=R1"),
+  desktopScreen("desktop-*-01-pc-vip-picked", "d=pc&t=vip&s=20,21,22"),
+  desktopScreen("desktop-*-02-pc-regular-picked", "d=pc&t=regular&s=01,02"),
+  desktopScreen("desktop-*-03-ps5-regular-picked", "d=ps5&t=regular&s=P1"),
+  desktopScreen("desktop-*-04-ps5-vip-picked", "d=ps5&t=vip&s=P7"),
+  desktopScreen("desktop-*-05-nothing-picked", "d=ps5&t=vip"),
+  desktopScreen("desktop-*-06-day-list-open", "d=pc&t=vip&s=20,21,22", openDays),
+  desktopScreen("desktop-*-07-another-day", "d=pc&t=vip&day=2026-11-22"),
+  desktopScreen("desktop-*-08-racing-picked", "d=race&s=R1"),
+  desktopScreen("desktop-*-09-racing-nothing-picked", "d=race"),
   floor("ground-floor", 0),
   floor("first-floor", 1),
   map("phone-*-01-map-whole-center", ""),

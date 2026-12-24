@@ -69,6 +69,19 @@ export function writeDay(search: string, day: Day, today: Day): string {
   if (day === today) query.delete("day");
   else query.set("day", day);
   query.delete("s");
+  return asSearch(query);
+}
+
+/** The query of `search` with the start and the length replaced, "?" included. */
+export function writeTime(search: string, at: string, minutes: number): string {
+  const query = new URLSearchParams(search);
+  query.set("at", at);
+  query.set("len", String(minutes));
+  return asSearch(query);
+}
+
+/** Commas and colons may stand as they are in a query, and read better: at=20:00. */
+function asSearch(query: URLSearchParams): string {
   const text = query.toString().replaceAll("%2C", ",").replaceAll("%3A", ":");
   return text && `?${text}`;
 }

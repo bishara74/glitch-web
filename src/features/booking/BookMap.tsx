@@ -42,11 +42,15 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
   const view = viewFor(map.filter, floor, box);
   const size = { w: box.w, h: mapHeight(view, box, controls.h) };
   return (
-    <div ref={boxRef} data-map className="relative min-h-70 grow basis-0 sm:min-h-135">
+    <div
+      ref={boxRef}
+      data-map
+      className="relative min-h-70 grow basis-0 sm:min-h-135 lg:h-135 lg:w-170 lg:max-w-full lg:grow-0 lg:basis-auto"
+    >
       {/* From a tablet's width the map stays 540px tall or more, so that browser zoom enlarges it. */}
       {/* The last pixel is left to the line along the top of the bar below. */}
       <div
-        className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] ${isSettled ? "" : "[&_.map-world]:transition-none"}`}
+        className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] lg:[clip-path:none] ${isSettled ? "" : "[&_.map-world]:transition-none"}`}
       >
         <FloorMap {...map} view={view} size={size} />
       </div>
@@ -57,7 +61,7 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
         {size.w < roomyWidth && (
           <FloorButtons view={view} onFloor={onFloor} className="relative z-10" />
         )}
-        <div className="ms-auto">{dayButton}</div>
+        <div className="ms-auto lg:hidden">{dayButton}</div>
       </div>
     </div>
   );
