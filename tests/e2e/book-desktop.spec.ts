@@ -99,12 +99,34 @@ for (const locale of ["ar", "en"] as const) {
       await page.keyboard.press("Enter");
       await expect(aside.getByRole("button", { name: t.remove("21") })).toBeFocused();
       expect(address(page).get("s")).toBe("21,22");
+      await expect(aside.getByRole("button", { name: t.remove("22") })).toBeVisible();
       await page.keyboard.press("Enter");
+      await expect(aside.getByRole("button", { name: t.remove("22") })).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(aside.getByRole("button", { name: t.pick })).toHaveAttribute(
         "aria-disabled",
         "true",
       );
+    });
+
+    test("hardly shifts while it loads", async ({ page }) => {
+      await page.addInitScript(() => {
+        const state = window as unknown as { shift: number };
+        state.shift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const { value, hadRecentInput } = entry as unknown as {
+              value: number;
+              hadRecentInput: boolean;
+            };
+            if (!hadRecentInput) state.shift += value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await open(page, locale);
+      await page.waitForLoadState("networkidle");
+      const shift = await page.evaluate(() => (window as unknown as { shift: number }).shift);
+      expect(shift).toBeLessThan(0.05);
     });
 
     test("has the day button after the filters, with its list below", async ({ page }) => {
