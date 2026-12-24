@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stations } from "@/features/map/geometry";
 import type { MapSnapshot } from "@/features/map/snapshot";
-import { stationStates } from "./availability";
+import { isNothingFree, stationStates } from "./availability";
 
 const now = new Date("2026-11-19T18:00:00.000Z");
 /** A moment, counted in minutes from now. */
@@ -135,4 +135,47 @@ describe("playing", () => {
 
 it("a station that ggLeap calls free is free", () => {
   expect(pc01({ live: { "pc-01": { state: "free", busyUntil: null } } })).toEqual(free);
+});
+
+describe("a window over midnight", () => {
+  // `now` is 20:00 in Bethlehem: 23:00 is 180 minutes on, and 01:00 is 300.
+  it("is booked by a range on either side of midnight, and not by one that only touches it", () => {
+    expect(pc01({ busy: [busy(150, 210)] }, 180, 300)).toEqual(booked(150, 210));
+    expect(pc01({ busy: [busy(270, 330)] }, 180, 300)).toEqual(booked(270, 330));
+    expect(pc01({ busy: [busy(120, 180), busy(300, 360)] }, 180, 300)).toEqual(free);
+  });
+});
+
+describe("the racing seat's half hours", () => {
+  const seat = (from: number, to: number) =>
+    stationStates(
+      { ...quiet, busy: [{ ...busy(from, to), stationId: "race-1" }] },
+      { start: at(90), end: at(120) },
+      now,
+    )["race-1"].kind;
+
+  it("are booked by an overlap of them and free beside them", () => {
+    expect(seat(90, 120)).toBe("booked");
+    expect(seat(60, 90)).toBe("free");
+    expect(seat(120, 150)).toBe("free");
+  });
+});
+
+describe("nothing free", () => {
+  const states = stationStates(
+    { ...quiet, busy: [{ ...busy(30, 90), stationId: "race-1" }] },
+    { start: at(30), end: at(90) },
+    now,
+  );
+
+  it("is when no station of the lit zones is free", () => {
+    expect(isNothingFree(states, { device: "race", tier: null })).toBe(true);
+    expect(isNothingFree(states, { device: "pc", tier: null })).toBe(false);
+    // R1 is a regular seat, and the other regular ones are free.
+    expect(isNothingFree(states, { device: null, tier: "regular" })).toBe(false);
+  });
+
+  it("is not said while no zone is lit", () => {
+    expect(isNothingFree(states, { device: null, tier: null })).toBe(false);
+  });
 });

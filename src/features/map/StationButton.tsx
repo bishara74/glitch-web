@@ -2,6 +2,7 @@ import { useId, type CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatTime } from "@/i18n/format";
 import { directionOf } from "@/i18n/locales";
+import type { Clock } from "@/lib/time";
 import type { Station, StationId } from "./geometry";
 import type { Paint, StationLook } from "./looks";
 import { StationDrawing } from "./StationDrawing";
@@ -10,6 +11,7 @@ import type { StationState } from "./stationState";
 interface StationButtonProps {
   station: Station;
   state: StationState;
+  clock?: Clock;
   look: StationLook;
   /** In a lit zone, and large enough on the screen to press. */
   isReachable: boolean;
@@ -31,7 +33,7 @@ export function StationButton(props: StationButtonProps) {
   const { station, state, look, isReachable, canAdd, isFull, onPick } = props;
   const t = useTranslations("map");
   const direction = directionOf(useLocale());
-  const tag = useTag(state);
+  const tag = useTag(state, props.clock);
   const { label, zone, x, y, glyph } = station;
   const { paint } = look;
   const isOpen = paint === "free" || paint === "picked";
@@ -109,14 +111,14 @@ function powerDelay(ms: number | null): CSSProperties {
 }
 
 /** "Playing · free at 21:00", or only what is known. */
-function useTag(state: StationState): string {
+function useTag(state: StationState, clock?: Clock): string {
   const t = useTranslations("map");
   if (state.kind === "playing" && state.until) {
-    return t("statePlayingUntil", { time: formatTime(new Date(state.until)) });
+    return t("statePlayingUntil", { time: formatTime(new Date(state.until), clock) });
   }
   if (state.kind === "booked" && state.from && state.to) {
     // Not formatTimeRange: in Arabic the design lets the range run with the sentence.
-    const [from, to] = [state.from, state.to].map((time) => formatTime(new Date(time)));
+    const [from, to] = [state.from, state.to].map((time) => formatTime(new Date(time), clock));
     return t("stateBookedAt", { range: `${from}–${to}` });
   }
   return t(state.kind === "playing" ? "tagPlaying" : "tagBooked");

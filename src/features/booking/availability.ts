@@ -1,4 +1,5 @@
 import { stations, type StationId } from "@/features/map/geometry";
+import { isLit, zoneOf, type MapFilter } from "@/features/map/looks";
 import type { MapSnapshot } from "@/features/map/snapshot";
 import type { StationState, StationStates } from "@/features/map/stationState";
 import type { BookingWindow } from "./slots";
@@ -43,4 +44,15 @@ export function stationStates(
   }
 
   return Object.fromEntries(stations.map(({ id }) => [id, stateOf(id)])) as StationStates;
+}
+
+/**
+ * Section 5.2, "Nothing free": a filter lights zones and none of their stations is free in the
+ * window the states are of. With no filter no zone is lit, so there is nothing to say.
+ */
+export function isNothingFree(states: StationStates, filter: MapFilter): boolean {
+  if (filter.device === null && filter.tier === null) return false;
+  return !stations.some(
+    (station) => isLit(zoneOf(station), filter) && states[station.id].kind === "free",
+  );
 }
