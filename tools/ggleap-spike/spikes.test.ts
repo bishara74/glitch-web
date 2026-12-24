@@ -58,7 +58,9 @@ const nothing = {
 };
 
 describe.each(spikes.map(({ name }) => name))("%s", (name) => {
-  it("runs to the end and leaves nothing behind", async () => {
+  // S6 exercises the full hour of simulated polling, including recording every response.
+  const timeout = name === "S6" ? 60_000 : 5_000;
+  it("runs to the end and leaves nothing behind", { timeout }, async () => {
     const test = create({ answers: yes() });
     const isFine = await runSpike(test.world, spike(name), options);
     expect(test.printed.filter((line) => /STOPPED|NOT CLEANED/.test(line))).toEqual([]);
@@ -68,14 +70,14 @@ describe.each(spikes.map(({ name }) => name))("%s", (name) => {
     expect(test.read("clean")).toContain('"differencesFromSchemas": []');
   });
 
-  it("changes nothing without a yes", async () => {
+  it("changes nothing without a yes", { timeout }, async () => {
     // Every other question gets an answer too, but never "yes".
     const test = create({ answers: Array.from({ length: 30 }, () => "y") });
     await runSpike(test.world, spike(name), options);
     expect(test.writes()).toEqual([]);
   });
 
-  it("changes nothing at the real ggLeap when nobody can answer", async () => {
+  it("changes nothing at the real ggLeap when nobody can answer", { timeout }, async () => {
     const test = create();
     const isFine = await runSpike(test.world, spike(name), options);
     expect(test.writes()).toEqual([]);
