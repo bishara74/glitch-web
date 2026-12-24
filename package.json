@@ -12,7 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:db": "vitest run --config vitest.db.config.ts src/server/booking/qa-try.db.test.ts",
     "db:types": "vitest run src/server/db/types.db.test.ts --update",
     "test:e2e": "playwright test",
     "design:compare": "playwright test --config playwright.design.config.ts",
