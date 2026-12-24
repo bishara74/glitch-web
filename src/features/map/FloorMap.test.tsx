@@ -82,22 +82,30 @@ describe("the map", () => {
   it("lets only free and picked stations of a lit zone be pressed", () => {
     show("en", { filter: { device: "pc", tier: "vip" }, picked: ["pc-20"] });
     const station = (name: RegExp) => screen.getByRole("button", { name });
-    expect(station(/^Station 15/)).toBeEnabled();
-    expect(station(/^Station 20/)).toBeEnabled();
+    expect(station(/^Station 15/)).not.toHaveAttribute("aria-disabled");
+    expect(station(/^Station 20/)).not.toHaveAttribute("aria-disabled");
     expect(station(/^Station 20/)).toHaveAttribute("aria-pressed", "true");
-    expect(station(/^Station 17/)).toBeDisabled();
-    expect(station(/^Station 01/)).toBeDisabled();
+    expect(station(/^Station 17/)).toHaveAttribute("aria-disabled", "true");
+    expect(station(/^Station 01/)).toHaveAttribute("aria-disabled", "true");
   });
 
   it("on a phone, opens stations only once the camera is on the lit zones", () => {
     const filter = { device: "pc", tier: "vip" } as const;
     const { unmount } = show("en", { filter, size: phone });
-    expect(screen.getByRole("button", { name: /^Station 15/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Show VIP 1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Station 15/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Show VIP 1" })).not.toHaveAttribute("aria-disabled");
     unmount();
     show("en", { filter, size: phone, view: "lit" });
-    expect(screen.getByRole("button", { name: /^Station 15/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Show VIP 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Station 15/ })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+    expect(screen.getByRole("button", { name: "Show VIP 1" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });
 
@@ -118,13 +126,13 @@ describe("presses", () => {
 
   it("add no second device type, and no more stations than a booking holds", () => {
     const { unmount } = show("en", { filter, picked: ["pc-01"] });
-    expect(station(/^Station 02/)).toBeEnabled();
-    expect(station(/^Station P1/)).toBeDisabled();
-    expect(station(/^Station R1/)).toBeEnabled();
+    expect(station(/^Station 02/)).not.toHaveAttribute("aria-disabled");
+    expect(station(/^Station P1/)).toHaveAttribute("aria-disabled", "true");
+    expect(station(/^Station R1/)).not.toHaveAttribute("aria-disabled");
     unmount();
     show("en", { filter, picked: ["pc-01"], maxStations: 1 });
-    expect(station(/^Station 02/)).toBeDisabled();
-    expect(station(/^Station 01/)).toBeEnabled();
+    expect(station(/^Station 02/)).toHaveAttribute("aria-disabled", "true");
+    expect(station(/^Station 01/)).not.toHaveAttribute("aria-disabled");
   });
 });
 
@@ -158,5 +166,83 @@ describe("the tag of an occupied room", () => {
   it("is missing in a free room and on every other station", () => {
     const { container } = show("en");
     expect(container.querySelectorAll(".map-tag")).toHaveLength(1);
+  });
+});
+
+describe("the keyboard", () => {
+  const stopsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLButtonElement>("button")]
+      .filter((button) => button.tabIndex === 0)
+      .map((button) => button.getAttribute("aria-label")?.split(",")[0]);
+
+  it("goes through the stations that can be pressed in number order", () => {
+    const { container } = show("en", { filter: { device: null, tier: "regular" } });
+    const stations = stopsOf(container).filter((name) => name?.startsWith("Station"));
+    expect(stations).toEqual(
+      ["01", "02", "05", "06", "07", "08", "10", "13", "14", "P1", "P3", "P4", "P5", "R1"]
+        .filter((label) => label !== "P4")
+        .map((label) => `Station ${label}`),
+    );
+  });
+
+  it("passes by the zones of a floor that is off the screen", () => {
+    const { container } = show("en", { size: phone, view: 1 });
+    expect(stopsOf(container)).toEqual(["Show VIP PS5 1", "Show VIP PS5 2"]);
+    // A screen reader may still press one, and the camera goes there.
+    expect(screen.getByRole("button", { name: "Show VIP 1" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("is not told anything by a press on what can't be pressed", () => {
+    const onStation = vi.fn();
+    const onZone = vi.fn();
+    const filter = { device: "pc", tier: "vip" } as const;
+    show("en", { filter, size: phone, view: "lit", onStation, onZone });
+    screen.getByRole("button", { name: /^Station 17/ }).click();
+    screen.getByRole("button", { name: "Show VIP 1" }).click();
+    expect(onStation).not.toHaveBeenCalled();
+    expect(onZone).not.toHaveBeenCalled();
+  });
+});
+
+describe("why an open station can't be pressed", () => {
+  const why = (label: string) => {
+    const button = screen.getByRole("button", { name: new RegExp(`^(Station|محطة) ${label}[,،]`) });
+    const id = button.getAttribute("aria-describedby");
+    return id === null ? null : document.getElementById(id)?.textContent;
+  };
+  const filter = { device: null, tier: "regular" } as const;
+
+  it.each([
+    ["en", "To pick it, show VIP 1 first", "One device type per booking", "Your selection is full"],
+    [
+      "ar",
+      "لتختارها، اعرض VIP 1 بالأول",
+      "كل حجز لنوع جهاز واحد",
+      "وصلت لأكتر عدد محطات بالحجز الواحد",
+    ],
+  ] as const)("is said in %s", (locale, zone, device, full) => {
+    const { unmount } = show(locale, { filter, picked: ["pc-01"] });
+    expect(why("15")).toBe(zone);
+    expect(why("P1")).toBe(device);
+    expect(why("02")).toBeNull();
+    // A taken one says it in its name.
+    expect(why("03")).toBeNull();
+    unmount();
+    show(locale, { filter, picked: ["pc-01"], maxStations: 1 });
+    expect(why("02")).toBe(full);
+    expect(why("01")).toBeNull();
+  });
+});
+
+describe("what can't be booked", () => {
+  it.each([
+    ["ar", "الكافيه: 6 طاولات وتلفزيون", "الممر"],
+    ["en", "Café: six tables and a TV", "Corridor"],
+  ] as const)("is named once in %s and takes no focus", (locale, ...names) => {
+    show(locale);
+    for (const name of names) {
+      expect(screen.getByText(name)).not.toHaveAttribute("tabindex");
+      expect(screen.getByText(name).tagName).toBe("P");
+    }
   });
 });

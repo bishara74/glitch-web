@@ -71,6 +71,11 @@
     "statePlaying": "playing now",
     "statePlayingUntil": "Playing · free at {time}",
     "statePicked": "selected",
+    "cafe": "Café: six tables and a TV",
+    "corridor": "Corridor",
+    "whyZone": "To pick it, show {zone} first",
+    "whyFull": "Your selection is full",
+    "whyDevice": "One device type per booking",
     "tagBooked": "Booked",
     "tagPlaying": "Playing"
   },

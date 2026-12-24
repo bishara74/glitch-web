@@ -1,0 +1,55 @@
+- paragraph: الطابق الأرضي
+- group "الطابق الأرضي":
+    - paragraph: "الكافيه: 6 طاولات وتلفزيون"
+    - button "اعرض PS5 عادي": PS5 عادي
+    - button "اعرض سباق": سباق
+    - button "اعرض VIP 1": VIP 1
+    - button "اعرض PC عادي": PC عادي
+    - button "اعرض VIP 2": VIP 2
+    - button "محطة 01، PC عادي، فاضية" [disabled]: "01"
+    - button "محطة 02، PC عادي، فاضية" [disabled]: "02"
+    - button "محطة 03، PC عادي، محجوزة" [disabled]: "03"
+    - button "محطة 04، PC عادي، محجوزة" [disabled]: "04"
+    - button "محطة 05، PC عادي، فاضية" [disabled]: "05"
+    - button "محطة 06، PC عادي، فاضية" [disabled]: "06"
+    - button "محطة 07، PC عادي، فاضية" [disabled]: "07"
+    - button "محطة 08، PC عادي، فاضية" [disabled]: "08"
+    - button "محطة 09، PC عادي، محجوزة" [disabled]: "09"
+    - button "محطة 10، PC عادي، فاضية" [disabled]: "10"
+    - button "محطة 11، PC عادي، عم يلعب حدا" [disabled]: "11"
+    - button "محطة 12، PC عادي، عم يلعب حدا" [disabled]: "12"
+    - button "محطة 13، PC عادي، فاضية" [disabled]: "13"
+    - button "محطة 14، PC عادي، فاضية" [disabled]: "14"
+    - button "محطة 15، VIP 1، فاضية" [disabled]: "15"
+    - button "محطة 16، VIP 1، فاضية" [disabled]: "16"
+    - button "محطة 17، VIP 1، محجوزة" [disabled]: "17"
+    - button "محطة 18، VIP 1، محجوزة" [disabled]: "18"
+    - button "محطة 19، VIP 1، فاضية" [disabled]: "19"
+    - button "محطة 20، VIP 1، فاضية" [disabled]: "20"
+    - button "محطة 21، VIP 1، فاضية" [disabled]: "21"
+    - button "محطة 22، VIP 1، فاضية" [disabled]: "22"
+    - button "محطة 23، VIP 1، فاضية" [disabled]: "23"
+    - button "محطة 24، VIP 1، فاضية" [disabled]: "24"
+    - button "محطة 25، VIP 2، فاضية" [disabled]: "25"
+    - button "محطة 26، VIP 2، عم يلعب حدا" [disabled]: "26"
+    - button "محطة 27، VIP 2، محجوزة" [disabled]: "27"
+    - button "محطة 28، VIP 2، فاضية" [disabled]: "28"
+    - button "محطة 29، VIP 2، فاضية" [disabled]: "29"
+    - button "محطة 30، VIP 2، عم يلعب حدا" [disabled]: "30"
+    - button "محطة 31، VIP 2، فاضية" [disabled]: "31"
+    - button "محطة 32، VIP 2، فاضية" [disabled]: "32"
+    - button "محطة 33، VIP 2، فاضية" [disabled]: "33"
+    - button "محطة 34، VIP 2، فاضية" [disabled]: "34"
+    - button "محطة P1، PS5 عادي، فاضية" [disabled]: P1
+    - button "محطة P2، PS5 عادي، محجوزة" [disabled]: P2
+    - button "محطة P3، PS5 عادي، فاضية" [disabled]: P3
+    - button "محطة P4، PS5 عادي، عم يلعب حدا" [disabled]: P4
+    - button "محطة P5، PS5 عادي، فاضية" [disabled]: P5
+    - button "محطة R1، سباق، فاضية" [disabled]: R1
+- paragraph: الطابق الأول
+- group "الطابق الأول":
+    - paragraph: الممر
+    - button "اعرض VIP PS5 1": VIP PS5 1
+    - button "اعرض VIP PS5 2": VIP PS5 2
+    - button "محطة P6، VIP PS5 1، عم يلعب حدا · بتفضى 21:00" [disabled]: P6
+    - button "محطة P7، VIP PS5 2، فاضية" [disabled]: P7

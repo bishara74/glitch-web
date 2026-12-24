@@ -51,6 +51,16 @@ export function cameraFor(view: MapView, lit: readonly Zone[], size: Size): Came
   return fit({ x: 0, y: 0, ...world }, size);
 }
 
+/** Whether the whole of a zone is inside the window. */
+export function isInView({ floor, x, y, w, h }: Zone, camera: Camera, size: Size): boolean {
+  const left = camera.x + (plates[floor].x + x) * camera.scale;
+  const top = camera.y + (plates[floor].y + y) * camera.scale;
+  // Half a pixel for the camera's rounding.
+  const fits = (from: number, length: number, room: number) =>
+    from >= -0.5 && from + length * camera.scale <= room + 0.5;
+  return fits(left, w, size.w) && fits(top, h, size.h);
+}
+
 function aboveButtons({ w, h }: Size): Size {
   return { w, h: h - buttonRoom };
 }

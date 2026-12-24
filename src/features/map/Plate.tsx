@@ -10,15 +10,21 @@ import { ZoneButton } from "./ZoneButton";
 
 type MapProps = "states" | "picked" | "filter" | "onStation" | "onZone";
 
+/** The Tab key goes by number: 01 to 34, then P1 to P5, R1, and upstairs P6 and P7. */
+const byNumber = stations.toSorted((a, b) => a.label.localeCompare(b.label, "en"));
+
 interface PlateProps extends Pick<FloorMapProps, MapProps> {
   maxStations: number;
   floor: Zone["floor"];
   canPickZones: boolean;
   canPickStations: boolean;
+  /** A zone the camera leaves out takes no focus. */
+  isInView: (zone: Zone) => boolean;
 }
 
 /** One floor: its name, the furniture, then the zones and the stations on top. */
-export function Plate({ floor, canPickZones, canPickStations, ...map }: PlateProps) {
+export function Plate(props: PlateProps) {
+  const { floor, canPickZones, canPickStations, isInView, ...map } = props;
   const t = useTranslations("map");
   const direction = directionOf(useLocale());
   const { label, x, y, w, h } = plates[floor];
@@ -39,6 +45,10 @@ export function Plate({ floor, canPickZones, canPickStations, ...map }: PlatePro
         style={{ left: x, top: y, width: w, height: h }}
       >
         <FurnitureDrawing floor={floor} />
+        {/* What can't be booked is drawn without words; a screen reader hears it once. */}
+        <p dir={direction} className="sr-only">
+          {t(floor === 0 ? "cafe" : "corridor")}
+        </p>
         {zones
           .filter((zone) => zone.floor === floor)
           .map((zone) => (
@@ -47,10 +57,11 @@ export function Plate({ floor, canPickZones, canPickStations, ...map }: PlatePro
               zone={zone}
               look={zoneLook(zone, map.filter)}
               canPick={canPickZones}
+              isInView={isInView(zone)}
               onPick={map.onZone}
             />
           ))}
-        {stations
+        {byNumber
           .filter((station) => zoneOf(station).floor === floor)
           .map((station) => {
             const state = map.states[station.id];
@@ -62,6 +73,7 @@ export function Plate({ floor, canPickZones, canPickStations, ...map }: PlatePro
                 look={stationLook(station, state, map.picked.includes(station.id), map.filter)}
                 isReachable={canPickStations && isLit(zoneOf(station), map.filter)}
                 canAdd={canAdd(map.picked, station.id, map.maxStations)}
+                isFull={map.picked.length >= map.maxStations}
                 onPick={map.onStation}
               />
             );

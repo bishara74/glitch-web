@@ -205,6 +205,17 @@
   --map-glow-station: 0 0 6px rgba(253, 173, 7, 0.55);
 }
 
+/*
+ * The floor map's names grow no larger than they are drawn: at 200% text they would lie under the
+ * station numbers, or over the plate. The browser's zoom still enlarges them.
+ */
+.floor-map {
+  --type-zone: min(0.75rem, 12px);
+  --type-zone-leading: min(1rem, 16px);
+  --type-floor: min(0.8125rem, 13px);
+  --type-floor-leading: min(1.25rem, 20px);
+}
+
 [data-theme="day"] {
   --color-bg: #f2f4f5;
   --color-surface: #ffffff;
