@@ -2,7 +2,8 @@
 export type Result<T, E> = { ok: true; data: T } | { ok: false; error: E };
 
 /** Each code has a message in `messages/`. Add a code here when an action needs one. */
-export type AppErrorCode = "sign_in_unavailable";
+export type AppErrorCode =
+  "sign_in_unavailable" | "phone_invalid" | "code_invalid" | "code_rate_limited";
 
 export type AppError = { code: AppErrorCode };
 

@@ -1,9 +1,16 @@
 "use server";
 
+import { headers } from "next/headers";
 import { serverEnv } from "@/lib/env";
 import { fail, ok, type AppError, type Result } from "@/lib/result";
 import { safePath } from "@/lib/safe-path";
 import { userClient } from "@/server/db/server";
+import { inAppBrowser } from "./inAppBrowser";
+import { requestCode, verifyCode } from "./whatsapp";
+
+async function isEmbedded() {
+  return inAppBrowser((await headers()).get("user-agent") ?? "");
+}
 
 /**
  * Begins a Google sign-in and returns the address to send the browser to. `next` is the page to come
@@ -11,6 +18,7 @@ import { userClient } from "@/server/db/server";
  */
 export async function signInWithGoogle(next?: string): Promise<Result<{ url: string }, AppError>> {
   try {
+    if (await isEmbedded()) return fail("sign_in_unavailable");
     const callback = new URL("/auth/callback", serverEnv().NEXT_PUBLIC_SITE_URL);
     const path = safePath(next);
     if (path) callback.searchParams.set("next", path);
@@ -27,6 +35,29 @@ export async function signInWithGoogle(next?: string): Promise<Result<{ url: str
     return error ? fail("sign_in_unavailable") : ok({ url: data.url });
   } catch (error) {
     console.error("Could not begin a Google sign-in:", error instanceof Error ? error.name : "");
+    return fail("sign_in_unavailable");
+  }
+}
+
+export async function requestWhatsAppCode(
+  phone: unknown,
+): Promise<Result<{ phone: string }, AppError>> {
+  try {
+    if (await isEmbedded()) return fail("sign_in_unavailable");
+    return await requestCode(phone);
+  } catch {
+    return fail("sign_in_unavailable");
+  }
+}
+
+export async function verifyWhatsAppCode(
+  phone: unknown,
+  code: unknown,
+): Promise<Result<{ signedIn: true }, AppError>> {
+  try {
+    if (await isEmbedded()) return fail("sign_in_unavailable");
+    return await verifyCode(phone, code);
+  } catch {
     return fail("sign_in_unavailable");
   }
 }

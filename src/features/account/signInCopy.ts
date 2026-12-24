@@ -1,0 +1,25 @@
+export type SignInCopy = {
+  welcome: string;
+  close: string;
+  whatsapp: string;
+  google: string;
+  firstTime: string;
+  phone: string;
+  phoneHint: string;
+  code: string;
+  codeSent: string;
+  verify: string;
+  resend: string;
+  changeNumber: string;
+  sending: string;
+  verifying: string;
+  returning: string;
+  failed: string;
+  phoneInvalid: string;
+  codeInvalid: string;
+  rateLimited: string;
+  browserTitle: string;
+  browserMenu: string;
+  browserChoose: string;
+  browserCopy: string;
+};

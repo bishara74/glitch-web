@@ -13,18 +13,38 @@ function portForThisCopy(): number {
 
 const port = portForThisCopy();
 const baseURL = `http://localhost:${port}`;
+const signInStandIn = process.env.SIGN_IN_STAND_IN === "1";
+const standInPort = port + 1000;
+const standInUrl = `http://localhost:${standInPort}`;
+const env = webServerEnv(signInStandIn ? {} : process.env);
+const app = {
+  command: "pnpm build && pnpm start",
+  url: baseURL,
+  env: {
+    ...env,
+    ...(signInStandIn && { NEXT_PUBLIC_SUPABASE_URL: standInUrl }),
+    NEXT_PUBLIC_SITE_URL: baseURL,
+    PORT: String(port),
+  },
+  // A server that is already running may hold real keys, so never test against it.
+  reuseExistingServer: false,
+  timeout: 180_000,
+};
 
 export default defineConfig({
   testDir: "tests/e2e",
   use: { baseURL, trace: "on-first-retry" },
-  webServer: {
-    command: "pnpm build && pnpm start",
-    url: baseURL,
-    env: { ...webServerEnv(process.env), NEXT_PUBLIC_SITE_URL: baseURL, PORT: String(port) },
-    // A server that is already running may hold real keys, so never test against it.
-    reuseExistingServer: false,
-    timeout: 180_000,
-  },
+  webServer: signInStandIn
+    ? [
+        {
+          command: `pnpm exec tsx tests/e2e/helpers/otp-stand-in.ts ${standInPort}`,
+          url: standInUrl,
+          reuseExistingServer: false,
+        },
+        app,
+      ]
+    : app,
+  ...(signInStandIn && { workers: 1 }),
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"] } },
     {
