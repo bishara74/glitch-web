@@ -62,6 +62,11 @@ export function clockTime(moment: Date, clock: Clock = zoneData): string {
   return onTheWall(moment, clock).slice(11, 16);
 }
 
+/** A live reading becomes stale two minutes after the last successful snapshot. */
+export function liveIsStale(liveAt: string | null, now: Date, elapsedMs = 0): boolean {
+  return liveAt === null || now.getTime() + elapsedMs - Date.parse(liveAt) > 2 * minute;
+}
+
 /** A day has no hour. Its noon in UTC stands for it, away from any clock change. */
 export function utcNoon(day: Day): Date {
   const date = new Date(`${day}T12:00:00Z`);
