@@ -98,10 +98,22 @@
    * the screen. Rounded up: browsers cut a line's width down to whole pixels.
    */
   .map-world :focus-visible {
-    outline: round(up, calc(2px / var(--map-scale)), 1px) solid var(--color-amber);
-    outline-offset: round(up, calc(1px / var(--map-scale)), 1px);
+    /* 1px more, as these browsers cut the fraction off. */
+    outline: calc(2px / var(--map-scale) + 1px) solid var(--color-amber);
+    outline-offset: calc(1px / var(--map-scale));
     /* Dimmed, the ring would fade with what it is round, below 3:1. */
     opacity: 1;
+  }
+
+  /*
+   * In a block of its own: a browser without round() would drop the whole line, and the ring with
+   * it.
+   */
+  @supports (width: round(up, 1px, 1px)) {
+    .map-world :focus-visible {
+      outline-width: round(up, calc(2px / var(--map-scale)), 1px);
+      outline-offset: round(up, calc(1px / var(--map-scale)), 1px);
+    }
   }
 
   /*
@@ -373,6 +385,12 @@
     .map-zone:is([data-look="lit"], [data-look="spotlit"]) {
       outline: 3px solid Highlight;
       outline-offset: -3px;
+    }
+
+    /* A lit zone's focus ring goes outside it, as everywhere, in place of the line inside. */
+    .map-world .map-zone:focus-visible {
+      outline: calc(2px / var(--map-scale) + 1px) solid CanvasText;
+      outline-offset: calc(1px / var(--map-scale));
     }
   }
 

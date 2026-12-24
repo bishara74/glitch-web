@@ -20,6 +20,7 @@ async function open(page: Page, width: Width, query = "", locale = "en") {
   await page.goto(`/${locale}/dev/map?${sizes[width].map}${query && `&${query}`}`);
   await expect(page.locator(".floor-map")).toBeVisible();
   // Until React has taken over, the browser treats the unchosen filters differently for Tab.
+  await page.waitForLoadState("networkidle");
   await page.waitForFunction(() =>
     Object.keys(document.querySelector(".map-station") ?? {}).some((key) =>
       key.startsWith("__react"),
@@ -261,3 +262,36 @@ test("at 200% text no zone name lies under a number, nor a floor name on its pla
   });
   expect(overlaps).toBe(0);
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`high contrast, ${colorScheme}: focus and the chosen filter show`, async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active", colorScheme, reducedMotion: "reduce" });
+    const ring = (name: string) =>
+      button(page, name).evaluate((element) => {
+        const { outlineStyle, outlineWidth, outlineColor, outlineOffset } =
+          getComputedStyle(element);
+        return [outlineStyle, outlineWidth, outlineColor, outlineOffset].join(" ");
+      });
+    // Lit, then spotlit.
+    for (const [query, name] of [
+      ["d=pc&t=regular", "Show PC"],
+      ["d=pc&t=vip", "Show VIP 1"],
+    ] as const) {
+      await open(page, 1440, query);
+      const before = await ring(name);
+      for (let presses = 0; presses < 12; presses++) {
+        await page.keyboard.press("Tab");
+        if (await button(page, name).evaluate((zone) => zone === document.activeElement)) break;
+      }
+      await expect(button(page, name)).toBeFocused();
+      expect(await ring(name), name).not.toBe(before);
+    }
+
+    await open(page, 390, "d=pc&floor=0");
+    const fill = (element: Element) => getComputedStyle(element).backgroundColor;
+    const choice = (name: string) => page.locator("label", { hasText: name }).evaluate(fill);
+    expect(await choice("PC")).not.toBe(await choice("PS5"));
+    const floor = (name: string) => button(page, name).evaluate(fill);
+    expect(await floor("Floor 0")).not.toBe(await floor("Floor 1"));
+  });
+}

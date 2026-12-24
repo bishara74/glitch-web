@@ -218,7 +218,7 @@ describe("why an open station can't be pressed", () => {
       "ar",
       "لتختارها، اعرض VIP 1 بالأول",
       "كل حجز لنوع جهاز واحد",
-      "وصلت لأكبر عدد محطات بحجز واحد",
+      "وصلت لأكتر عدد محطات بالحجز الواحد",
     ],
   ] as const)("is said in %s", (locale, zone, device, full) => {
     const { unmount } = show(locale, { filter, picked: ["pc-01"] });
