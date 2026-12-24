@@ -139,7 +139,9 @@ test.describe("station and system health administration", { tag: "@supabase" }, 
       if (!desktop) throw new Error("The desktop test must have a viewport");
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
-        const region = page.getByRole("region", { name: "Background jobs" });
+        const region = page
+          .getByRole("region", { name: "Background jobs", exact: true })
+          .and(page.locator("div[role=region]"));
         await expect(jobRow.getByText("Last run", { exact: true })).toBeVisible();
         await expect(jobRow.getByText("Last success", { exact: true })).toBeVisible();
         await expect(jobRow.getByText("Failed", { exact: true })).toBeVisible();
