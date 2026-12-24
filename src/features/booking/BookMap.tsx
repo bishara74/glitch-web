@@ -42,7 +42,8 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
   const view = viewFor(map.filter, floor, box);
   const size = { w: box.w, h: mapHeight(view, box, controls.h) };
   return (
-    <div ref={boxRef} data-map className="relative min-h-70 grow basis-0">
+    <div ref={boxRef} data-map className="relative min-h-70 grow basis-0 sm:min-h-135">
+      {/* From a tablet's width the map stays 540px tall or more, so that browser zoom enlarges it. */}
       {/* The last pixel is left to the line along the top of the bar below. */}
       <div
         className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] ${isSettled ? "" : "[&_.map-world]:transition-none"}`}

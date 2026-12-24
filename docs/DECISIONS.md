@@ -151,3 +151,4 @@ One or two lines each, newest last.
 - 2026-12-24 · T-018: Tab takes the stations by number, not in the design's source order. The furniture is named once a floor, "Café: six tables and a TV" and "Corridor", for screen readers only.
 - 2026-12-24 · T-018: the map's focus ring is made larger inside the scaled world to stay about 2px on the screen, 1px off what it is round. With the whole center showing, the map stops clipping while something in it has focus, so the ring of an edge zone is whole.
 - 2026-12-24 · T-018: with larger text, the map's zone and floor names stay at their drawn size; grown, they lie under the station numbers or over the plate. The numbers and the tag grow, and the browser's zoom enlarges everything.
+- 2026-12-24 · T-019: from 640px wide the map is at least 540px tall, so that browser zoom enlarges it and its names; the page then scrolls on a short window. Phones keep one screen and zoom by pinching.

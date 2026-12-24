@@ -233,3 +233,18 @@ test("nothing breaks between a phone and a desktop", async ({ page, isMobile }) 
     expect(await lostOutsideMap(page)).toEqual([]);
   }
 });
+
+test("browser zoom enlarges the map", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A phone zooms by pinching, which enlarges everything");
+  const mapWidth = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await open(page, "ar");
+    const world = page.locator(".map-world");
+    await expect.poll(async () => (await world.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+    await page.waitForTimeout(800);
+    return (await world.boundingBox())?.width ?? 0;
+  };
+  // 200% zoom halves the window in CSS pixels, and each of them is drawn twice as large.
+  const unzoomed = await mapWidth(1280, 800);
+  expect((await mapWidth(640, 400)) * 2).toBeGreaterThan(unzoomed * 1.9);
+});

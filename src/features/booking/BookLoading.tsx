@@ -12,7 +12,7 @@ export function BookLoading({ heading, label }: { heading: ReactNode; label: str
           <Skeleton className="h-13 flex-1" />
         </div>
       </Loading>
-      <div className="flex min-h-70 grow basis-0 flex-col py-2">
+      <div className="flex min-h-70 grow basis-0 flex-col py-2 sm:min-h-135">
         <Skeleton className="grow" />
       </div>
       <Skeleton className="-mx-(--margin) h-33 max-w-none!" />
