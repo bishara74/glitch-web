@@ -137,7 +137,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     })) as { BookingUuid: string };
     await sync.run(context());
     const { rows } = await admin.query(
-      `select station_ids, source::text from public.bookings order by source, station_ids`,
+      `select station_ids, source::text from public.bookings order by station_ids`,
     );
     expect(rows).toEqual([
       { station_ids: ["pc-03"], source: "web" },

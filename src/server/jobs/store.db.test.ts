@@ -77,7 +77,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
     const answers = await Promise.all(ticks.map((tick) => store.begin(tick, jobs, signal)));
     const winner = answers.findIndex((answer) => answer !== null);
     expect(answers.filter(Boolean)).toEqual([
-      { at: expect.any(Date) as Date, due: ["clock", "holds", "live"] },
+      { at: expect.any(Date) as Date, due: ["bookings", "clock", "holds", "live", "outbox"] },
     ]);
 
     const result = jobs.map(({ name }) => ({ name, ok: true, calls: 0, error: null }));
@@ -96,16 +96,15 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
       { name: "clock", ok: true, ms: expect.any(Number) as number, calls: 0 },
       { name: "live", ok: true, ms: expect.any(Number) as number, calls: 2 },
       { name: "holds", ok: true, ms: expect.any(Number) as number, calls: 0 },
+      { name: "outbox", ok: true, ms: expect.any(Number) as number, calls: 0 },
+      // One call for two days; how many days are due depends on the hour.
+      { name: "bookings", ok: true, ms: expect.any(Number) as number, calls: expect.any(Number) },
     ]);
     const { rows } = await admin.query(
       `select last_ok_at >= last_run_at and now() - last_run_at < interval '1 minute' as recent,
               last_error from public.gg_sync_state`,
     );
-    expect(rows).toEqual([
-      { recent: true, last_error: null },
-      { recent: true, last_error: null },
-      { recent: true, last_error: null },
-    ]);
+    expect(rows).toEqual(jobs.map(() => ({ recent: true, last_error: null })));
   });
 
   it("a login at PC 07 reaches a visitor within one tick, and a dead ggLeap leaves the rest", async () => {
@@ -149,7 +148,13 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
     await control("fail", { endpoint: "consoles/get-all", status: 400, count: 1 });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await nextTick()).toMatchObject({
-      jobs: [{ ok: true }, { name: "live", ok: false }, { ok: true }],
+      jobs: [
+        { name: "clock", ok: true },
+        { name: "live", ok: false },
+        { name: "holds", ok: true },
+        { name: "outbox", ok: true },
+        { name: "bookings", ok: true },
+      ],
     });
     logged.mockRestore();
     expect(await seen()).toEqual(both("free", "free"));

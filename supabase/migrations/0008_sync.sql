@@ -122,6 +122,8 @@ create table private.booking_targets (
   station_id  text not null,
   during      tstzrange not null,
   ours        boolean not null,
+  -- It has this seat at this time already.
+  in_place    boolean not null,
   primary key (booking_id, station_id)
 );
 
@@ -570,8 +572,13 @@ declare
 begin
   -- Supabase refuses a deletion without a condition on the connections of the Data API.
   delete from private.booking_targets t where t.booking_id is not null;
-  insert into private.booking_targets (booking_id, station_id, during, ours)
-  select b.id, s.id, tstzrange(g.starts_at, g.ends_at), b.source <> 'ggleap'
+  insert into private.booking_targets (booking_id, station_id, during, ours, in_place)
+  select b.id, s.id, tstzrange(g.starts_at, g.ends_at), b.source <> 'ggleap',
+    exists (
+      select from public.station_occupancy o
+      where o.booking_id = b.id and o.station_id = s.id
+        and o.during = tstzrange(g.starts_at, g.ends_at)
+    )
   from public.bookings b
   join public.gg_bookings g on g.uuid = b.ggleap_booking_uuid
   join public.stations s on s.ggleap_device_uuid = any (g.device_uuids)
@@ -607,12 +614,12 @@ begin
     order by t.booking_id, t.station_id collate "C", o.during
     limit 1;
     if not found then
-      -- Two of them go to one seat. Ours goes first.
+      -- Two of them want one seat. First the one that has it, then ours.
       select t.booking_id, t.station_id, t.ours, t.during, x.booking_id as other into clash
       from private.booking_targets t
       join private.booking_targets x on x.station_id = t.station_id and x.during && t.during
-        and (not x.ours, x.booking_id) < (not t.ours, t.booking_id)
-      order by t.ours, t.booking_id desc, t.station_id collate "C"
+        and (not x.in_place, not x.ours, x.booking_id) < (not t.in_place, not t.ours, t.booking_id)
+      order by t.in_place, t.ours, t.booking_id desc, t.station_id collate "C"
       limit 1;
       exit when not found;
     end if;

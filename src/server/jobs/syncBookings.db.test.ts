@@ -144,6 +144,27 @@ describe("rule 1: staff change a booking of ours in ggLeap", () => {
     expect(await world.occupied()).toEqual(["ps-2 booking", "ps-3 booking"]);
   });
 
+  // Ids are random, and must not decide who keeps the seat.
+  it.each(["lower", "higher"])("the mover has the %s id: only the mover clashes", async (which) => {
+    const world = createSyncWorld(db);
+    const seats = [
+      { stations: ["ps-1"], controllers: 1 },
+      { stations: ["ps-2"], controllers: 1 },
+    ];
+    const ours = [await confirmed(world, seats[0]), await confirmed(world, seats[1])];
+    await world.nextTick(MINUTE);
+    ours.sort((a, b) => (a.id < b.id ? -1 : 1));
+    const [mover, sitting] = which === "lower" ? ours : ours.reverse();
+    if (!mover || !sitting) throw new Error("Two bookings are needed");
+    const [from] = (await world.row(mover.id)).station_ids as string[];
+    const onto = from === "ps-1" ? 2 : 1;
+    await world.staffChange(mover.uuid, { consoles: [fakeIds.console(onto)] });
+    await runs(world, 2);
+    expect(await world.conflicts()).toEqual([
+      { kind: "moved_onto_taken", station: `ps-${onto}`, booking: sitting.id, open: true },
+    ]);
+  });
+
   it("a conflict that a person settled does not come back while it is the same", async () => {
     const world = createSyncWorld(db);
     const one = await confirmed(world, { stations: ["ps-1"], controllers: 1 });
@@ -338,6 +359,25 @@ describe("rule 3: a booking made in ggLeap", () => {
     await runs(world, 2);
     expect(await world.occupied()).toEqual(["ps-1 booking"]);
     expect(await world.conflicts()).toMatchObject([{ kind: "made_onto_taken", open: true }]);
+  });
+
+  it.each(["lower", "higher"])("the later one has the %s id: the first keeps it", async (which) => {
+    const world = createSyncWorld(db);
+    const one = await world.staffBook({ ConsoleUuids: [fakeIds.console(1)] });
+    const two = await world.staffBook({ ConsoleUuids: [fakeIds.console(2)] });
+    await world.tick();
+    const ids = new Map<string, string>();
+    for (const uuid of [one, two]) ids.set(uuid, String((await world.imported(uuid))?.id));
+    const sorted = [one, two].sort((a, b) => ((ids.get(a) ?? "") < (ids.get(b) ?? "") ? -1 : 1));
+    const [mover = "", sitting = ""] = which === "lower" ? sorted : sorted.reverse();
+    const onto = sitting === one ? 1 : 2;
+    await world.staffChange(mover, { consoles: [fakeIds.console(onto)] });
+    await runs(world, 2);
+    const { rows } = await world.db.admin(
+      "select booking_id, station_id from public.station_occupancy",
+    );
+    expect(rows).toEqual([{ booking_id: ids.get(sitting), station_id: `ps-${onto}` }]);
+    expect(await world.conflicts()).toMatchObject([{ booking: ids.get(sitting), open: true }]);
   });
 
   it("wins over somebody who is still filling in the form", async () => {
