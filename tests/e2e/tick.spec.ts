@@ -73,7 +73,8 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
       const clock = { name: "clock", ok: true, ms, calls: 0 };
       // It asks ggLeap at every tick while the center is open, and less often at night.
       const live = { name: "live", ok: true, ms, calls: expect.any(Number) as unknown };
-      expect(JSON.parse(content)).toEqual({ status: "done", jobs: [clock, live] });
+      const holds = { name: "holds", ok: true, ms, calls: 0 };
+      expect(JSON.parse(content)).toEqual({ status: "done", jobs: [clock, live, holds] });
     }
     const gaps = seen.slice(1).map(({ at }, i) => at - (seen[i]?.at ?? 0));
     for (const gap of gaps) {
