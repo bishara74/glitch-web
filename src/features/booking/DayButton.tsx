@@ -105,7 +105,7 @@ export function DayButton({ days, day, onPick, variant = "map", className = "" }
       <button
         ref={button}
         type="button"
-        data-day-button
+        data-day-button={variant}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label={`${label}, ${t("day")}: ${formatDate(day, locale)}`}

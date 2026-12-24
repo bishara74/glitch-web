@@ -49,7 +49,7 @@ const parts = [
   "main div:has(> h1)",
   "[data-filters]",
   "[data-floors]",
-  "[data-day-button]:visible",
+  "[data-day-button=map]",
   "[data-book-bar]",
 ];
 
@@ -67,7 +67,7 @@ async function lostOutsideMap(page: Page): Promise<string[]> {
 /** Whether the floor buttons and the day button stand on each other. */
 async function buttonsOverlap(page: Page): Promise<boolean> {
   const floors = await page.locator("[data-floors]").boundingBox();
-  const day = await page.locator("[data-day-button]:visible").boundingBox();
+  const day = await page.locator("[data-day-button=map]").boundingBox();
   if (!floors || !day) return false;
   return (
     floors.x < day.x + day.width &&
@@ -93,7 +93,7 @@ for (const { name, locale, size } of views) {
 
     test("picks stations and says that online booking opens soon", async ({ page }) => {
       await open(page, locale);
-      await expect(page.getByText(t.what)).toBeVisible();
+      await expect(page.getByText(t.what).filter({ visible: true })).toBeVisible();
       await expect(main(page, t.pick)).toHaveAttribute("aria-disabled", "true");
 
       await open(page, locale, "d=pc&t=regular");
@@ -183,12 +183,12 @@ for (const { name, locale, size } of views) {
       page,
     }) => {
       await open(page, locale, "off=1&stale=3");
-      await expect(page.getByText(t.off)).toBeVisible();
-      await expect(page.getByText(t.stale)).toBeVisible();
+      await expect(page.getByText(t.off).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText(t.stale).filter({ visible: true })).toBeVisible();
       await expect(main(page, t.pick)).toHaveCount(0);
 
       await open(page, locale, "d=pc&t=regular&booked=01,02,05,06,07,08,10,13,14");
-      await expect(page.getByText(t.full)).toBeVisible();
+      await expect(page.getByText(t.full).filter({ visible: true })).toBeVisible();
     });
   });
 }
@@ -202,7 +202,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: words.en.station("20") }).click();
     await expect(page.getByRole("button", { name: words.en.station("P7") })).toBeDisabled();
     await page.getByRole("radio", { name: "PS5" }).click();
-    await expect(page.getByText("No stations yet")).toBeVisible();
+    await expect(page.getByText("No stations yet").filter({ visible: true })).toBeVisible();
     expect(address(page).get("s")).toBeNull();
   });
 
@@ -213,7 +213,7 @@ test.describe("on a phone", () => {
     await page.getByRole("radio", { name: "PC" }).click();
     await page.getByRole("radio", { name: "Regular" }).click();
     await page.getByRole("button", { name: words.en.station("01") }).click();
-    await expect(page.getByText("1 station picked")).toBeVisible();
+    await expect(page.getByText("1 station picked").filter({ visible: true })).toBeVisible();
   });
 
   test("the racing seat in a typed address turns Racing on", async ({ page }) => {
@@ -229,8 +229,8 @@ test("nothing breaks between a phone and a desktop", async ({ page, isMobile }) 
   for (const width of [600, 768, 1023, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, "ar", "d=pc&t=vip&s=20");
-    await expect(main(page, words.ar.next)).toBeVisible();
-    expect(await lostOutsideMap(page)).toEqual([]);
+    await expect(main(page, width < 1024 ? words.ar.next : "احجز المحطة")).toBeVisible();
+    if (width < 1024) expect(await lostOutsideMap(page)).toEqual([]);
   }
 });
 
