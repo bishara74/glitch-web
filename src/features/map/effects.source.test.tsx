@@ -1,6 +1,15 @@
+import { cleanup, render } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { sourceHtml } from "./testing";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, describe, expect, it } from "vitest";
+import en from "../../../messages/en.json";
+import { FloorMap } from "./FloorMap";
+import { stations } from "./geometry";
+import type { MapFilter } from "./looks";
+import { sampleStates } from "./sampleStates";
+import { sourceHtml, sourceView } from "./testing";
+
+afterEach(cleanup);
 
 /* Every movement of the design's map, held against src/styles/map.css: property, time, curve. */
 
@@ -127,6 +136,84 @@ describe("for readers who ask for less motion", () => {
     expect(moving.length).toBeGreaterThan(3);
     for (const selector of moving) {
       expect(valueOf(reduced, selector, property), selector).toBe("none");
+    }
+  });
+});
+
+it("the tag of a room steps back in the same time as its station", () => {
+  const stationFade = valueOf(source, ".gl-st", "transition")
+    ?.split(/,(?![^(]*\))/)
+    .find((part) => part.startsWith("opacity "));
+  expect(stationFade).toBeDefined();
+  expect(valueOf(ours, ".map-tag", "transition")).toBe(stationFade);
+});
+
+/* The stylesheet's hooks, held against what the map really renders. */
+describe.each<[MapFilter, string[]]>([
+  [{ device: "pc", tier: "vip" }, ["20", "21", "22"]],
+  [{ device: "pc", tier: "regular" }, ["01", "02"]],
+  [{ device: "ps5", tier: "vip" }, ["P7"]],
+  [{ device: "ps5", tier: "regular" }, ["P1"]],
+  [{ device: null, tier: null }, []],
+])("on screen with %j and %j picked", (filter, labels) => {
+  const theirs = sourceView({
+    device: filter.device ?? "",
+    tier: filter.tier ?? "",
+    selected: labels.map((label) => (label.startsWith("P") ? label : Number(label))),
+  });
+  const theirStations = [...theirs.groundStations, ...theirs.upperStations];
+
+  function buttons(): Map<string, HTMLElement> {
+    const picked = stations.filter(({ label }) => labels.includes(label)).map(({ id }) => id);
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={{ map: en.map }}>
+        <FloorMap
+          states={sampleStates(0)}
+          picked={picked}
+          filter={filter}
+          view="center"
+          size={{ w: 680, h: 540 }}
+        />
+      </NextIntlClientProvider>,
+    );
+    return new Map(
+      [...container.querySelectorAll<HTMLElement>(".map-station")].map((button) => [
+        button.querySelector(".map-number")?.textContent ?? "",
+        button,
+      ]),
+    );
+  }
+
+  it("powers on the design's screens, each after its delay", () => {
+    const rule = ours.find(({ body }) => body.includes("map-power"));
+    const selector = rule?.head ?? "";
+    // The variable's name is read from the stylesheet, so both sides must spell it alike.
+    const delay = valueOf(ours, selector, "animation-delay") ?? "";
+    const variable = /^var\((--[\w-]+)\)$/.exec(delay)?.[1] ?? "";
+    expect(variable).not.toBe("");
+
+    const shown = buttons();
+    expect(shown.size).toBe(theirStations.length);
+    for (const station of theirStations) {
+      const button = shown.get(String(station.num));
+      const parts = [...(button?.querySelectorAll(".map-screen, .map-beam") ?? [])];
+      const isPowered = station.fxCls === "gl-on";
+      expect(parts.map((part) => part.matches(selector))).toEqual([isPowered, isPowered]);
+      expect(button?.style.getPropertyValue(variable), String(station.num)).toBe(
+        isPowered ? station.fx.replace("animation-delay: ", "") : "",
+      );
+    }
+  });
+
+  it("lights each beam as strongly as the design", () => {
+    const shown = buttons();
+    for (const station of theirStations) {
+      const beam = shown.get(String(station.num))?.querySelector(".map-beam");
+      const kind = beam?.getAttribute("data-beam");
+      const selector = kind ? `.map-beam[data-beam="${kind}"]` : ".map-beam";
+      expect(Number(valueOf(ours, selector, "fill-opacity")), String(station.num)).toBe(
+        station.beamOp,
+      );
     }
   });
 });
