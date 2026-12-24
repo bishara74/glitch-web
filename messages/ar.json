@@ -205,6 +205,7 @@
     "device": "الجهاز المربوط بـ ggLeap",
     "stationStatus": "الحالة",
     "blocks": "الإغلاق الحالي",
+    "blockUntil": "لحد {time}",
     "noBlocks": "ما في",
     "edit": "عدّل",
     "editStation": "عدّل المحطة {station}",

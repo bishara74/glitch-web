@@ -135,6 +135,32 @@ test.describe("station and system health administration", { tag: "@supabase" }, 
           ),
       ).toEqual([new Date(lastRun).toISOString(), new Date(lastOk).toISOString()]);
 
+      const desktop = page.viewportSize();
+      if (!desktop) throw new Error("The desktop test must have a viewport");
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const region = page.getByRole("region", { name: "Background jobs" });
+        await expect(jobRow.getByText("Last run", { exact: true })).toBeVisible();
+        await expect(jobRow.getByText("Last success", { exact: true })).toBeVisible();
+        await expect(jobRow.getByText("Failed", { exact: true })).toBeVisible();
+        await expect(jobRow.getByText("Test job error", { exact: true })).toBeVisible();
+        expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+          1,
+        );
+        const cells = await jobRow.locator("time, bdi").evaluateAll((elements) =>
+          elements.map((element) => {
+            const bounds = element.getBoundingClientRect();
+            return { left: bounds.left, right: bounds.right };
+          }),
+        );
+        expect(cells).toHaveLength(4);
+        for (const cell of cells) {
+          expect(cell.left).toBeGreaterThanOrEqual(0);
+          expect(cell.right).toBeLessThanOrEqual(width);
+        }
+      }
+      await page.setViewportSize(desktop);
+
       await page.goto(stationsPath);
       const first = await editStation(page, "01");
       const firstDevice = first.getByLabel("Linked ggLeap device");

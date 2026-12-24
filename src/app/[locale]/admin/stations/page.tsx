@@ -27,8 +27,11 @@ async function StationsScreen() {
       station,
       zoneName: zone ? (locale === "ar" ? zone.name_ar : zone.name_en) : station.zone_id,
       block:
-        blocks.map(({ ends_at }) => jobTime(ends_at, locale, clock, t("never"))).join(" · ") ||
-        t("noBlocks"),
+        blocks
+          .map(({ ends_at }) =>
+            t("blockUntil", { time: jobTime(ends_at, locale, clock, t("never")) }),
+          )
+          .join(" · ") || t("noBlocks"),
       editLabel: t("editStation", { station: station.label }),
       confirmTitle: t("confirmTitle", { station: station.label }),
       confirmBody: t("confirmBody", { station: station.label }),

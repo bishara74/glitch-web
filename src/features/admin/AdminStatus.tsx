@@ -18,6 +18,7 @@ export function AdminStatus({
   lastSync: string;
   labels: { stale: string; fresh: string; offline: string; refresh: string };
 }) {
+  const router = useRouter();
   const offline = useOffline();
   const [clock, setClock] = useState({ asOf, elapsedMs: 0 });
   useEffect(() => {
@@ -28,6 +29,20 @@ export function AdminStatus({
     );
     return () => window.clearInterval(timer);
   }, [asOf]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      // A failed refresh can replace the admin page. Keep the owner's unfinished edit until the
+      // sheet closes, then resume polling; saves still check the original row version on the server.
+      if (
+        document.visibilityState === "visible" &&
+        navigator.onLine &&
+        !document.querySelector("dialog[open]")
+      ) {
+        router.refresh();
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [router]);
   // A staff device's wall clock can be wrong; measure elapsed time from the server's reading.
   const stale = liveIsStale(liveAt, new Date(asOf), clock.asOf === asOf ? clock.elapsedMs : 0);
 

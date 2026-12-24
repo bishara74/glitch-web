@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Sheet } from "@/ui/Sheet";
@@ -47,10 +47,10 @@ export function StationEditor({
   const [originalLinked] = useState(linked);
   const [uuid, setUuid] = useState(original.ggleap_device_uuid ?? "");
   const [active, setActive] = useState(original.active);
-  const [result, action, pending] = useActionState(saveStation, "initial");
+  const [result, setResult] = useState<StationActionResult>("initial");
+  const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
-  const confirmed = useRef(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const saving = useRef(false);
   const offline = useOffline();
   const destructive =
     Boolean(original.ggleap_device_uuid && uuid !== original.ggleap_device_uuid) ||
@@ -62,24 +62,37 @@ export function StationEditor({
     result === "incompatible" ||
     result === "forbidden";
 
+  function save() {
+    if (offline || finished || pending || saving.current) return;
+    // The selected values and original version live in state. Never let a native form reset after
+    // an unsuccessful action change which device the next attempt will submit.
+    const form = new FormData();
+    form.set("stationId", original.id);
+    form.set("expectedUpdatedAt", original.updated_at);
+    form.set("deviceUuid", uuid);
+    form.set("active", String(active));
+    saving.current = true;
+    startTransition(async () => {
+      try {
+        setResult(await saveStation(result, form));
+      } catch {
+        setResult("unavailable");
+      } finally {
+        saving.current = false;
+      }
+    });
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
-    if (offline || finished || pending) {
-      event.preventDefault();
-      return;
-    }
-    if (destructive && !confirmed.current) {
-      event.preventDefault();
-      setConfirming(true);
-    }
-    confirmed.current = false;
+    event.preventDefault();
+    if (offline || finished || pending || saving.current) return;
+    if (destructive) setConfirming(true);
+    else save();
   }
 
   return (
     <Sheet open onClose={onClose} title={title} closeLabel={labels.close}>
-      <form ref={formRef} action={action} onSubmit={submit} className="grid gap-4">
-        <input type="hidden" name="stationId" value={original.id} />
-        <input type="hidden" name="expectedUpdatedAt" value={original.updated_at} />
-        <input type="hidden" name="active" value={String(active)} />
+      <form onSubmit={submit} className="grid gap-4">
         <fieldset disabled={offline || finished || pending} className="grid gap-4">
           <label className="grid gap-1.5 type-label">
             {labels.device}
@@ -154,9 +167,8 @@ export function StationEditor({
               kind="danger"
               unavailable={offline ? labels.offline : undefined}
               onClick={() => {
-                confirmed.current = true;
                 setConfirming(false);
-                formRef.current?.requestSubmit();
+                save();
               }}
             >
               {labels.confirm}

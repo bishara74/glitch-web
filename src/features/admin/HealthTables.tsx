@@ -25,13 +25,13 @@ export async function HealthTables({ data }: { data: HealthData }) {
           <p className="text-ink-muted">{t("emptyJobs")}</p>
         ) : (
           <div
-            className="max-h-[65dvh] overflow-auto"
+            className="md:max-h-[65dvh] md:overflow-auto"
             role="region"
             aria-label={t("jobs")}
             tabIndex={0}
           >
-            <table className="w-full min-w-125 border-separate border-spacing-0">
-              <thead className="sticky top-0 z-10 bg-surface-raised type-label">
+            <table className="w-full border-separate border-spacing-0 max-md:block md:min-w-125">
+              <thead className="sticky top-0 z-10 bg-surface-raised type-label max-md:sr-only">
                 <tr className="*:p-3 *:text-start">
                   <th scope="col">{t("job")}</th>
                   <th scope="col">{t("lastRun")}</th>
@@ -39,19 +39,44 @@ export async function HealthTables({ data }: { data: HealthData }) {
                   <th scope="col">{t("jobStatus")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block">
                 {data.jobs.map((job) => (
-                  <tr key={job.job} className="*:border-b *:border-line-quiet *:px-3 *:py-3">
-                    <th scope="row" className="text-start">
+                  <tr
+                    key={job.job}
+                    className="*:px-3 *:py-3 max-md:grid max-md:grid-cols-2 max-md:border-b max-md:border-line md:*:border-b md:*:border-line-quiet"
+                  >
+                    <th scope="row" className="min-w-0 break-words text-start max-md:col-span-2">
                       {job.job === "clock" || job.job === "live" ? (
                         jobs[job.job]
                       ) : (
                         <bdi>{job.job}</bdi>
                       )}
                     </th>
-                    <td className="type-number">{stamp(job.last_run_at)}</td>
-                    <td className="type-number">{stamp(job.last_ok_at)}</td>
-                    <td className="max-w-72 break-words">
+                    <td className="type-number min-w-0 break-words">
+                      <span
+                        aria-hidden="true"
+                        className="block type-helper text-ink-muted md:hidden"
+                      >
+                        {t("lastRun")}
+                      </span>
+                      {stamp(job.last_run_at)}
+                    </td>
+                    <td className="type-number min-w-0 break-words">
+                      <span
+                        aria-hidden="true"
+                        className="block type-helper text-ink-muted md:hidden"
+                      >
+                        {t("lastSuccess")}
+                      </span>
+                      {stamp(job.last_ok_at)}
+                    </td>
+                    <td className="min-w-0 break-words max-md:col-span-2 md:max-w-72">
+                      <span
+                        aria-hidden="true"
+                        className="block type-helper text-ink-muted md:hidden"
+                      >
+                        {t("jobStatus")}
+                      </span>
                       {job.last_error ? (
                         <div className="border-s-2 border-danger ps-2">
                           <p>{t("failed")}</p>

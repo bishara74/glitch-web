@@ -120,6 +120,7 @@ export function StationTable({ rows, devices, owner, labels, editorLabels }: Pro
                         <td>
                           <Button
                             kind="quiet"
+                            className="min-w-11"
                             aria-label={editLabel}
                             onClick={() => setEditing(station.id)}
                           >
