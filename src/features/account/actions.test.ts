@@ -31,6 +31,7 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", fetchMock);
   for (const [name, value] of Object.entries(testEnv)) vi.stubEnv(name, value);
+  vi.stubEnv("VERCEL", "");
   vi.stubEnv("OWNER_EMAILS", "owner@example.test");
 });
 afterEach(() => {
@@ -71,34 +72,19 @@ const refusal = (code: string, status: number) =>
   Response.json({ code, message: "refused" }, { status });
 const unavailable = { ok: false, error: { code: "sign_in_unavailable" } };
 
-it("uses the shared limit for all spellings of the same WhatsApp number", async () => {
-  let hits = 0;
-  const keys = new Set<string>();
+it("requests WhatsApp delivery with the publishable key and keeps the page signed out", async () => {
   fetchMock.mockImplementation(async (input, init) => {
     const url = new URL(String(input));
-    const body: Record<string, unknown> = JSON.parse(String(init?.body));
-    if (url.pathname.endsWith("/rpc/hit_rate_limit")) {
-      expect(body).toMatchObject({ p_limit: 3, p_window: "10 minutes" });
-      expect(String(body.p_key)).not.toContain(phone);
-      keys.add(String(body.p_key));
-      return success(++hits <= 3);
-    }
+    if (url.pathname.endsWith("/rpc/hit_rate_limit")) return success(true);
     expect(url.pathname).toBe("/auth/v1/otp");
-    expect(body).toMatchObject({ phone, channel: "whatsapp" });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ phone, channel: "whatsapp" });
     expect(new Headers(init?.headers).get("apikey")).toBe(
       testEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     );
     return success({});
   });
-  for (const spelling of ["0599123456", "+970 599 123 456", "٠٥٩٩١٢٣٤٥٦"]) {
-    expect(await requestWhatsAppCode(spelling)).toEqual({ ok: true, data: { phone } });
-  }
-  expect(await requestWhatsAppCode(phone)).toEqual({
-    ok: false,
-    error: { code: "code_rate_limited" },
-  });
-  expect(fetchMock).toHaveBeenCalledTimes(7);
-  expect(keys.size).toBe(1);
+  expect(await requestWhatsAppCode("0599123456")).toEqual({ ok: true, data: { phone } });
+  expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(jar.size).toBe(0);
 });
 
@@ -129,6 +115,7 @@ it("rejects malformed codes without touching Auth", async () => {
 function answerVerification(authUser: object = user, profileResponse = success({ id: user.id })) {
   fetchMock.mockImplementation(async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith("/rpc/hit_rate_limit")) return success(true);
     if (url.pathname === "/auth/v1/verify") {
       expect(JSON.parse(String(init?.body))).toMatchObject({ phone, token: "123456", type: "sms" });
       expect(new Headers(init?.headers).get("apikey")).toBe(
@@ -160,8 +147,11 @@ function answerVerification(authUser: object = user, profileResponse = success({
 
 it("stamps the Auth-confirmed number on its own active profile before setting HttpOnly cookies", async () => {
   answerVerification();
-  expect(await verifyWhatsAppCode(phone, "۱۲۳۴۵۶")).toEqual({ ok: true, data: { signedIn: true } });
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(await verifyWhatsAppCode("+9720599123456", "۱۲۳۴۵۶")).toEqual({
+    ok: true,
+    data: { signedIn: true },
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(5);
   expect(jar.has(sessionCookieName)).toBe(true);
   expect([...jar.values()].every(({ httpOnly }) => httpOnly)).toBe(true);
 });
@@ -192,13 +182,14 @@ it.each([23505, 406])(
       refusal(status === 23505 ? "23505" : "PGRST116", status === 23505 ? 409 : 406),
     );
     expect(await verifyWhatsAppCode(phone, "123456")).toEqual(unavailable);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(jar.size).toBe(0);
   },
 );
 
 it.each([
   { ...user, phone: "970599123457" },
+  { ...user, phone: "972599123456" },
   { ...user, phone_confirmed_at: null },
   { ...user, id: "fake" },
 ])(
@@ -206,18 +197,20 @@ it.each([
   async (authUser) => {
     answerVerification(authUser);
     expect(await verifyWhatsAppCode(phone, "123456")).toEqual(unavailable);
-    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(jar.size).toBe(0);
   },
 );
 
 it("reports a rejected OTP without changing a profile or session", async () => {
-  fetchMock.mockResolvedValue(refusal("otp_expired", 403));
+  fetchMock.mockImplementation(async (input) =>
+    String(input).endsWith("/rpc/hit_rate_limit") ? success(true) : refusal("otp_expired", 403),
+  );
   expect(await verifyWhatsAppCode(phone, "123456")).toEqual({
     ok: false,
     error: { code: "code_invalid" },
   });
-  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(jar.size).toBe(0);
 });
 
@@ -225,9 +218,10 @@ it.each(["Instagram", "FBAN/FBIOS", "WhatsApp"])(
   "refuses sign-in inside %s before starting Auth",
   async (ua) => {
     requestHeaders.mockResolvedValue(new Headers({ "user-agent": ua }));
-    expect(await signInWithGoogle("/ar")).toEqual(unavailable);
-    expect(await requestWhatsAppCode(phone)).toEqual(unavailable);
-    expect(await verifyWhatsAppCode(phone, "123456")).toEqual(unavailable);
+    const embedded = { ok: false, error: { code: "sign_in_embedded" } };
+    expect(await signInWithGoogle("/ar")).toEqual(embedded);
+    expect(await requestWhatsAppCode(phone)).toEqual(embedded);
+    expect(await verifyWhatsAppCode(phone, "123456")).toEqual(embedded);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(jar.size).toBe(0);
   },

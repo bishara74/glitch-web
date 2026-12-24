@@ -8,6 +8,7 @@ import { Field } from "@/ui/Field";
 import type { AppErrorCode } from "@/lib/result";
 import { requestWhatsAppCode, signInWithGoogle, verifyWhatsAppCode } from "./actions";
 import type { SignInCopy } from "./signInCopy";
+import { useResendCountdown } from "./useResendCountdown";
 
 type Work = "send" | "verify" | "resend" | "google";
 
@@ -19,38 +20,45 @@ function returnPath(): string {
 }
 
 export function SignInForm({
+  open,
   copy,
   failed,
   onSuccess,
+  onEmbedded,
 }: {
+  open: boolean;
   copy: SignInCopy;
   failed: boolean;
   onSuccess: () => void;
+  onEmbedded: () => void;
 }) {
   const [phone, setPhone] = useState("");
   const [sentPhone, setSentPhone] = useState("");
   const [code, setCode] = useState("");
+  const [resent, setResent] = useState(false);
   const [error, setError] = useState<AppErrorCode | null>(failed ? "sign_in_unavailable" : null);
   const [work, setWork] = useState<Work | null>(null);
   const [, startTransition] = useTransition();
   const locked = useRef(false);
-  const active = useRef(true);
+  const isOpen = useRef(open);
   const hadCode = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const countdown = useResendCountdown();
 
   useEffect(() => {
-    active.current = true;
+    isOpen.current = open;
     return () => {
-      active.current = false;
+      isOpen.current = false;
     };
-  }, []);
+  }, [open]);
   useEffect(() => {
     if (sentPhone || hadCode.current) input.current?.focus();
     hadCode.current = Boolean(sentPhone);
   }, [sentPhone]);
 
   function report(errorCode: AppErrorCode) {
+    if (errorCode === "sign_in_embedded") return onEmbedded();
     setError(errorCode);
     if (errorCode === "phone_invalid" || errorCode === "code_invalid") input.current?.focus();
   }
@@ -60,6 +68,7 @@ export function SignInForm({
     locked.current = true;
     setWork(kind);
     setError(null);
+    if (kind === "resend") setResent(false);
     startTransition(async () => {
       try {
         await action();
@@ -75,9 +84,14 @@ export function SignInForm({
   function send(resend = false) {
     run(resend ? "resend" : "send", async () => {
       const result = await requestWhatsAppCode(resend ? sentPhone : phone);
-      if (!result.ok) return report(result.error.code);
+      if (!result.ok) {
+        if (resend && result.error.code === "code_provider_limited") countdown.start();
+        return report(result.error.code);
+      }
       setSentPhone(result.data.phone);
       setCode("");
+      setResent(resend);
+      countdown.start();
     });
   }
 
@@ -87,7 +101,7 @@ export function SignInForm({
     run("verify", async () => {
       const result = await verifyWhatsAppCode(sentPhone, code);
       if (!result.ok) return report(result.error.code);
-      if (active.current) onSuccess();
+      onSuccess();
       router.refresh();
     });
   }
@@ -96,26 +110,27 @@ export function SignInForm({
     run("google", async () => {
       const result = await signInWithGoogle(returnPath());
       if (!result.ok) return report(result.error.code);
-      if (active.current) window.location.assign(result.data.url);
+      if (isOpen.current) window.location.assign(result.data.url);
     });
   }
 
   const busy = work !== null;
   const phoneError = error === "phone_invalid" ? copy.phoneInvalid : undefined;
   const codeError = error === "code_invalid" ? copy.codeInvalid : undefined;
-  const generalError =
-    error === "code_rate_limited"
-      ? copy.rateLimited
-      : error && !phoneError && !codeError
-        ? copy.failed
-        : null;
+  const errorText: Partial<Record<AppErrorCode, string>> = {
+    code_rate_limited: copy.rateLimited,
+    code_verify_limited: copy.verifyLimited,
+    code_provider_limited: copy.providerLimited,
+    sign_in_unavailable: copy.failed,
+  };
+  const generalError = error ? errorText[error] : undefined;
   return (
     <div className="grid gap-4">
       <form onSubmit={submit} noValidate className="grid gap-3">
         {sentPhone ? (
           <>
             <p role="status" className="type-body text-ink-muted">
-              {copy.codeSent} <bdi dir="ltr">{sentPhone}</bdi>
+              {resent ? copy.codeResent : copy.codeSent} <bdi dir="ltr">{sentPhone}</bdi>
             </p>
             <Field
               ref={input}
@@ -125,10 +140,14 @@ export function SignInForm({
               leftToRight
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
               error={codeError}
               onChange={(event) => {
-                setCode(event.target.value);
+                setCode(
+                  event.target.value
+                    .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15))
+                    .replace(/\D/g, "")
+                    .slice(0, 6),
+                );
                 setError(null);
               }}
             />
@@ -143,7 +162,13 @@ export function SignInForm({
               <Button
                 kind="quiet"
                 busy={work === "resend"}
-                unavailable={busy && work !== "resend" ? copy.resend : undefined}
+                unavailable={
+                  countdown.seconds
+                    ? copy.resendCountdown.replace("{seconds}", String(countdown.seconds))
+                    : busy && work !== "resend"
+                      ? copy.resend
+                      : undefined
+                }
                 onClick={() => send(true)}
               >
                 {copy.resend}

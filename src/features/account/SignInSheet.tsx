@@ -2,22 +2,24 @@
 
 import { Sheet } from "@/ui/Sheet";
 import { SignInForm } from "./SignInForm";
-import { inAppBrowser } from "./inAppBrowser";
+import { BrowserSteps } from "./BrowserSteps";
 import type { SignInCopy } from "./signInCopy";
 
 export function SignInSheet({
   open,
   embedded,
   failed,
-  attempt,
   onClose,
+  onSuccess,
+  onEmbedded,
   copy,
 }: {
   open: boolean;
   embedded: boolean;
   failed: boolean;
-  attempt: number;
   onClose: () => void;
+  onSuccess: () => void;
+  onEmbedded: () => void;
   copy: SignInCopy;
 }) {
   return (
@@ -29,19 +31,16 @@ export function SignInSheet({
       closeLabel={copy.close}
     >
       {embedded ? (
-        <ol className="type-body grid list-decimal gap-3 ps-5 text-ink">
-          <li>{copy.browserMenu}</li>
-          <li>{copy.browserChoose}</li>
-          <li>{copy.browserCopy}</li>
-        </ol>
-      ) : open ? (
-        <SignInForm key={attempt} copy={copy} failed={failed} onSuccess={onClose} />
-      ) : null}
+        <BrowserSteps copy={copy} />
+      ) : (
+        <SignInForm
+          open={open}
+          copy={copy}
+          failed={failed}
+          onSuccess={onSuccess}
+          onEmbedded={onEmbedded}
+        />
+      )}
     </Sheet>
   );
-}
-
-/** Read it at the point of opening, leaving the customer's booking page usable in webviews. */
-export function isEmbeddedBrowser(): boolean {
-  return inAppBrowser(navigator.userAgent);
 }

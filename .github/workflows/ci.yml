@@ -57,6 +57,10 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec playwright install chromium
       - run: pnpm exec playwright test --grep-invert @supabase --forbid-only --reporter=list,html
+      - name: Browser sign-in against the local Auth stand-in
+        env:
+          SIGN_IN_STAND_IN: "1"
+        run: pnpm exec playwright test tests/e2e/sign-in.spec.ts --grep @auth-stand-in --forbid-only --reporter=list
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

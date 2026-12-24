@@ -6,10 +6,11 @@ import { fail, ok, type AppError, type Result } from "@/lib/result";
 import { safePath } from "@/lib/safe-path";
 import { userClient } from "@/server/db/server";
 import { inAppBrowser } from "./inAppBrowser";
+import { otpClientAddress } from "./otpLimits";
 import { requestCode, verifyCode } from "./whatsapp";
 
-async function isEmbedded() {
-  return inAppBrowser((await headers()).get("user-agent") ?? "");
+function isEmbedded(requestHeaders: Pick<Headers, "get">) {
+  return inAppBrowser(requestHeaders.get("user-agent") ?? "");
 }
 
 /**
@@ -18,7 +19,7 @@ async function isEmbedded() {
  */
 export async function signInWithGoogle(next?: string): Promise<Result<{ url: string }, AppError>> {
   try {
-    if (await isEmbedded()) return fail("sign_in_unavailable");
+    if (isEmbedded(await headers())) return fail("sign_in_embedded");
     const callback = new URL("/auth/callback", serverEnv().NEXT_PUBLIC_SITE_URL);
     const path = safePath(next);
     if (path) callback.searchParams.set("next", path);
@@ -43,8 +44,9 @@ export async function requestWhatsAppCode(
   phone: unknown,
 ): Promise<Result<{ phone: string }, AppError>> {
   try {
-    if (await isEmbedded()) return fail("sign_in_unavailable");
-    return await requestCode(phone);
+    const request = await headers();
+    if (isEmbedded(request)) return fail("sign_in_embedded");
+    return await requestCode(phone, otpClientAddress(request));
   } catch {
     return fail("sign_in_unavailable");
   }
@@ -55,8 +57,9 @@ export async function verifyWhatsAppCode(
   code: unknown,
 ): Promise<Result<{ signedIn: true }, AppError>> {
   try {
-    if (await isEmbedded()) return fail("sign_in_unavailable");
-    return await verifyCode(phone, code);
+    const request = await headers();
+    if (isEmbedded(request)) return fail("sign_in_embedded");
+    return await verifyCode(phone, code, otpClientAddress(request));
   } catch {
     return fail("sign_in_unavailable");
   }

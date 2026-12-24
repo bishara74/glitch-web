@@ -65,13 +65,14 @@ for (const language of languages) {
   });
 }
 
-test.describe("WhatsApp with the local stand-in", () => {
+test.describe("Sign-in with the local stand-in", { tag: "@auth-stand-in" }, () => {
   test.skip(process.env.SIGN_IN_STAND_IN !== "1", "Needs the message-free Auth stand-in");
   for (const language of languages) {
     test(`sends, verifies and returns to the same page in ${language.locale}`, async ({
       page,
       isMobile,
     }, testInfo) => {
+      await page.clock.install();
       await page.setViewportSize(
         isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       );
@@ -98,12 +99,45 @@ test.describe("WhatsApp with the local stand-in", () => {
         .getByRole("button", { name: language.locale === "ar" ? "سجّل دخول" : "Sign in" })
         .click();
       await expect(code).toHaveAttribute("aria-invalid", "true");
-      await code.fill("123456");
+      await code.fill("١٢٣ ۴۵۶");
+      await expect(code).toHaveValue("123456");
+      await page.mouse.click(2, 2);
+      await expect(dialog).toBeHidden();
+      await page
+        .getByRole("button", { name: isMobile ? language.phoneButton : language.desktopButton })
+        .click();
+      await expect(code).toHaveValue("123456");
+      const resend = dialog.getByRole("button", { name: /Resend in|ابعث الكود بعد/ });
+      await expect(resend).toBeDisabled();
+      await page.clock.fastForward(61_000);
+      await dialog
+        .getByRole("button", {
+          name: language.locale === "ar" ? "ابعث الكود مرة ثانية" : "Resend code",
+        })
+        .click();
+      await expect(
+        dialog.getByRole("status").filter({ hasText: /We sent another code|بعتنالك كود ثاني/ }),
+      ).toBeVisible();
+      await expect(code).toHaveValue("");
+      if (language.locale === "en" && !isMobile) {
+        await page.clock.fastForward(61_000);
+        await dialog.getByRole("button", { name: "Resend code" }).click();
+        await expect(
+          dialog.getByRole("status").filter({ hasText: "We sent a code" }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByRole("status").filter({ hasText: "We sent another code" }),
+        ).toBeVisible();
+      }
+      await code.fill("123 456");
       await dialog
         .getByRole("button", { name: language.locale === "ar" ? "سجّل دخول" : "Sign in" })
         .click();
       await expect(dialog).toBeHidden();
-      await expect(page.getByRole("link", { name: language.phoneButton })).toBeVisible();
+      await expect(page.getByRole("link", { name: language.phoneButton })).toBeFocused();
+      await expect(page.getByRole("banner").getByRole("status")).toHaveText(
+        language.locale === "ar" ? "تم تسجيل الدخول." : "You’re signed in.",
+      );
       const address = new URL(page.url());
       expect(address.pathname + address.search + address.hash).toBe(
         `/${language.locale}?day=2#station`,
@@ -117,6 +151,19 @@ test.describe("WhatsApp with the local stand-in", () => {
       await expect(page.getByRole("link", { name: language.phoneButton })).toBeVisible();
     });
   }
+  test("a provider throttle uses the provider notice without claiming the local ten-minute limit", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/en");
+    await page.getByRole("button", { name: isMobile ? "My account" : "Sign in" }).click();
+    const dialog = page.getByRole("dialog", { name: "Welcome back." });
+    await dialog.getByRole("textbox", { name: "Mobile number" }).fill("0599123499");
+    await dialog.getByRole("button", { name: "WhatsApp code" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "The sign-in service is asking you to wait. Try again shortly.",
+    );
+  });
   test("Google success returns from the stand-in to the chosen page", async ({
     page,
     isMobile,
@@ -160,11 +207,33 @@ test("Google sends the browser back to the exact page and explains a cancelled s
   expect(back.pathname + back.hash).toBe("/en#seat");
   expect(back.searchParams.get("day")).toBe("1");
   expect(back.searchParams.get("name")).toBe("ر");
+  expect(back.searchParams.has("sign_in")).toBe(false);
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "Welcome back." })).toBeHidden();
+});
+
+test("a cancelled staff sign-in shows the staff error and consumes the marker", async ({
+  page,
+}) => {
+  await page.goto("/en/admin/stations?sign_in=failed&source=staff#form");
+  await expect(page.getByText("Couldn't start sign-in. Try again.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Welcome back." })).toBeHidden();
+  await expect(page).toHaveURL(/\/en\/admin\/stations\?source=staff#form$/);
+  await page.reload();
+  await expect(page.getByText("Couldn't start sign-in. Try again.")).toBeHidden();
 });
 
 for (const agent of ["Instagram 350.0", "[FBAN/FBIOS;FBAV/480.0]", "WhatsApp/2.24.18"]) {
   test.describe(`browser guard for ${agent}`, () => {
     test.use({ userAgent: `Mozilla/5.0 ${agent}` });
+    test("staff see instructions before Google can start", async ({ page }) => {
+      await page.goto("/en/admin/stations");
+      await expect(
+        page.getByRole("main").getByRole("heading", { name: "Open this page in your browser" }),
+      ).toBeVisible();
+      await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
+      await expect(page.getByRole("main").getByRole("button", { name: /Google/ })).toHaveCount(0);
+    });
     for (const language of languages) {
       test(`offers instructions before any sign-in in ${language.locale}`, async ({
         page,

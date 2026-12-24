@@ -41,6 +41,15 @@ Keep this order. It makes sure that nobody can sign up before addresses are conf
 
 **Confirm email** stays on always, even though the Email provider is off. Everyone on `OWNER_EMAILS` becomes an owner when they sign in, and the app trusts Supabase to have confirmed the address. With it off, anyone could register an owner's email, or change their own email to it, and become an owner.
 
+**WhatsApp phone sign-in**
+
+1. In Twilio Verify, configure a Verify Service with your approved WhatsApp sender and template. Set the code length to six digits and leave SMS fallback off. [Twilio Verify WhatsApp setup](https://www.twilio.com/docs/verify/whatsapp)
+2. In Supabase **Sign In / Providers**, select **Phone**, turn **Confirm phone** on, and select **Twilio Verify**. Set the Twilio credentials and Verify Service SID in the dashboard. Keep **Phone** disabled until the abuse checks below are in place. [Supabase phone sign-in setup](https://supabase.com/docs/guides/auth/phone-login)
+3. In Supabase **Rate Limits**, set the project-wide phone send and verification limits for expected traffic. Set a per-user SMS OTP minimum interval of at least 200 seconds where `sms_max_frequency` is configurable, and keep provider-side limits on the Verify Service. The site's three sends per ten minutes and its per-visitor and verification limits apply to the app's actions. The public Auth endpoints have their own limits. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+4. Protect the public Auth OTP endpoints with Supabase CAPTCHA (Turnstile or hCaptcha), or an upstream control that also covers requests made directly to Supabase. Supabase CAPTCHA requires the frontend to submit the challenge token with protected Auth requests. Confirm that integration before switching it on, and keep the Phone provider disabled until a direct request without proof is blocked and the normal sign-in flow still works. A rule on the GLITCH domain alone leaves the Supabase hostname reachable. [Supabase CAPTCHA integration](https://supabase.com/docs/guides/auth/auth-captcha)
+5. Verify the app sees the single client address in `x-vercel-forwarded-for` on Vercel. Keep this header under Vercel ingress control and do not replace it with a visitor-provided forwarding header. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
+6. Keep the Data API statement timeout for `service_role` below the ten-minute delivery reservation. The app releases a slot only on a definite pre-send rejection, via a bounded request without retries. [Supabase database timeouts](https://supabase.com/docs/guides/database/postgres/timeouts)
+
 **In Supabase, under Authentication, then URL Configuration**
 
 1. Set **Site URL** to the site's address: `https://<our-domain>`.

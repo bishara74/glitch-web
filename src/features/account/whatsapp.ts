@@ -1,8 +1,6 @@
 import "server-only";
-import { createHmac } from "node:crypto";
-import { createClient, type User } from "@supabase/supabase-js";
+import { createClient, type AuthError, type User } from "@supabase/supabase-js";
 import { z } from "zod";
-import { serverEnv } from "@/lib/env";
 import { fail, ok, type AppError, type Result } from "@/lib/result";
 import { adminClient } from "@/server/db/admin";
 import { sessionConnection } from "@/server/db/connection";
@@ -10,6 +8,7 @@ import { fetchUntil, withDeadline } from "@/server/db/deadline";
 import { promoteListedOwner } from "@/server/db/owners";
 import { userClient } from "@/server/db/server";
 import type { Database } from "@/server/db/types.gen";
+import { OTP_DEADLINE_MS, otpLimits } from "./otpLimits";
 
 const westernDigits = (text: string) =>
   text.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15));
@@ -20,13 +19,16 @@ const phoneInput = z
   .string()
   .max(64)
   .transform((text) => {
-    const phone = westernDigits(text).replace(/[\s()-]/g, "");
+    const phone = westernDigits(text).replace(/[\s()\p{Bidi_Control}-]/gu, "");
     if (/^05\d{8}$/.test(phone)) {
       // Jawwal and Ooredoo use 059 and 056. Other local 05 numbers use +972.
       const country = /^05[69]/.test(phone) ? "+970" : "+972";
       return country + phone.slice(1);
     }
-    return phone;
+    const international = phone.replace(/^00/, "+");
+    return international
+      .replace(/^\+?(970|972)0?(5\d{8})$/, "+$1$2")
+      .replace(/^\+972(5[69]\d{7})$/, "+970$1");
   })
   .pipe(e164)
   .refine((phone) => !/^\+(970|972)/.test(phone) || /^\+(970|972)5\d{8}$/.test(phone));
@@ -51,59 +53,87 @@ const verifiedSession = z.object({
   refresh_token: z.string().min(1),
 });
 
-/** The DB limiter receives the same private key for every spelling of a given number. */
-function limitKey(phone: string) {
-  return `whatsapp-otp:${createHmac("sha256", serverEnv().JOB_SECRET).update(phone).digest("hex")}`;
+function providerLimited(error: AuthError) {
+  return (
+    error.status === 429 ||
+    error.code === "over_request_rate_limit" ||
+    error.code === "over_sms_send_rate_limit"
+  );
+}
+
+function rejectedBeforeDelivery(error: AuthError) {
+  // These Auth rejections happen before dispatch. A timeout, 5xx or the generic sms_send_failed
+  // can follow a provider request whose delivery outcome is unknown.
+  const status = error.status ?? 0;
+  return (
+    status >= 400 &&
+    status < 500 &&
+    (providerLimited(error) ||
+      error.code === "phone_provider_disabled" ||
+      error.code === "otp_disabled" ||
+      error.code === "validation_failed" ||
+      error.code === "captcha_failed" ||
+      error.code === "signup_disabled")
+  );
 }
 
 /** OTPs must be sent on WhatsApp and only after the shared database permits the request. */
-export async function requestCode(input: unknown): Promise<Result<{ phone: string }, AppError>> {
+export async function requestCode(
+  input: unknown,
+  ip: string | undefined,
+): Promise<Result<{ phone: string }, AppError>> {
   const parsed = phoneInput.safeParse(input);
   if (!parsed.success) return fail("phone_invalid");
+  if (ip === undefined) return fail("sign_in_unavailable");
   const phone = parsed.data;
-  return withDeadline(10_000, async (signal) => {
-    const limit = await adminClient(signal).rpc("hit_rate_limit", {
-      p_key: limitKey(phone),
-      p_limit: 3,
-      p_window: "10 minutes",
-    });
-    signal.throwIfAborted();
-    if (limit.error || typeof limit.data !== "boolean") return fail("sign_in_unavailable");
-    if (!limit.data) return fail("code_rate_limited");
-
-    const client = await userClient(signal);
+  return withDeadline(OTP_DEADLINE_MS, async (signal) => {
+    const limits = otpLimits(signal);
+    if (!(await limits.sendFrom(ip))) return fail("code_rate_limited");
+    const client = otpClient(signal);
+    const releaseDelivery = await limits.reserveDelivery(phone);
+    if (!releaseDelivery) return fail("code_rate_limited");
     signal.throwIfAborted();
     const { error } = await client.auth.signInWithOtp({ phone, options: { channel: "whatsapp" } });
-    if (error) return fail(error.status === 429 ? "code_rate_limited" : "sign_in_unavailable");
+    signal.throwIfAborted();
+    if (error) {
+      if (rejectedBeforeDelivery(error)) await releaseDelivery();
+      return fail(providerLimited(error) ? "code_provider_limited" : "sign_in_unavailable");
+    }
     return ok({ phone });
   });
 }
 
-/** Verify without cookies first, so a profile conflict cannot leave a signed-in session behind. */
-async function verify(inputPhone: string, token: string, signal: AbortSignal) {
+/** Keep OTP requests stateless until verification and the profile update have both worked. */
+function otpClient(signal: AbortSignal) {
   const { url, key } = sessionConnection();
-  const client = createClient<Database>(url, key, {
+  return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: fetchUntil(signal) },
   });
-  // Supabase's verification type for a phone OTP is `sms`, including those sent on WhatsApp.
-  return client.auth.verifyOtp({ phone: inputPhone, token, type: "sms" });
 }
 
 export async function verifyCode(
   inputPhone: unknown,
   inputCode: unknown,
+  ip: string | undefined,
 ): Promise<Result<{ signedIn: true }, AppError>> {
   const phone = phoneInput.safeParse(inputPhone);
   if (!phone.success) return fail("phone_invalid");
   const token = codeInput.safeParse(inputCode);
   if (!token.success) return fail("code_invalid");
+  if (ip === undefined) return fail("sign_in_unavailable");
 
-  const verified = await withDeadline<Result<User, AppError>>(10_000, async (signal) => {
-    const { data, error } = await verify(phone.data, token.data, signal);
+  const verified = await withDeadline<Result<User, AppError>>(OTP_DEADLINE_MS, async (signal) => {
+    if (!(await otpLimits(signal).verify(phone.data, ip))) return fail("code_verify_limited");
+    // Supabase uses `sms` for checking a phone OTP, including one sent on WhatsApp.
+    const { data, error } = await otpClient(signal).auth.verifyOtp({
+      phone: phone.data,
+      token: token.data,
+      type: "sms",
+    });
     signal.throwIfAborted();
     if (error) {
-      if (error.status === 429) return fail("code_rate_limited");
+      if (providerLimited(error)) return fail("code_provider_limited");
       return fail(
         error.code === "otp_expired" || error.status === 403 || error.status === 400
           ? "code_invalid"

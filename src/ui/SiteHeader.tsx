@@ -22,13 +22,14 @@ async function AccountControl({
   copy: SignInCopy;
 }) {
   const user = await currentUser().catch(() => null);
-  return user ? (
-    <Link href="/account" className={accountControlClass}>
-      <AccountIcon className="lg:hidden" />
-      <span className="sr-only lg:not-sr-only">{account}</span>
-    </Link>
-  ) : (
-    <SignInLauncher account={account} label={label} copy={copy} className={accountControlClass} />
+  return (
+    <SignInLauncher
+      account={account}
+      label={label}
+      copy={copy}
+      className={accountControlClass}
+      signedIn={Boolean(user)}
+    />
   );
 }
 
@@ -52,16 +53,21 @@ export async function SiteHeader() {
     phoneHint: s("phoneHint"),
     code: s("code"),
     codeSent: s("codeSent"),
+    codeResent: s("codeResent"),
     verify: s("verify"),
     resend: s("resend"),
+    resendCountdown: s("resendCountdown", { seconds: "{seconds}" }),
     changeNumber: s("changeNumber"),
     sending: s("sending"),
     verifying: s("verifying"),
     returning: s("returning"),
     failed: s("failed"),
+    signedIn: s("signedIn"),
     phoneInvalid: s("phoneInvalid"),
     codeInvalid: s("codeInvalid"),
     rateLimited: s("rateLimited"),
+    verifyLimited: s("verifyLimited"),
+    providerLimited: s("providerLimited"),
     browserTitle: s("browserTitle"),
     browserMenu: s("browserMenu"),
     browserChoose: s("browserChoose"),
