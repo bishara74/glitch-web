@@ -328,6 +328,71 @@ describe("bookings", () => {
   });
 });
 
+describe("the sync with ggLeap", () => {
+  const tables = ["ggleap_outbox", "gg_bookings", "sync_conflicts"];
+  const id = randomUUID();
+  beforeEach(() =>
+    // The booking brings its own order in the outbox.
+    db.admin(`
+      delete from public.bookings;
+      delete from public.gg_bookings;
+      delete from public.sync_conflicts;
+      ${bookingRow(id, people.customer.id)};
+      insert into public.gg_bookings
+          (uuid, starts_at, ends_at, device_uuids, state, raw, booking_id, synced_at)
+        values (gen_random_uuid(), now(), now(), '{}', 'live', '{}', '${id}', now());
+      insert into public.sync_conflicts (kind, booking_id, gg_booking_uuid)
+        values ('made_onto_taken', '${id}', gen_random_uuid());`),
+  );
+
+  it.each(tables)("only staff and owners read %s, not even its own customer", async (table) => {
+    const sql = `select * from public.${table}`;
+    expect(await reachOfEach(sql)).toEqual({ anonymous: refused, customer: 0, staff: 1, owner: 1 });
+    expect(await reach("server", sql)).toBe(1);
+  });
+
+  it.each(tables)("nobody writes %s, not even an owner or our own server", async (table) => {
+    const writes = [
+      `update public.${table} set created_at = created_at`,
+      `delete from public.${table}`,
+      `insert into public.${table} select * from public.${table}`,
+    ];
+    for (const sql of writes) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(refused);
+    }
+  });
+
+  it("only our server sends and takes over", async () => {
+    const calls = [
+      "select public.claim_outbox(1)",
+      `select public.settle_outbox(gen_random_uuid(), gen_random_uuid(), '{"kind": "absent"}')`,
+      `select public.booking_outcome('${id}')`,
+      "select * from public.booking_sync_context(now())",
+      "select public.save_booking_sync(now(), '[]', '{}')",
+      "select public.end_missing_booking(gen_random_uuid(), now())",
+    ];
+    for (const sql of calls) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(1);
+    }
+  });
+
+  it("the parts behind those functions are closed to everybody", async () => {
+    const calls = [
+      `select private.adopt_booking('${id}', gen_random_uuid(), now())`,
+      `select private.end_by_ggleap('${id}', false, now())`,
+      `select private.place_bookings('{${id}}', now())`,
+      "select * from private.booking_targets",
+      "select * from private.booking_sync",
+    ];
+    for (const sql of calls) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(refused);
+    }
+  });
+});
+
 describe("profiles: reading", () => {
   it("a visitor reads none", async () => {
     expect(await reach("anonymous", "select id from public.profiles")).toBe(refused);

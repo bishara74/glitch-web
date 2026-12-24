@@ -81,6 +81,28 @@ describe("latency", () => {
     await call("machines/get-all", {});
     expect(waits).toEqual([9_000, 200, 200]);
   });
+
+  it("can lose the call on its way, so that nothing happens", async () => {
+    const waits: number[] = [];
+    const { control, call, send } = await startFake({ sleep: async (ms) => void waits.push(ms) });
+    await control("latency", { ms: 9_000, count: 1, lost: true });
+    await expect(send("bookings/create", { Booking: booking })).rejects.toThrow("dropped");
+    expect(waits).toEqual([9_000]);
+    expect((await call("bookings/get-bookings", day)).Bookings).toEqual([]);
+  });
+});
+
+describe("change-booking and list-bookings", () => {
+  it("changes a booking without a check, drops it, and lists what is there", async () => {
+    const { control, call } = await startFake();
+    const { BookingUuid: uuid } = await call("bookings/create", { Booking: booking });
+    await control("change-booking", { uuid, minutes: 30, deleted: true, finished: true });
+    const [changed] = (await call("bookings/get-bookings", day)).Bookings;
+    expect(changed).toMatchObject({ Duration: 30, Deleted: true, FinishedAt: expect.any(String) });
+    await control("change-booking", { uuid, dropped: true });
+    expect((await call("bookings/get-bookings", day)).Bookings).toEqual([]);
+    expect((await control("change-booking", { uuid })).status).toBe(404);
+  });
 });
 
 describe("fail", () => {

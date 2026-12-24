@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setUpTestDatabase } from "@/server/db/testing/database";
 import { refuse } from "@/server/ggleap/errors";
 import { fakeIds } from "../../../tools/fake-ggleap/seed";
-import { newGgleapBooking } from "./outbox";
+import { newGgleapBooking } from "./outbox-send";
 import { outboxTasks } from "./outbox-store";
 import { createSyncWorld, linkEverything, MINUTE, pc, SECOND } from "./testing/sync-world";
 

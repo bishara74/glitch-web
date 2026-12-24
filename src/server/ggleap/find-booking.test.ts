@@ -70,6 +70,21 @@ describe("findBookingByCode", () => {
     expect((await find([], NOON, "2027-12-20T10:00:00Z")).result).toMatchObject(refused);
   });
 
+  it("does not say that it is not there when a booking could not be read", async () => {
+    const answers = (Bookings: GgLeapBooking[]) =>
+      (async () => ({ ok: true, data: { Bookings }, leftOut: 1 })) as unknown as Call;
+    const window = { from: new Date(NOON), to: new Date(NOON) };
+    const options = { priority: "background" } as const;
+    expect(await findBookingByCode(answers([]), "GL-12", window, options)).toMatchObject({
+      ok: false,
+      error: { kind: "server" },
+    });
+    const there = answers([booking("n", "GL-12")]);
+    expect(await findBookingByCode(there, "GL-12", window, options)).toMatchObject({
+      data: { BookingUuid: "n" },
+    });
+  });
+
   it("says it does not know when a look fails", async () => {
     const call = (async () => refuse("rate_limited", "full")) as unknown as Call;
     const window = { from: new Date(NOON), to: new Date(NOON) };

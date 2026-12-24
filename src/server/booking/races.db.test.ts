@@ -274,6 +274,16 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
     expect(await counted("station_occupancy")).toBe(1);
   });
 
+  it("50 holds with one key on different seats: one seat is held", async () => {
+    const key = randomUUID();
+    const rows = await together<{ answer: unknown }>(
+      each((n) => holdCall(key, [pc((n % 34) + 1)])),
+    );
+    // Each takes the place of the one before, so nobody is refused.
+    expect(winners(rows.map(({ answer }) => holdAnswer.parse(answer)))).toHaveLength(people);
+    expect(await counted("station_occupancy")).toBe(1);
+  });
+
   describe("the wrapper, over the Data API", () => {
     const choice = { stationIds: ["ps-1", "ps-2"], startsAt: time(8), endsAt: time(10) };
     const customer = { customerName: "لينا", customerPhone: "+970591234567", controllers: 2 };
