@@ -1,8 +1,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStationFeed } from "./feedStore";
+import { createStationFeed, readEveryMs } from "./feedStore";
 import { aRange, aSnapshot, at, epoch } from "./feedTesting";
-import type { MapSnapshot } from "./snapshot";
+import { snapshotMaxAgeSeconds, type MapSnapshot } from "./snapshot";
 import { useStationFeed } from "./useStationFeed";
 
 type Listener = (payload: unknown) => void;
@@ -118,6 +118,13 @@ async function open(initial = aSnapshot(), options: { reactStrictMode?: boolean 
   await pass();
   return hook;
 }
+/** Opens and lets the two reads that every start makes go by. */
+async function openSettled(initial?: MapSnapshot) {
+  const hook = await open(initial);
+  await pass(6);
+  request.mockClear();
+  return hook;
+}
 const channel = () => {
   const last = channels.at(-1);
   if (!last) throw new Error("No channel was opened.");
@@ -199,6 +206,7 @@ describe("Realtime", () => {
 
   it("reads again when it connects, and once more when no answer can be from before", async () => {
     await open();
+    request.mockClear(); // The read at the start.
     await say("SUBSCRIBED");
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith(
@@ -223,13 +231,33 @@ describe("Realtime", () => {
     expect(result.current.isStale).toBe(false);
   });
 
-  it("tries a failed read again after 30 seconds", async () => {
+  it("does not let unreadable changes put the read off for ever", async () => {
+    await open();
+    await connect();
+    for (let turn = 0; turn < 4; turn += 1) {
+      send("station_live", "UPDATE", { station_id: "pc-99" }, 10);
+      await pass(3);
+    }
+    expect(request).toHaveBeenCalled();
+  });
+
+  it("tries to load the channel again when that fails", async () => {
+    createClient.mockImplementationOnce(() => {
+      throw new Error("no chunk");
+    });
+    await open();
+    expect(channels).toHaveLength(0);
+    await pass(31);
+    expect(channels).toHaveLength(1);
+  });
+
+  it("tries a failed read again as soon as without the socket", async () => {
     await open();
     await connect();
     answer = async () => new Response(null, { status: 503 });
     await pass(60);
     expect(request).toHaveBeenCalledTimes(1);
-    await pass(30);
+    await pass(24);
     expect(request).toHaveBeenCalledTimes(2);
   });
 
@@ -275,27 +303,32 @@ describe("a change and a read that cross", () => {
 });
 
 describe("without the socket", () => {
+  it("asks often enough for a change to show within 30 seconds, however old the answer", () => {
+    // One second to spare for the answer to arrive.
+    expect(readEveryMs.down).toBe((30 - snapshotMaxAgeSeconds - 1) * 1000);
+  });
+
   it.each(["CHANNEL_ERROR", "TIMED_OUT", "nothing at all"])(
-    "reads every 30 seconds after %s",
+    "reads every 24 seconds after %s",
     async (status) => {
-      const { result } = await open();
+      const { result } = await openSettled();
       if (status !== "nothing at all") await say(status);
       serverHas({ live: { "pc-07": { state: "playing", busyUntil: null } } });
-      await pass(29);
+      await pass(23);
       expect(request).not.toHaveBeenCalled();
       await pass(1);
       expect(request).toHaveBeenCalledTimes(1);
       expect(result.current.snapshot.live["pc-07"]?.state).toBe("playing");
-      await pass(90);
+      await pass(72);
       expect(request).toHaveBeenCalledTimes(4);
     },
   );
 
-  it("reads every 30 seconds after a socket that worked goes down, and reads on its return", async () => {
+  it("reads every 24 seconds after a socket that worked goes down, and reads on its return", async () => {
     await open();
     await connect();
     await say("CHANNEL_ERROR");
-    await pass(60);
+    await pass(48);
     expect(request).toHaveBeenCalledTimes(2);
     request.mockClear();
     await say("SUBSCRIBED");
@@ -313,32 +346,33 @@ describe("without the socket", () => {
   });
 
   it("keeps the last good map when a read fails, and says that it is stale", async () => {
-    const { result } = await open(aSnapshot({ closedStations: ["pc-01"] }));
+    serverHas({ closedStations: ["pc-01"] });
+    const { result } = await openSettled();
     for (const failure of [
       async () => new Response(null, { status: 503 }),
       async () => Response.json({ nonsense: true }),
       async () => Promise.reject(new TypeError("no network")),
     ]) {
       answer = failure;
-      await pass(31);
+      await pass(25);
     }
     expect(request).toHaveBeenCalledTimes(3);
     expect(result.current.snapshot.closedStations).toEqual(["pc-01"]);
-    await pass(30);
+    await pass(50);
     expect(result.current).toMatchObject({ isStale: true, staleMinutes: 2 });
     await pass(60);
     expect(result.current.staleMinutes).toBe(3);
     serverHas();
-    await pass(30);
+    await pass(24);
     expect(result.current).toMatchObject({ isStale: false, staleMinutes: 0 });
   });
 
   it("gives up on an answer that does not come, and asks again", async () => {
-    await open();
+    await openSettled();
     answer = () => new Promise(() => {});
-    await pass(30);
+    await pass(24);
     expect(request).toHaveBeenCalledTimes(1);
-    await pass(30);
+    await pass(24);
     expect(request).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   });
@@ -425,6 +459,21 @@ describe("offline and hidden", () => {
 });
 
 describe("its life", () => {
+  it("reads at once when the page brought an old snapshot along", async () => {
+    dbStart = 600;
+    serverHas({ live: { "pc-07": { state: "playing", busyUntil: null } } });
+    const { result } = await open();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(result.current.snapshot.live["pc-07"]?.state).toBe("playing");
+    expect(result.current.now.toISOString()).toBe(at(600));
+  });
+
+  it("takes the database's time from a newer snapshot of the server's page", async () => {
+    const hook = await openSettled();
+    hook.rerender(aSnapshot({ readAt: at(500) }));
+    expect(hook.result.current.now.toISOString()).toBe(at(500));
+  });
+
   it("takes a newer snapshot from the server's page", async () => {
     const hook = await open();
     hook.rerender(aSnapshot({ readAt: at(50), closedStations: ["pc-02"] }));
@@ -449,7 +498,10 @@ describe("its life", () => {
     await open(aSnapshot(), { reactStrictMode: true });
     expect(channels.filter((made) => made.removed === 0)).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(1);
-    await pass(30);
     expect(request).toHaveBeenCalledTimes(1);
+    await pass(6);
+    expect(request).toHaveBeenCalledTimes(2);
+    await pass(24);
+    expect(request).toHaveBeenCalledTimes(3);
   });
 });

@@ -16,8 +16,12 @@ export type FeedState = {
 };
 
 const beatMs = 1000;
-/** With the socket, for what it does not carry; without it or after a failure, to catch up. */
-const readEveryMs = { up: 60_000, down: 30_000 };
+/**
+ * With the socket, for what it does not carry; without it or after a failure, to catch up. A change
+ * has to show within 30 seconds, and an answer can be 5 seconds old (`snapshotMaxAgeSeconds`, which
+ * a test holds this against: importing it here would load Zod with the page).
+ */
+export const readEveryMs = { up: 60_000, down: 24_000 };
 /** An answer can be a few seconds old. One more read after this surely starts after "now". */
 const settleMs = 6000;
 const giveUpMs = 15_000;
@@ -159,8 +163,8 @@ export function createStationFeed(initial: MapSnapshot) {
     const timer = setInterval(beat, beatMs);
     window.addEventListener("online", onReturn);
     document.addEventListener("visibilitychange", onReturn);
-    // A page that was put away and brought back holds an old map.
-    if (clock.now() - Date.parse(feed.base.readAt) > settleMs) catchUp();
+    // The page may be an old one, brought back: nothing here can tell how old its map is.
+    catchUp();
     void open();
 
     return () => {
