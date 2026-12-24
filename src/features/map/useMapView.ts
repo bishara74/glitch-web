@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 import { readMapState, writeMapState } from "./address";
 import {
   defaultMaxStations,
+  dropStations,
   pressDevice,
   pressFloor,
   pressStation,
@@ -44,6 +45,7 @@ export function useMapView({ maxStations = defaultMaxStations } = {}) {
       pressZone: (zone: Zone) => change(() => pressZone(zone)),
       pressFloor: (floor: Zone["floor"] | null) => change((now) => pressFloor(now, floor)),
       pressStation: (id: StationId) => change((now) => pressStation(now, id, maxStations)),
+      drop: (ids: readonly StationId[]) => change((now) => dropStations(now, ids)),
     }),
     [change, maxStations],
   );

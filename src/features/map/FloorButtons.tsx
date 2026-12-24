@@ -7,6 +7,8 @@ import type { Zone } from "./geometry";
 interface FloorButtonsProps {
   view: MapView;
   onFloor: (floor: Zone["floor"] | null) => void;
+  /** Where the group stands. */
+  className?: string;
 }
 
 const floors = [
@@ -20,14 +22,18 @@ const floors = [
  * None is pressed while the camera is on the lit zones. The canvas draws them 40px high, so the
  * area that takes a press reaches 2px further up and down, to 44px.
  */
-export function FloorButtons({ view, onFloor }: FloorButtonsProps) {
+export function FloorButtons({
+  view,
+  onFloor,
+  className = "absolute start-0 bottom-2",
+}: FloorButtonsProps) {
   const t = useTranslations("map");
   return (
     <div
       role="group"
       aria-label={t("floors")}
       data-floors
-      className="edge absolute start-0 bottom-2 flex gap-0.5 bg-night/92 p-0.5 inset-ring inset-ring-metal"
+      className={`edge flex flex-wrap gap-0.5 bg-night/92 p-0.5 inset-ring inset-ring-metal ${className}`}
     >
       {floors.map((option) => (
         <button
