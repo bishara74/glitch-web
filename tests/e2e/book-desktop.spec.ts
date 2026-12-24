@@ -70,6 +70,15 @@ for (const locale of ["ar", "en"] as const) {
       expect(await lost(page)).toEqual([]);
     });
 
+    test("marks Book in the header on both of the page's addresses", async ({ page }) => {
+      for (const path of [`/${locale}`, `/${locale}/book`]) {
+        await page.goto(path);
+        const marked = page.locator("header [aria-current=page]");
+        await expect(marked).toHaveCSS("text-decoration-line", "underline");
+        await expect(marked).toHaveAttribute("href", new RegExp(`^/${locale}/?$`));
+      }
+    });
+
     test("picks a start, a length and books with the keyboard", async ({ page }) => {
       await open(page, locale);
       const aside = panel(page, t.panel);
