@@ -75,6 +75,11 @@
     "statePlaying": "عم يلعب حدا",
     "statePlayingUntil": "عم يلعب حدا · بتفضى {time}",
     "statePicked": "اخترتها",
+    "cafe": "الكافيه: 6 طاولات وتلفزيون",
+    "corridor": "الممر",
+    "whyZone": "لتختارها، اعرض {zone} بالأول",
+    "whyFull": "وصلت لأكتر عدد محطات بالحجز الواحد",
+    "whyDevice": "كل حجز لنوع جهاز واحد",
     "tagBooked": "محجوزة",
     "tagPlaying": "عم يلعب حدا"
   },

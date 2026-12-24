@@ -91,7 +91,7 @@ describe("the map moves as the design's does", () => {
     [".gl-st svg *", ".map-station>svg *", "transition"],
     [".gl-zone", ".map-zone", "transition"],
     [".gl-decor", ".map-furniture", "transition"],
-    [".gl-st:not(:disabled):active", ".map-station:enabled:active", "transform"],
+    [".gl-st:not(:disabled):active", ".map-station:not([aria-disabled]):active", "transform"],
     [".gl-brk", ".map-brackets", "transform-origin"],
     [".gl-bars span:nth-child(2)", ".map-bars>span:nth-child(2)", "animation-delay"],
     [".gl-bars span:nth-child(3)", ".map-bars>span:nth-child(3)", "animation-delay"],

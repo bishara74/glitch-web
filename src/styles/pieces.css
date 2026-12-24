@@ -171,12 +171,15 @@
     .dialog {
       border: 1px solid;
     }
+  }
+}
 
-    .selectable:is([aria-pressed="true"], :has(:checked)) {
-      background: Highlight;
-      color: HighlightText;
-      forced-color-adjust: none;
-    }
+/* Outside the layers: the chosen one's own colours, set on the element, would win otherwise. */
+@media (forced-colors: active) {
+  .selectable:is([aria-pressed="true"], :has(:checked)) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 }
 

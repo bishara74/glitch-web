@@ -56,6 +56,12 @@ test("a dimmed zone shows its whole focus ring", async ({ page }) => {
   await expect(zone).toBeFocused();
   await expect(zone).toHaveCSS("opacity", "1");
   await expect(zone).toHaveCSS("outline-style", "solid");
-  await expect(zone).toHaveCSS("outline-width", "2px");
+  // In the map's own pixels: larger, to be 2px or more once the camera has scaled it down.
+  const onScreen = await zone.evaluate((element) => {
+    const world = element.closest(".map-world") as HTMLElement;
+    const scale = Number(world.style.getPropertyValue("--map-scale"));
+    return parseFloat(getComputedStyle(element).outlineWidth) * scale;
+  });
+  expect(onScreen).toBeGreaterThanOrEqual(2);
   await expect(zone).toHaveCSS("outline-color", "rgb(253, 173, 7)");
 });

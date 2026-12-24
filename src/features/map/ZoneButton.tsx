@@ -8,10 +8,13 @@ interface ZoneButtonProps {
   look: ZoneLook;
   /** Not while the camera is on the lit zones: there the stations are pressed. */
   canPick: boolean;
+  /** Off the screen, a press still brings it in, but the Tab key passes it by. */
+  isInView: boolean;
   onPick?: (zone: Zone) => void;
 }
 
-export function ZoneButton({ zone, look, canPick, onPick }: ZoneButtonProps) {
+export function ZoneButton(props: ZoneButtonProps) {
+  const { zone, look, canPick, isInView, onPick } = props;
   const t = useTranslations("map");
   const direction = directionOf(useLocale());
   const { id, x, y, w, h } = zone;
@@ -19,8 +22,9 @@ export function ZoneButton({ zone, look, canPick, onPick }: ZoneButtonProps) {
   return (
     <button
       type="button"
-      disabled={!canPick}
-      onClick={onPick && (() => onPick(zone))}
+      aria-disabled={canPick ? undefined : true}
+      tabIndex={canPick && isInView ? 0 : -1}
+      onClick={canPick && onPick ? () => onPick(zone) : undefined}
       aria-label={t("showZone", { zone: name })}
       className="map-zone"
       data-look={look}
