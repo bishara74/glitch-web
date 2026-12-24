@@ -157,3 +157,4 @@ One or two lines each, newest last.
 - 2026-12-24 · T-020: the panel's button has the design's words ("Book 3 stations") and, pressed, shows the line that booking opens soon. Controllers are kept in the panel, not in the address, until Phase 2 saves them.
 - 2026-12-24 · T-020: a taken time is `aria-disabled` and out of the Tab order, not `disabled`, so focus stays when it passes while focused. "−" looks as usual at the shortest length, as drawn; "+" greys at its limit.
 - 2026-12-24 · T-020: picks that differ in zone name what they share ("VIP rooms"), and differing prices show as a range ("₪16 – ₪24 per person"). `/dev/book?desk=1` and `desk=race` give the desktop pictures' times.
+- 2026-12-24 · T-020: from 640 to 1023px the booking map's box is 592px tall, not 540: the day button takes a row, and 200% zoom still draws the center 540px. No room is kept under the map where it has no buttons.

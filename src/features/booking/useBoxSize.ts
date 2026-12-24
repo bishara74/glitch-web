@@ -16,8 +16,8 @@ export function useBoxSize(initial: Size) {
     if (!box) return;
     const measure = () => {
       const { offsetWidth: w, offsetHeight: h } = box;
-      // A test's page has no layout, and measures nothing.
-      if (w <= 0 || h <= 0) return;
+      // A test's page has no layout, and measures nothing. A row with no buttons is 0 high.
+      if (w <= 0) return;
       setSize((was) => (was.w === w && was.h === h ? was : { w, h }));
       setMeasured(true);
     };

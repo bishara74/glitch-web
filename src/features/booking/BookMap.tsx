@@ -26,7 +26,7 @@ const worldSize = { "--world-w": `${world.w}px`, "--world-h": `${world.h}px` } a
  * whole center does not, so where it would reach the buttons it gets only what lies above them.
  */
 function mapHeight(view: MapView, { w, h }: Size, buttons: number): number {
-  if (view === "center") {
+  if (view === "center" && buttons > 0) {
     const drawn = world.h * Math.min(w / world.w, h / world.h);
     const clear = h - buttons - 8;
     if ((h + drawn) / 2 > clear) return clear;
@@ -48,9 +48,9 @@ export function BookMap({ floor, onFloor, dayButton, ...map }: BookMapProps) {
     <div
       ref={boxRef}
       data-map
-      className="@container relative min-h-70 grow basis-0 sm:min-h-135 lg:h-135 lg:w-170 lg:max-w-full lg:grow-0 lg:basis-auto"
+      className="@container relative min-h-70 grow basis-0 sm:min-h-148 lg:h-135 lg:min-h-135 lg:w-170 lg:max-w-full lg:grow-0 lg:basis-auto"
     >
-      {/* From a tablet's width the map stays 540px tall or more, so that browser zoom enlarges it. */}
+      {/* From a tablet's width the map is drawn 540px tall, the day button under it, so that browser zoom enlarges it. */}
       {/* The last pixel is left to the line along the top of the bar below. */}
       <div
         className={`absolute inset-0 overflow-clip [clip-path:inset(0_0_1px_0)] lg:[clip-path:none] ${isMeasured ? "" : "map-unmeasured"} ${isSettled ? "" : "[&_.map-world]:transition-none"}`}

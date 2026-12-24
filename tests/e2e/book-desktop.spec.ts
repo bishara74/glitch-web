@@ -109,6 +109,18 @@ for (const locale of ["ar", "en"] as const) {
       );
     });
 
+    test("gives the map its whole box, with no buttons to leave room for", async ({ page }) => {
+      await open(page, locale);
+      // The floors' labels and outlines reach within a few pixels of the foot, as in the pictures.
+      await expect
+        .poll(async () => {
+          const box = await page.locator("[data-map]").boundingBox();
+          const map = await page.locator(".floor-map").boundingBox();
+          return Math.round(map?.height ?? 0) - Math.round(box?.height ?? -1);
+        })
+        .toBe(0);
+    });
+
     test("hardly shifts while it loads", async ({ page }) => {
       await page.addInitScript(() => {
         const state = window as unknown as { shift: number };
