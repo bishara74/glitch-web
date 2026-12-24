@@ -1,7 +1,7 @@
 import { ok } from "@/lib/result";
 import type { Call } from "./client";
 import { refuse, type GgleapResult } from "./errors";
-import { findBookingByCode } from "./find-booking";
+import { findBookingByCode, readBookings } from "./find-booking";
 import { privateValues, redactText } from "./redact";
 import type { GgLeapRequest } from "./schemas";
 import type { Priority } from "./store";
@@ -27,6 +27,9 @@ export function createApi(call: Call) {
       call("bookings/get-bookings", input, read(options)),
     getBooking: (input: GgLeapRequest<"bookings/get-booking">, options: Options) =>
       call("bookings/get-booking", input, read(options)),
+    /** All bookings on the dates of `window`, in as many calls as that takes. */
+    readBookings: (window: { from: Date; to: Date }, options: Options) =>
+      readBookings(call, window, options),
     findBookingByCode: (code: string, window: { from: Date; to: Date }, options: Options) =>
       findBookingByCode(call, code, window, options),
     createBooking: (input: GgLeapRequest<"bookings/create">, options: Options) =>

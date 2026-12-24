@@ -12,6 +12,7 @@ export type Database = {
           cancelled_by_id: string | null;
           checked_in_at: string | null;
           code: string;
+          confirmed_at: string | null;
           controllers: number | null;
           created_at: string;
           customer_name: string | null;
@@ -20,6 +21,7 @@ export type Database = {
           ends_at: string;
           estimated_total_ils: number | null;
           ggleap_booking_uuid: string | null;
+          ggleap_missing_since: string | null;
           id: string;
           idempotency_key: string | null;
           profile_id: string | null;
@@ -39,6 +41,7 @@ export type Database = {
           cancelled_by_id?: string | null;
           checked_in_at?: string | null;
           code: string;
+          confirmed_at?: string | null;
           controllers?: number | null;
           created_at?: string;
           customer_name?: string | null;
@@ -47,6 +50,7 @@ export type Database = {
           ends_at: string;
           estimated_total_ils?: number | null;
           ggleap_booking_uuid?: string | null;
+          ggleap_missing_since?: string | null;
           id?: string;
           idempotency_key?: string | null;
           profile_id?: string | null;
@@ -65,6 +69,7 @@ export type Database = {
           cancelled_by_id?: string | null;
           checked_in_at?: string | null;
           code?: string;
+          confirmed_at?: string | null;
           controllers?: number | null;
           created_at?: string;
           customer_name?: string | null;
@@ -73,6 +78,7 @@ export type Database = {
           ends_at?: string;
           estimated_total_ils?: number | null;
           ggleap_booking_uuid?: string | null;
+          ggleap_missing_since?: string | null;
           id?: string;
           idempotency_key?: string | null;
           profile_id?: string | null;
@@ -129,6 +135,60 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      gg_bookings: {
+        Row: {
+          booking_id: string | null;
+          created_at: string;
+          device_uuids: string[];
+          ends_at: string;
+          metadata: NonNullable<Json>;
+          raw: NonNullable<Json>;
+          starts_at: string;
+          state: string;
+          synced_at: string;
+          updated_at: string;
+          user_uuid: string | null;
+          uuid: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          created_at?: string;
+          device_uuids: string[];
+          ends_at: string;
+          metadata?: NonNullable<Json>;
+          raw: NonNullable<Json>;
+          starts_at: string;
+          state: string;
+          synced_at: string;
+          updated_at?: string;
+          user_uuid?: string | null;
+          uuid: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          created_at?: string;
+          device_uuids?: string[];
+          ends_at?: string;
+          metadata?: NonNullable<Json>;
+          raw?: NonNullable<Json>;
+          starts_at?: string;
+          state?: string;
+          synced_at?: string;
+          updated_at?: string;
+          user_uuid?: string | null;
+          uuid?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gg_bookings_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       gg_consoles: {
         Row: {
@@ -253,6 +313,82 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      ggleap_outbox: {
+        Row: {
+          attempts: number;
+          booking_id: string;
+          claim: string | null;
+          claimed_until: string | null;
+          created_at: string;
+          finished_at: string | null;
+          first_attempt_at: string | null;
+          id: string;
+          idempotency_key: string;
+          last_attempt_at: string | null;
+          last_error: string | null;
+          next_attempt_at: string;
+          op: Database["public"]["Enums"]["outbox_op"];
+          payload: NonNullable<Json>;
+          profile_id: string | null;
+          status: Database["public"]["Enums"]["outbox_status"];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          booking_id: string;
+          claim?: string | null;
+          claimed_until?: string | null;
+          created_at?: string;
+          finished_at?: string | null;
+          first_attempt_at?: string | null;
+          id?: string;
+          idempotency_key: string;
+          last_attempt_at?: string | null;
+          last_error?: string | null;
+          next_attempt_at: string;
+          op: Database["public"]["Enums"]["outbox_op"];
+          payload?: NonNullable<Json>;
+          profile_id?: string | null;
+          status?: Database["public"]["Enums"]["outbox_status"];
+          updated_at?: string;
+        };
+        Update: {
+          attempts?: number;
+          booking_id?: string;
+          claim?: string | null;
+          claimed_until?: string | null;
+          created_at?: string;
+          finished_at?: string | null;
+          first_attempt_at?: string | null;
+          id?: string;
+          idempotency_key?: string;
+          last_attempt_at?: string | null;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          op?: Database["public"]["Enums"]["outbox_op"];
+          payload?: NonNullable<Json>;
+          profile_id?: string | null;
+          status?: Database["public"]["Enums"]["outbox_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ggleap_outbox_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ggleap_outbox_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       map_status: {
         Row: {
@@ -622,6 +758,68 @@ export type Database = {
           },
         ];
       };
+      sync_conflicts: {
+        Row: {
+          booking_id: string | null;
+          created_at: string;
+          detail: NonNullable<Json>;
+          gg_booking_uuid: string;
+          id: string;
+          kind: Database["public"]["Enums"]["sync_conflict_kind"];
+          resolved_at: string | null;
+          resolved_by: string | null;
+          station_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          created_at?: string;
+          detail?: NonNullable<Json>;
+          gg_booking_uuid: string;
+          id?: string;
+          kind: Database["public"]["Enums"]["sync_conflict_kind"];
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          station_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          created_at?: string;
+          detail?: NonNullable<Json>;
+          gg_booking_uuid?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["sync_conflict_kind"];
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          station_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "sync_conflicts_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "sync_conflicts_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "sync_conflicts_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: false;
+            referencedRelation: "stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       zones: {
         Row: {
           created_at: string;
@@ -745,11 +943,29 @@ export type Database = {
         };
         Returns: Json;
       };
+      booking_outcome: { Args: { p_booking_id: string }; Returns: Json };
+      booking_sync_context: {
+        Args: { p_at: string };
+        Returns: {
+          closures: string[];
+          far_at: string;
+          horizon_days: number;
+          hours: Json;
+          near_at: string;
+          sync_enabled: boolean;
+          utc_offset_minutes: number;
+        }[];
+      };
       cancel_booking: {
         Args: { p_actor?: string; p_booking_id: string; p_by: string; p_reason?: string };
         Returns: Json;
       };
+      claim_outbox: {
+        Args: { p_at?: string; p_booking_id?: string; p_limit: number };
+        Returns: Json;
+      };
       delete_expired_holds: { Args: Record<PropertyKey, never>; Returns: number };
+      end_missing_booking: { Args: { p_at: string; p_uuid: string }; Returns: undefined };
       finish_tick: {
         Args: { p_at?: string; p_release: boolean; p_results: Json; p_tick: string };
         Returns: boolean;
@@ -801,6 +1017,18 @@ export type Database = {
         }[];
       };
       map_snapshot: { Args: Record<PropertyKey, never>; Returns: Json };
+      save_booking_sync: {
+        Args: {
+          p_at: string;
+          p_bookings: Json;
+          p_far?: boolean;
+          p_from?: string;
+          p_near?: boolean;
+          p_seen: string[];
+          p_to?: string;
+        };
+        Returns: string[];
+      };
       save_live_sync: {
         Args: { p_at: string; p_consoles: Json; p_machines: Json };
         Returns: undefined;
@@ -808,6 +1036,10 @@ export type Database = {
       set_profile_role: {
         Args: { new_role: Database["public"]["Enums"]["user_role"]; profile_id: string };
         Returns: undefined;
+      };
+      settle_outbox: {
+        Args: { p_at?: string; p_claim: string; p_id: string; p_result: Json };
+        Returns: Json;
       };
     };
     Enums: {
@@ -825,7 +1057,10 @@ export type Database = {
       busy_kind: "booked" | "held" | "blocked";
       device_kind: "pc" | "ps5" | "race";
       occupancy_kind: "booking" | "hold" | "block";
+      outbox_op: "create_booking" | "delete_booking";
+      outbox_status: "queued" | "sending" | "done" | "failed" | "dead";
       station_live_state: "free" | "playing" | "offline";
+      sync_conflict_kind: "moved_onto_taken" | "made_onto_taken" | "device_not_linked";
       user_role: "customer" | "staff" | "owner";
       zone_tier: "regular" | "vip";
     };
@@ -954,7 +1189,10 @@ export const Constants = {
       busy_kind: ["booked", "held", "blocked"],
       device_kind: ["pc", "ps5", "race"],
       occupancy_kind: ["booking", "hold", "block"],
+      outbox_op: ["create_booking", "delete_booking"],
+      outbox_status: ["queued", "sending", "done", "failed", "dead"],
       station_live_state: ["free", "playing", "offline"],
+      sync_conflict_kind: ["moved_onto_taken", "made_onto_taken", "device_not_linked"],
       user_role: ["customer", "staff", "owner"],
       zone_tier: ["regular", "vip"],
     },
