@@ -5,6 +5,7 @@ import { GET } from "@/app/api/map/state/route";
 import { mapChange, mapTables, type MapChange } from "@/features/map/changes";
 import { mapSnapshot, stationId } from "@/features/map/snapshot";
 import type { StationId } from "@/features/map/geometry";
+import { bookingRow } from "@/server/booking/testing/fixtures";
 import { onRealStack } from "@/server/db/testing/database";
 import { openLocalStack, type Driver } from "@/server/db/testing/drivers";
 import { parseLocalApiUrl } from "@/server/db/testing/local-address";
@@ -67,6 +68,7 @@ describe.skipIf(!onRealStack)("the live feed of the map", () => {
   async function empty() {
     await admin.query(`
       delete from public.station_occupancy where ${ownRow};
+      delete from public.bookings where id = '${secret}';
       delete from public.gg_machines where uuid = '${secret}';
       delete from public.closures where reason = '${closureMarker}';`);
     for (const station of liveFixtures.keys()) await deleteLive(station);
@@ -197,13 +199,21 @@ describe.skipIf(!onRealStack)("the live feed of the map", () => {
   }, 60_000);
 
   it("brings a visitor nothing from any other table, however they ask", async () => {
-    const tables = ["station_occupancy", "gg_machines", "profiles", "settings", "map_status"];
+    const tables = [
+      "bookings",
+      "station_occupancy",
+      "gg_machines",
+      "profiles",
+      "settings",
+      "map_status",
+    ];
     const everything = await listen("all");
     expect(everything.status).toBe("SUBSCRIBED");
     const direct = await Promise.all(tables.map((table) => listen([table])));
     expect(direct.map(({ status }) => status)).toEqual(tables.map(() => "CHANNEL_ERROR"));
 
     await admin.query(`
+      ${bookingRow(secret)};
       insert into public.station_occupancy (id, station_id, during, kind, booking_id, created_by)
         values ('${id}', '${second}', '[2099-01-01 00:00+00,2099-01-02 00:00+00)', 'booking', '${secret}', '${secret}');
       update public.station_occupancy set created_by = gen_random_uuid() where ${ownRow};

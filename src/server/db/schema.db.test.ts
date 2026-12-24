@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { bookingRow } from "@/server/booking/testing/fixtures";
 import { setUpTestDatabase } from "./testing/database";
 import { readSeed } from "./testing/drivers";
 
@@ -58,6 +59,7 @@ describe("every table and function", () => {
 
   it("grants signed-in people exactly these tables and columns", async () => {
     expect(await rightsOf("authenticated")).toEqual([
+      "bookings SELECT",
       "closures DELETE",
       "closures INSERT (date, reason)",
       "closures SELECT",
@@ -339,5 +341,43 @@ describe("triggers and checks", () => {
     ],
   ])("refuses %s", async (_case, sql, code) => {
     await expect(db.as("server", sql)).rejects.toMatchObject({ code });
+  });
+});
+
+describe("the checks on a booking", () => {
+  const id = "00000000-0000-4000-8000-00000000b00c";
+
+  it.each([
+    ["without a name", "customer_name = null"],
+    ["without a phone", "customer_phone = null"],
+    ["without an idempotency key", "idempotency_key = null"],
+    ["with a phone that is not E.164", "customer_phone = '0591234567'"],
+    ["with a code that has a look-alike", "code = 'ABCDE0'"],
+    ["that ends before it starts", "ends_at = starts_at - interval '1 hour'"],
+    ["of a PC with controllers", "controllers = 2"],
+    ["of a PS5 without controllers", "device = 'ps5'"],
+    ["without a station", "station_ids = '{}'"],
+    ["that is cancelled by nobody", "status = 'cancelled'"],
+  ])("refuses one %s", async (_case, change) => {
+    await db.admin(bookingRow(id));
+    await expect(
+      db.admin(`update public.bookings set ${change} where id = '${id}'`),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+
+  it("takes one from ggLeap that has no name, phone or controllers", async () => {
+    await db.admin(bookingRow(id));
+    const { count } = await db.admin(`update public.bookings set source = 'ggleap', device = 'ps5',
+      customer_name = null, customer_phone = null, idempotency_key = null where id = '${id}'`);
+    expect(count).toBe(1);
+  });
+
+  it("gives the stations back when it is deleted", async () => {
+    await db.admin(bookingRow(id));
+    await db.admin(`insert into public.station_occupancy (station_id, during, kind, booking_id)
+      values ('pc-01', '[2030-01-01,2030-01-02)', 'booking', '${id}')`);
+    await db.admin(`delete from public.bookings where id = '${id}'`);
+    const sql = `select id from public.station_occupancy where booking_id = '${id}'`;
+    expect(await rowsOf(sql)).toEqual([]);
   });
 });

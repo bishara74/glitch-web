@@ -1,6 +1,8 @@
 // @vitest-environment node
 // Who can read and write what: the access table in docs/BUILD-PLAN.md, section 3.
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
+import { bookingRow } from "@/server/booking/testing/fixtures";
 import { setUpTestDatabase, type Actor, type Person, type Role } from "./testing/database";
 
 const db = setUpTestDatabase();
@@ -222,11 +224,13 @@ describe("the live tables", () => {
 });
 
 describe("the lock and its public copy", () => {
+  const bookingId = randomUUID();
   beforeEach(() =>
     db.admin(`
       delete from public.station_occupancy;
+      ${bookingRow(bookingId)};
       insert into public.station_occupancy (station_id, during, kind, booking_id, created_by)
-        values ('pc-01', '[2030-01-01,2030-01-02)', 'booking', gen_random_uuid(), gen_random_uuid());`),
+        values ('pc-01', '[2030-01-01,2030-01-02)', 'booking', '${bookingId}', gen_random_uuid());`),
   );
 
   it("only staff and owners read station_occupancy", async () => {
@@ -258,6 +262,69 @@ describe("the lock and its public copy", () => {
     const sql = "select public.map_snapshot()";
     expect(await reachOfEach(sql)).toEqual(everyone(refused));
     expect(await reach("server", sql)).toBe(1);
+  });
+});
+
+describe("bookings", () => {
+  const ids = { own: randomUUID(), theirs: randomUUID(), nobodys: randomUUID() };
+  beforeEach(() =>
+    db.admin(`
+      delete from public.bookings;
+      ${bookingRow(ids.own, people.customer.id)};
+      ${bookingRow(ids.theirs, otherCustomer.id)};
+      ${bookingRow(ids.nobodys)};`),
+  );
+  const read = "select id from public.bookings";
+
+  it("a customer reads only their own, staff and owners read all", async () => {
+    expect(await reachOfEach(read)).toEqual({
+      anonymous: refused,
+      customer: 1,
+      staff: 3,
+      owner: 3,
+    });
+    expect((await db.as(people.customer, read)).rows).toEqual([{ id: ids.own }]);
+    expect((await db.as(otherCustomer, read)).rows).toEqual([{ id: ids.theirs }]);
+  });
+
+  it("a deleted member of staff is a customer again", async () => {
+    await db.admin("update public.profiles set deleted_at = now() where id = $1", [
+      people.staff.id,
+    ]);
+    expect(await reach(people.staff, read)).toBe(0);
+  });
+
+  it("nobody writes them directly, not even an owner or our own server", async () => {
+    const writes = [
+      "update public.bookings set status = 'confirmed'",
+      "delete from public.bookings",
+      "insert into public.bookings select * from public.bookings",
+    ];
+    for (const sql of writes) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(refused);
+    }
+    expect(await reach("server", read)).toBe(3);
+  });
+
+  it("only our server books, holds, cancels and cleans up", async () => {
+    const window = "now() + interval '1 day', now() + interval '25 hours'";
+    const calls = [
+      `select public.book_stations(gen_random_uuid(), '{pc-01}', ${window}, 'Lina', '+970591234567')`,
+      `select public.hold_stations(gen_random_uuid(), '{pc-01}', ${window})`,
+      `select public.cancel_booking('${ids.own}', 'customer')`,
+      "select public.delete_expired_holds()",
+    ];
+    for (const sql of calls) {
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(1);
+    }
+  });
+
+  it("the parts behind those functions are closed to everybody", async () => {
+    const sql = `select private.cancel_booking('${ids.own}', 'customer', null, null, now())`;
+    expect(await reachOfEach(sql)).toEqual(everyone(refused));
+    expect(await reach("server", sql)).toBe(refused);
   });
 });
 
