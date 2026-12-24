@@ -357,6 +357,138 @@ describe("the whole schedule", () => {
   });
 });
 
+describe("a console, which ggLeap itself does not protect", () => {
+  it.each(["at once", "by the tick"])("staff took it seconds ago: refused %s", async (how) => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book({ stations: ["ps-1", "ps-2"], controllers: 2 });
+    await world.staffBook({ ConsoleUuids: [fakeIds.console(2)] });
+    if (how === "at once") {
+      expect(await world.outbox.sendNow(id)).toEqual({ status: "failed", stations: ["ps-2"] });
+    } else {
+      world.clock.time += 30 * SECOND;
+      await world.tick(world.outbox.job);
+      expect(await world.outbox.sendNow(id)).toEqual({ status: "failed", stations: ["ps-2"] });
+    }
+    expect(world.count("bookings/create")).toBe(0);
+    expect(await world.occupied()).toEqual([]);
+    expect(await world.inGgleap()).toHaveLength(1);
+  });
+
+  it("also on a later try, and for the racing seat", async () => {
+    const world = createSyncWorld(db);
+    await world.control("fail", { status: 503, endpoint: "bookings/create" });
+    const { id } = await world.book({ stations: ["race-1"] });
+    expect(await world.outbox.sendNow(id)).toEqual(waiting);
+    await world.staffBook({ ConsoleUuids: [fakeIds.console(8)] });
+    await world.nextTick();
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "failed", stations: ["race-1"] });
+  });
+
+  it("one that began before midnight is in the way at 01:00", async () => {
+    const world = createSyncWorld(db);
+    const on = { ConsoleUuids: [fakeIds.console(1)] };
+    await world.staffBook({ ...on, Start: "2026-12-23T21:00:00Z", Duration: 150 });
+    const startsAt = new Date("2026-12-23T23:00:00Z");
+    const endsAt = new Date("2026-12-24T00:00:00Z");
+    const { id } = await world.book({ stations: ["ps-1"], controllers: 1, startsAt, endsAt });
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "failed", stations: ["ps-1"] });
+    // The fake lists what touches the day. ggLeap may list by the start, so the day before is asked for.
+    const look = world.sent.find(({ endpoint }) => endpoint === "bookings/get-bookings");
+    expect(look?.url.searchParams.get("Date")).toBe("2026-12-23");
+  });
+
+  it("another time, another console, a deleted or a finished booking is not in the way", async () => {
+    const world = createSyncWorld(db);
+    const on = { ConsoleUuids: [fakeIds.console(1)] };
+    await world.staffBook({ ...on, Start: "2026-12-23T16:00:00Z" });
+    await world.staffBook({ ...on, Start: "2026-12-23T20:00:00Z" });
+    await world.staffBook({ ConsoleUuids: [fakeIds.console(2)] });
+    await world.staffChange(await world.staffBook(on), { deleted: true });
+    const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+    expect(await world.outbox.sendNow(id)).toEqual(landed);
+  });
+
+  it("nothing is created while we can't look", async () => {
+    const world = createSyncWorld(db);
+    await world.control("fail", { status: 500, count: 100, endpoint: "bookings/get-bookings" });
+    const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+    expect(await world.outbox.sendNow(id)).toEqual(waiting);
+    expect(world.count("bookings/create")).toBe(0);
+    await world.control("fail", { status: 500, count: 1, endpoint: "coins/all-balances" });
+    await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+  });
+
+  it("a PC needs no look: ggLeap refuses it by itself", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book();
+    await world.outbox.sendNow(id);
+    expect(world.count("bookings/get-bookings")).toBe(0);
+  });
+});
+
+describe("what must not go wrong for ever", () => {
+  it("a customer whose name is another booking's code gets a booking of their own", async () => {
+    const world = createSyncWorld(db);
+    const first = await world.book({ stations: ["pc-01"] });
+    await world.outbox.sendNow(first.id);
+    await world.control("drop-response", { endpoint: "bookings/create" });
+    const second = await world.book({ stations: ["pc-02"], name: first.code });
+    // The other way round too: the look for the first must not find the second.
+    await world.outbox.sendNow(second.id);
+    await world.nextTick();
+    expect(await world.row(second.id)).toMatchObject({ status: "confirmed" });
+    const third = await world.book({ stations: ["pc-03"], name: second.code });
+    await world.outbox.sendNow(third.id);
+    await world.control("fail", { status: 503, endpoint: "bookings/create" });
+    const fourth = await world.book({ stations: ["pc-04"] });
+    await world.db.admin("update public.bookings set customer_name = $1 where id = $2", [
+      fourth.code,
+      third.id,
+    ]);
+    const { ggleap_booking_uuid: uuid } = await world.row(third.id);
+    await world.control("drop-response", { endpoint: "bookings/delete" });
+    await world.staffChange(String(uuid), { dropped: true });
+    await world.staffBook({ Name: `${third.code} ${fourth.code}`, Machines: [pc(3)] });
+    await world.outbox.sendNow(fourth.id);
+    await world.nextTick();
+    const row = await world.row(fourth.id);
+    expect(row).toMatchObject({ status: "confirmed" });
+    const mine = (await world.inGgleap()).find((item) => item.uuid === row.ggleap_booking_uuid);
+    expect(mine?.name).toBe(`${fourth.code} Lina`);
+  });
+
+  it("a result that can't be written ends as failed, and leaves nothing in ggLeap", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+    await world.db.admin(`
+      create function private.refuse_it() returns trigger language plpgsql as $$
+      begin raise exception 'no'; end $$;
+      create trigger refuse_it before update on public.bookings for each row
+        when (new.status = 'confirmed') execute function private.refuse_it();`);
+    expect(await world.outbox.sendNow(id)).toEqual(waiting);
+    for (let n = 0; n < 40; n++) await world.nextTick(MINUTE);
+    expect(await world.row(id)).toMatchObject({ status: "failed" });
+    expect(await world.occupied()).toEqual([]);
+    expect(await world.inGgleap()).toEqual([]);
+  }, 30_000);
+
+  it("after half an hour without ticks it looks before it gives up, also when a limit is hit", async () => {
+    const world = createSyncWorld(db);
+    await world.control("drop-response", { endpoint: "bookings/create" });
+    const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+    await world.outbox.sendNow(id);
+    world.clock.time += 31 * MINUTE;
+    await world.use(10, "background");
+    await world.tick(world.outbox.job);
+    expect(await world.row(id)).toMatchObject({ status: "pending_sync" });
+    world.clock.time += 65 * SECOND;
+    await world.tick(world.outbox.job);
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+    expect(await world.inGgleap()).toHaveLength(1);
+  });
+});
+
 describe("cancelling", () => {
   it("before it was sent: ggLeap never hears of it", async () => {
     const { book, cancel, nextTick, outbox, orders, sent, tick } = createSyncWorld(db);

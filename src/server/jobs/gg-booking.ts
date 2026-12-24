@@ -1,15 +1,17 @@
 import { z } from "zod";
+import { isFinished } from "@/server/ggleap/find-booking";
 import type { GgLeapBooking } from "@/server/ggleap";
 
 const MINUTE = 60_000;
-/** What `new_booking_code` makes, standing alone in a text. */
-const codes = /(?<![\p{L}\p{N}])[A-HJ-NP-Z2-9]{6}(?![\p{L}\p{N}])/gu;
+/** What `new_booking_code` makes, at the start of a text: after it comes what a customer typed. */
+const codeFirst = /^[A-HJ-NP-Z2-9]{6}(?![\p{L}\p{N}])/u;
 /** Our own words in Metadata. Whatever else is there may be about a person. */
 const ourWords = ["glitch_id", "controllers", "whole_room"];
 
-/** Whatever may be a code of ours: in the name, or in Metadata if ggLeap returns it. */
+/** Whatever may be a code of ours: where we write it in the name, or in Metadata if ggLeap returns it. */
 export function bookingCodesIn({ Name, Metadata }: GgLeapBooking): string[] {
-  return [...new Set(`${Name} ${Metadata?.glitch_id ?? ""}`.match(codes) ?? [])];
+  const found = [Name, Metadata?.glitch_id ?? ""].flatMap((text) => codeFirst.exec(text) ?? []);
+  return [...new Set(found)];
 }
 
 const row = z.object({
@@ -31,7 +33,7 @@ export type BookingRow = {
 };
 
 /** A row for `save_booking_sync`, without names or phones. `null`: we can't tell what it holds. */
-export function bookingRow(booking: GgLeapBooking): BookingRow | null {
+export function bookingRow(booking: GgLeapBooking, now: Date): BookingRow | null {
   const parsed = row.safeParse({
     uuid: booking.BookingUuid.toLowerCase(),
     device_uuids: [...booking.Machines, ...booking.Consoles].map((id) => id.toLowerCase()),
@@ -49,7 +51,7 @@ export function bookingRow(booking: GgLeapBooking): BookingRow | null {
     ends_at: new Date(Math.ceil(start / MINUTE + minutes) * MINUTE).toISOString(),
     device_uuids: [...new Set(device_uuids)],
     user_uuid: user.success ? user.data.toLowerCase() : null,
-    state: booking.Deleted ? "deleted" : booking.FinishedAt ? "finished" : "live",
+    state: booking.Deleted ? "deleted" : isFinished(booking, now) ? "finished" : "live",
     metadata: Object.fromEntries(ours),
     raw: {
       Start: booking.Start,

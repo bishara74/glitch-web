@@ -21,6 +21,7 @@ export type Database = {
           ends_at: string;
           estimated_total_ils: number | null;
           ggleap_booking_uuid: string | null;
+          ggleap_misses: number;
           ggleap_missing_since: string | null;
           id: string;
           idempotency_key: string | null;
@@ -50,6 +51,7 @@ export type Database = {
           ends_at: string;
           estimated_total_ils?: number | null;
           ggleap_booking_uuid?: string | null;
+          ggleap_misses?: number;
           ggleap_missing_since?: string | null;
           id?: string;
           idempotency_key?: string | null;
@@ -78,6 +80,7 @@ export type Database = {
           ends_at?: string;
           estimated_total_ils?: number | null;
           ggleap_booking_uuid?: string | null;
+          ggleap_misses?: number;
           ggleap_missing_since?: string | null;
           id?: string;
           idempotency_key?: string | null;
@@ -323,6 +326,7 @@ export type Database = {
           created_at: string;
           finished_at: string | null;
           first_attempt_at: string | null;
+          give_up_at: string | null;
           id: string;
           idempotency_key: string;
           last_attempt_at: string | null;
@@ -343,6 +347,7 @@ export type Database = {
           created_at?: string;
           finished_at?: string | null;
           first_attempt_at?: string | null;
+          give_up_at?: string | null;
           id?: string;
           idempotency_key: string;
           last_attempt_at?: string | null;
@@ -362,6 +367,7 @@ export type Database = {
           created_at?: string;
           finished_at?: string | null;
           first_attempt_at?: string | null;
+          give_up_at?: string | null;
           id?: string;
           idempotency_key?: string;
           last_attempt_at?: string | null;
@@ -949,9 +955,11 @@ export type Database = {
         Returns: {
           closures: string[];
           far_at: string;
+          far_next: string;
           horizon_days: number;
           hours: Json;
           near_at: string;
+          outbox_waits: boolean;
           sync_enabled: boolean;
           utc_offset_minutes: number;
         }[];
@@ -1021,7 +1029,7 @@ export type Database = {
         Args: {
           p_at: string;
           p_bookings: Json;
-          p_far?: boolean;
+          p_far_next?: string;
           p_from?: string;
           p_near?: boolean;
           p_seen: string[];

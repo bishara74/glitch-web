@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bookingSchema, type GgLeapBooking } from "./schemas";
 import type { Call } from "./client";
 import { refuse } from "./errors";
-import { findBookingByCode } from "./find-booking";
+import { findBookingByCode, isLive } from "./find-booking";
 
 const booking = (BookingUuid: string, Name: string, more: object = {}): GgLeapBooking =>
   bookingSchema.parse({
@@ -43,6 +43,26 @@ describe("findBookingByCode", () => {
     expect(await foundIn([booking("a", "GL-123"), booking("b", "XGL-12"), booking("c", "")])).toBe(
       undefined,
     );
+  });
+
+  it("does not take a code in the customer's name for ours", async () => {
+    expect(await foundIn([booking("a", "GL-77 GL-12")])).toBe(undefined);
+  });
+
+  it("believes FinishedAt only when it can be the moment it ended", () => {
+    const at = (FinishedAt: string | null) =>
+      isLive(booking("a", "x", { FinishedAt }), new Date("2026-12-23T18:30:00Z"));
+    expect(at("2026-12-23T18:20:00Z")).toBe(false);
+    const others = [
+      "2026-12-23T19:00:00Z",
+      "0001-01-01T00:00:00Z",
+      "2026-12-23T17:59:00Z",
+      "",
+      null,
+    ];
+    for (const FinishedAt of others) expect(at(FinishedAt)).toBe(true);
+    const deleted = booking("a", "x", { Deleted: true });
+    expect(isLive(deleted, new Date(NOON))).toBe(false);
   });
 
   it("prefers a live booking, and still finds a deleted one", async () => {

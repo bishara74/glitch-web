@@ -21,6 +21,11 @@ export const bookingsContext = z
     horizon_days: z.int(),
     near_at: z.coerce.date().nullable(),
     far_at: z.coerce.date().nullable(),
+    far_next: z.iso
+      .date()
+      .transform((date) => date as Day)
+      .nullable(),
+    outbox_waits: z.boolean(),
   })
   .transform((row) => ({
     syncEnabled: row.sync_enabled,
@@ -30,9 +35,13 @@ export const bookingsContext = z
       utcOffsetMinutes: row.utc_offset_minutes,
     },
     horizonDays: row.horizon_days,
-    /** When today and tomorrow, and the days after them, were last read. */
+    /** When today and tomorrow, and some of the days after them, were last read. */
     nearAt: row.near_at,
     farAt: row.far_at,
+    /** The later day whose turn it is. */
+    farNext: row.far_next,
+    /** The outbox needs the calls more. */
+    outboxWaits: row.outbox_waits,
   }));
 export type BookingsContext = z.output<typeof bookingsContext>;
 
@@ -43,12 +52,13 @@ export type BookingsAnswer = {
   /** The starts for which nothing is missing from the answer, or null. */
   complete: { from: Date; to: Date } | null;
   near: boolean;
-  far: boolean;
+  /** After a turn of the later days: where the next one starts. */
+  farNext: Day | null;
 };
 
 export type BookingsStore = {
   read(at: Date, signal: AbortSignal): Promise<BookingsContext>;
-  /** `at` is before ggLeap was asked. Answers with the ggLeap ids that were missing twice. */
+  /** `at` is before ggLeap was asked. Answers with all ggLeap ids that were missing twice. */
   save(at: Date, answer: BookingsAnswer, signal: AbortSignal): Promise<string[]>;
   endMissing(uuid: string, at: Date, signal: AbortSignal): Promise<void>;
 };
@@ -64,7 +74,7 @@ export const databaseBookingsStore: BookingsStore = {
       .throwOnError();
     return bookingsContext.parse(data);
   },
-  async save(at, { rows, seen, complete, near, far }, signal) {
+  async save(at, { rows, seen, complete, near, farNext }, signal) {
     const { data } = await adminClient(signal)
       .rpc("save_booking_sync", {
         p_at: at.toISOString(),
@@ -73,7 +83,7 @@ export const databaseBookingsStore: BookingsStore = {
         p_from: complete?.from.toISOString(),
         p_to: complete?.to.toISOString(),
         p_near: near,
-        p_far: far,
+        p_far_next: farNext ?? undefined,
       })
       .throwOnError();
     return missingIds.parse(data);

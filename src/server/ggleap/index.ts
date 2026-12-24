@@ -9,7 +9,7 @@ import { databaseStore } from "./store";
 export type { GgleapError, GgleapErrorKind, GgleapResult } from "./errors";
 export type { Priority } from "./store";
 export { refusedByUs } from "./errors";
-export { isLive, withCode } from "./find-booking";
+export { isFinished, isLive, withCode } from "./find-booking";
 export type * from "./schemas";
 
 let live: Call | undefined;

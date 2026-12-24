@@ -51,17 +51,33 @@ export async function readBookings(
 }
 
 /** The booking that carries our code: a live one before a deleted or finished one. */
-export function withCode(bookings: readonly GgLeapBooking[], code: string): GgLeapBooking | null {
-  // The whole code: GL-12 is not in "GL-123".
-  const inName = new RegExp(`(?<![\\p{L}\\p{N}])${escaped(code)}(?![\\p{L}\\p{N}])`, "u");
+export function withCode(
+  bookings: readonly GgLeapBooking[],
+  code: string,
+  now: Date,
+): GgLeapBooking | null {
+  // Only at the start, where we write it: after it comes the customer's name, which can be anything.
+  // And the whole code: GL-12 is not in "GL-123".
+  const inName = new RegExp(`^${escaped(code)}(?![\\p{L}\\p{N}])`, "u");
   const byName = bookings.filter((booking) => inName.test(booking.Name));
   const matches =
     byName.length > 0 ? byName : bookings.filter((booking) => booking.Metadata?.glitch_id === code);
-  return matches.find(isLive) ?? matches[0] ?? null;
+  return matches.find((booking) => isLive(booking, now)) ?? matches[0] ?? null;
 }
 
-/** GUESS (S1): whether it still holds its devices. */
-export const isLive = ({ Deleted, FinishedAt }: GgLeapBooking) => !Deleted && !FinishedAt;
+/**
+ * GUESS (S1): FinishedAt is when staff ended the booking. ggLeap may mean something else, such as the
+ * planned end or an empty date. So a moment in the future or before the start does not count, or one
+ * wrong guess would free every seat.
+ */
+export function isFinished({ Start, FinishedAt }: GgLeapBooking, now: Date): boolean {
+  const finished = Date.parse(FinishedAt ?? "");
+  return finished >= Date.parse(Start) && finished <= now.getTime();
+}
+
+/** Whether it still holds its devices. */
+export const isLive = (booking: GgLeapBooking, now: Date) =>
+  !booking.Deleted && !isFinished(booking, now);
 
 /**
  * Looks for the booking that carries our code: the check before a create is tried again. `window`
@@ -79,7 +95,7 @@ export async function findBookingByCode(
   if (code.trim() === "") return refuse("validation", "Not sent: findBookingByCode needs a code");
   const answer = await readBookings(call, window, options);
   if (!answer.ok) return answer;
-  const found = withCode(answer.data, code);
+  const found = withCode(answer.data, code, new Date());
   // It may be the one that could not be read.
   if (!found && answer.leftOut) return refuse("server", "Some bookings could not be read");
   return ok(found);

@@ -24,8 +24,9 @@ create type public.sync_conflict_kind as enum (
 alter table public.bookings
   -- When we knew that ggLeap has it. An older answer of ggLeap says nothing about it.
   add column confirmed_at timestamptz,
-  -- The first of the answers in a row that did not list it.
-  add column ggleap_missing_since timestamptz;
+  -- The first of the answers in a row that did not list it, and how many those are.
+  add column ggleap_missing_since timestamptz,
+  add column ggleap_misses smallint not null default 0;
 
 -- ---------------------------------------------------------------------------
 -- Tables
@@ -42,6 +43,8 @@ create table public.ggleap_outbox (
   next_attempt_at   timestamptz not null,
   first_attempt_at  timestamptz,
   last_attempt_at   timestamptz,
+  -- When a creation without a certain answer is given up.
+  give_up_at        timestamptz,
   last_error        text check (char_length(last_error) <= 500),
   claim             uuid,
   claimed_until     timestamptz,
@@ -108,11 +111,13 @@ create index sync_conflicts_station_id_idx on public.sync_conflicts (station_id)
 create index sync_conflicts_resolved_by_idx on public.sync_conflicts (resolved_by)
   where resolved_by is not null;
 
--- When ggLeap's bookings were last read: today and tomorrow, and the days after.
+-- When ggLeap's bookings were last read: today and tomorrow, and some of the days after. Those take
+-- turns, and `far_next` is the first day of the next turn.
 create table private.booking_sync (
-  id       smallint primary key default 1 check (id = 1),
-  near_at  timestamptz,
-  far_at   timestamptz
+  id        smallint primary key default 1 check (id = 1),
+  near_at   timestamptz,
+  far_at    timestamptz,
+  far_next  date
 );
 insert into private.booking_sync default values;
 
@@ -271,12 +276,13 @@ set search_path = ''
 as $$
 begin
   delete from public.station_occupancy o where o.booking_id = p_id;
-  update public.bookings b set status = 'completed', ggleap_missing_since = null
+  update public.bookings b set status = 'completed', ggleap_missing_since = null, ggleap_misses = 0
   where b.id = p_id
     and (b.status = 'checked_in' or (p_finished and b.status in ('pending_sync', 'confirmed')));
   if found then return; end if;
   update public.bookings b
-  set status = 'cancelled', cancelled_at = p_at, cancelled_by = 'ggleap', ggleap_missing_since = null
+  set status = 'cancelled', cancelled_at = p_at, cancelled_by = 'ggleap',
+      ggleap_missing_since = null, ggleap_misses = 0
   where b.id = p_id and b.status in ('pending_sync', 'confirmed');
 end;
 $$;
@@ -339,13 +345,20 @@ begin
     update public.ggleap_outbox o
     set status = 'sending', attempts = o.attempts + 1, claim = gen_random_uuid(),
         claimed_until = now_at + interval '45 seconds', last_attempt_at = now_at,
-        first_attempt_at = coalesce(o.first_attempt_at, now_at)
+        first_attempt_at = coalesce(o.first_attempt_at, now_at),
+        -- Half an hour. When nobody came for it in time, that time was lost for looking and trying.
+        give_up_at = greatest(
+          coalesce(o.give_up_at, now_at + interval '30 minutes'),
+          case when case o.status when 'sending' then o.claimed_until else o.next_attempt_at end
+                    < now_at - interval '5 minutes' then now_at + interval '10 minutes' end
+        )
     from due where o.id = due.id
     returning o.*
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', c.id,
     'claim', c.claim,
+    'at', now_at,
     'op', c.op,
     'reason', c.payload ->> 'reason',
     -- The first try and five more. After that, or once it has begun, only a last look.
@@ -464,7 +477,7 @@ begin
       next_status := 'dead';
     elsif result = 'absent' or (result = 'refused' and not only_unwanted) then
       next_status := 'failed';
-    elsif now_at >= task.first_attempt_at + interval '30 minutes' and (not_sent or tries > 6) then
+    elsif now_at >= task.give_up_at and (not_sent or tries > 6) then
       -- Still nothing certain. The customer must hear something.
       next_status := 'failed';
     else
@@ -473,7 +486,7 @@ begin
         when tries < 1 then waits[1] when tries <= 5 then waits[tries] else 60 end);
       next_at := least(
         greatest(next_at, (p_result ->> 'retry_at')::timestamptz),
-        greatest(next_at, task.first_attempt_at + interval '30 minutes')
+        greatest(next_at, task.give_up_at)
       );
     end if;
   elsif result = 'deleted' then
@@ -540,7 +553,9 @@ returns table (
   closures text[],
   horizon_days integer,
   near_at timestamptz,
-  far_at timestamptz
+  far_at timestamptz,
+  far_next text,
+  outbox_waits boolean
 )
 language sql
 stable
@@ -548,7 +563,12 @@ security definer
 set search_path = ''
 as $$
   select c.sync_enabled, c.utc_offset_minutes, c.hours, c.closures, s.booking_horizon_days,
-         b.near_at, b.far_at
+         b.near_at, b.far_at, b.far_next::text,
+         exists (
+           select from public.ggleap_outbox o
+           where o.status = 'sending'
+              or (o.status = 'queued' and o.next_attempt_at <= p_at + interval '1 minute')
+         )
   from public.live_sync_context(p_at) c
   cross join public.settings s cross join private.booking_sync b;
 $$;
@@ -718,11 +738,12 @@ $$;
 --               each uuid once. `codes`: what may be a code of ours in its name.
 --   p_seen      every id ggLeap named, also of a booking we could not read.
 --   p_from, p_to  the starts this answer is complete for. Empty: it says nothing about what is not in it.
--- Answers with the ggLeap ids that were missing twice in a row, oldest first.
+--   p_far_next  given when this was a turn of the later days: where the next one starts.
+-- Answers with the ggLeap ids of all bookings that were missing twice in a row, oldest first.
 create function public.save_booking_sync(
   p_at timestamptz, p_bookings jsonb, p_seen uuid[],
   p_from timestamptz default null, p_to timestamptz default null,
-  p_near boolean default false, p_far boolean default false
+  p_near boolean default false, p_far_next date default null
 )
 returns uuid[]
 language plpgsql
@@ -770,8 +791,14 @@ begin
     order by b.id, g.state <> 'live', g.uuid
   loop
     select * into new_booking from public.bookings b where b.id = each.id;
+    -- Whatever we send is in this place. A copy that staff made is somewhere else, and is theirs.
+    same_place := each.starts_at = new_booking.starts_at and each.ends_at = new_booking.ends_at
+      and array(select s.id collate "C" from public.stations s
+                where s.ggleap_device_uuid = any (each.device_uuids) order by 1)
+          = new_booking.station_ids;
+
     if new_booking.ggleap_booking_uuid is null then
-      if each.state = 'live' or new_booking.status = 'pending_sync' then
+      if new_booking.status = 'pending_sync' or (same_place and each.state = 'live') then
         perform private.adopt_booking(each.id, each.uuid, p_at);
       end if;
       continue;
@@ -780,22 +807,23 @@ begin
 
     select g.state into known_state from public.gg_bookings g
     where g.uuid = new_booking.ggleap_booking_uuid and g.uuid = any (p_seen);
-    if new_booking.cancelled_by = 'ggleap' or known_state in ('deleted', 'finished') then
+    if private.is_unwanted(new_booking) then
+      if same_place then
+        perform private.queue_delete(new_booking, each.uuid, 'Other', p_at);
+        skipped := skipped || each.uuid;
+      end if;
+    elsif new_booking.status = 'completed' or known_state = 'finished' then
+      -- That visit is over, so this is another one.
+      null;
+    elsif new_booking.cancelled_by = 'ggleap' or known_state = 'deleted' then
       -- The one we knew is gone and this one is there.
       update public.bookings b set ggleap_booking_uuid = each.uuid, confirmed_at = p_at
       where b.id = each.id;
-      continue;
-    end if;
-
-    -- Two tries of ours are in one place. A copy that staff made is somewhere else, and is theirs.
-    same_place := each.starts_at = new_booking.starts_at and each.ends_at = new_booking.ends_at
-      and array(select s.id collate "C" from public.stations s
-                where s.ggleap_device_uuid = any (each.device_uuids) order by 1)
-          = new_booking.station_ids;
-    if private.is_unwanted(new_booking) or (same_place and known_state = 'live') then
-      perform private.queue_delete(new_booking, each.uuid, 'Other', p_at);
-      skipped := skipped || each.uuid;
     elsif same_place then
+      -- Two tries of ours landed.
+      if known_state = 'live' then
+        perform private.queue_delete(new_booking, each.uuid, 'Other', p_at);
+      end if;
       skipped := skipped || each.uuid;
     end if;
   end loop;
@@ -827,8 +855,8 @@ begin
   update public.gg_bookings g set booking_id = b.id
   from public.bookings b
   where b.ggleap_booking_uuid = g.uuid and g.uuid = any (p_seen) and g.booking_id is distinct from b.id;
-  update public.bookings b set ggleap_missing_since = null
-  where b.ggleap_booking_uuid = any (p_seen) and b.ggleap_missing_since is not null;
+  update public.bookings b set ggleap_missing_since = null, ggleap_misses = 0
+  where b.ggleap_booking_uuid = any (p_seen) and b.ggleap_misses > 0;
 
   -- The bookings we know, one by one.
   for each in
@@ -860,17 +888,17 @@ begin
   perform private.place_bookings(place, p_at);
 
   -- Rule 4. Only a booking that ggLeap had before we asked can be missing from the answer.
+  update public.bookings b
+  set ggleap_missing_since = coalesce(b.ggleap_missing_since, p_at),
+      ggleap_misses = b.ggleap_misses + 1
+  where b.status = 'confirmed' and b.starts_at >= p_from and b.starts_at < p_to
+    and b.ends_at > p_at and b.confirmed_at < p_at and b.ggleap_misses < 2
+    and b.ggleap_booking_uuid <> all (p_seen);
   missing := array(
     select b.ggleap_booking_uuid from public.bookings b
-    where b.status = 'confirmed' and b.starts_at >= p_from and b.starts_at < p_to
-      and b.ends_at > p_at and b.confirmed_at < p_at and b.ggleap_missing_since < p_at
-      and b.ggleap_booking_uuid <> all (p_seen)
+    where b.status = 'confirmed' and b.ggleap_misses >= 2 and b.ends_at > p_at
     order by b.ggleap_missing_since, b.id
   );
-  update public.bookings b set ggleap_missing_since = p_at
-  where b.status = 'confirmed' and b.starts_at >= p_from and b.starts_at < p_to
-    and b.ends_at > p_at and b.confirmed_at < p_at and b.ggleap_missing_since is null
-    and b.ggleap_booking_uuid <> all (p_seen);
 
   delete from public.gg_bookings g
   where (g.starts_at >= p_from and g.starts_at < p_to and g.uuid <> all (p_seen))
@@ -884,7 +912,8 @@ begin
 
   update private.booking_sync s
   set near_at = case when p_near then p_at else s.near_at end,
-      far_at = case when p_far then p_at else s.far_at end
+      far_at = case when p_far_next is not null then p_at else s.far_at end,
+      far_next = coalesce(p_far_next, s.far_next)
   where s.id = 1;
   return missing;
 end;
@@ -902,7 +931,7 @@ declare
   missing_id uuid;
 begin
   select b.id into missing_id from public.bookings b
-  where b.ggleap_booking_uuid = p_uuid and b.status = 'confirmed' and b.ggleap_missing_since < p_at
+  where b.ggleap_booking_uuid = p_uuid and b.status = 'confirmed' and b.ggleap_misses >= 2
   for no key update;
   if found then perform private.end_by_ggleap(missing_id, false, p_at); end if;
 end;
@@ -914,7 +943,12 @@ grant execute on function
   public.booking_outcome(uuid),
   public.booking_sync_context(timestamptz),
   public.save_booking_sync(
-    timestamptz, jsonb, uuid[], timestamptz, timestamptz, boolean, boolean
+    timestamptz, jsonb, uuid[], timestamptz, timestamptz, boolean, date
   ),
   public.end_missing_booking(uuid, timestamptz)
 to service_role;
+
+-- Bookings from before this migration still have to reach ggLeap.
+insert into public.ggleap_outbox (op, idempotency_key, booking_id, profile_id, next_attempt_at)
+select 'create_booking', b.id, b.id, b.profile_id, now()
+from public.bookings b where b.status = 'pending_sync';

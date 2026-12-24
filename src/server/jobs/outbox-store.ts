@@ -10,6 +10,8 @@ const outboxTask = z
   .object({
     id: z.uuid(),
     claim: z.uuid(),
+    /** Now, by the database. */
+    at: time,
     op: z.enum(["create_booking", "delete_booking"]),
     reason: z.enum(["Other", "Canceled", "NoShow"]).nullable(),
     /** An earlier try may have landed. */
@@ -37,6 +39,7 @@ const outboxTask = z
   .transform((row) => ({
     id: row.id,
     claim: row.claim,
+    at: row.at,
     op: row.op,
     reason: row.reason ?? ("Other" as const),
     lookFirst: row.look_first,

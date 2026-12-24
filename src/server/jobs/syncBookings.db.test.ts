@@ -99,17 +99,17 @@ describe("rule 1: staff change a booking of ours in ggLeap", () => {
     expect(await world.occupied()).toEqual(["pc-04 booking"]);
   });
 
-  it("to a day that is read only every ten minutes: it is found, not cancelled", async () => {
+  it("to a day that is not read every minute: it is found, not cancelled", async () => {
     const world = createSyncWorld(db);
     const { id, uuid } = await confirmed(world);
     await world.nextTick(MINUTE);
     await world.staffChange(uuid, { start: "2026-12-28T18:00:00Z" });
-    await runs(world, 2);
+    await runs(world, 3);
     expect(await world.row(id)).toMatchObject({
       status: "confirmed",
       starts_at: at("2026-12-28T18:00:00Z"),
     });
-    expect(world.count("bookings/get-booking")).toBe(1);
+    expect(world.count("bookings/get-booking")).toBeLessThanOrEqual(1);
   });
 
   it("two bookings that change places do", async () => {
@@ -192,9 +192,31 @@ describe("rule 1: staff change a booking of ours in ggLeap", () => {
     ]);
   });
 
+  // GUESS (S1) says that FinishedAt is the moment staff ended it. These say something else.
+  it.each([
+    ["the planned end", "2026-12-23T20:00:00Z"],
+    ["an empty date", "0001-01-01T00:00:00Z"],
+    ["no date at all", "soon"],
+    ["a time before it began", "2026-12-23T09:00:00Z"],
+  ])("FinishedAt with %s frees nothing", async (_name, FinishedAt) => {
+    const world = createSyncWorld(db);
+    type Body = { Bookings: object[] };
+    world.edit("bookings/get-bookings", ({ Bookings }: Body) => ({
+      Bookings: Bookings.map((booking) => ({ ...booking, FinishedAt })),
+    }));
+    await world.control("drop-response", { endpoint: "bookings/create" });
+    const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+    await world.outbox.sendNow(id);
+    await runs(world, 3);
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+    expect(await world.occupied()).toEqual(["ps-1 booking"]);
+    expect(await world.inGgleap()).toHaveLength(1);
+  });
+
   it("ended early: the seat is free and the booking is over", async () => {
     const world = createSyncWorld(db);
     const { id, uuid } = await confirmed(world);
+    world.clock.time = world.evening.startsAt.getTime() + 20 * MINUTE;
     await world.staffChange(uuid, { finished: true });
     await world.nextTick(MINUTE);
     expect(await world.row(id)).toMatchObject({ status: "completed" });
@@ -245,6 +267,64 @@ describe("rule 2: a booking that carries our code", () => {
     await runs(world, 2);
     expect(await world.inGgleap()).toHaveLength(2);
     expect(await world.imported(copy)).toMatchObject({ source: "ggleap", station_ids: ["pc-05"] });
+  });
+
+  it.each([
+    ["at once", 60, pc(5), ["pc-05"]],
+    ["on the same PC", 60, pc(1), ["pc-01"]],
+  ])("a copy of a finished booking is a booking of its own: %s", async (_n, wait, on, ids) => {
+    const world = createSyncWorld(db);
+    const { id, code, uuid } = await confirmed(world);
+    world.clock.time = world.evening.startsAt.getTime() + 20 * MINUTE;
+    await world.staffChange(uuid, { finished: true });
+    await world.nextTick(wait * SECOND);
+    const copy = await world.staffBook({ Name: `${code} Lina`, Machines: [on] });
+    await world.nextTick(MINUTE);
+    expect(await world.row(id)).toMatchObject({ status: "completed", ggleap_booking_uuid: uuid });
+    expect(await world.imported(copy)).toMatchObject({
+      source: "ggleap",
+      status: "confirmed",
+      station_ids: ids,
+    });
+    expect(await world.occupied()).toEqual([`${ids[0]} booking`]);
+  });
+
+  it("a copy of a cancelled or failed booking on another seat is theirs, and stays", async () => {
+    const world = createSyncWorld(db);
+    const cancelled = await confirmed(world);
+    await world.cancel(cancelled.id);
+    await world.staffBook({ Machines: [pc(2)] });
+    const failed = await world.book({ stations: ["pc-02"] });
+    expect(await world.outbox.sendNow(failed.id)).toMatchObject({ status: "failed" });
+    await world.staffBook({ Name: `${cancelled.code} Lina`, Machines: [pc(5)] });
+    await world.staffBook({ Name: `${failed.code} Lina`, Machines: [pc(6)] });
+    await runs(world, 4);
+    expect(await world.inGgleap()).toHaveLength(3);
+    expect(await world.occupied()).toEqual(["pc-02 booking", "pc-05 booking", "pc-06 booking"]);
+  });
+
+  it("an answer from before the deletion does not order it again", async () => {
+    const world = createSyncWorld(db);
+    const { id, uuid } = await confirmed(world);
+    await world.nextTick(MINUTE);
+    const asked = new Date(world.clock.time).toISOString();
+    world.clock.time += 30 * SECOND;
+    await world.cancel(id);
+    await world.tick(world.outbox.job);
+    expect(await world.inGgleap()).toEqual([]);
+    const { rows } = await world.db.admin(
+      `select jsonb_build_object('uuid', uuid, 'starts_at', starts_at, 'ends_at', ends_at,
+         'device_uuids', device_uuids, 'state', 'live', 'metadata', metadata, 'raw', raw,
+         'codes', '[]'::jsonb) as line from public.gg_bookings`,
+    );
+    const lines = rows.map((row) => (row as { line: object }).line);
+    expect(lines).toHaveLength(1);
+    await world.db.as("server", "select public.save_booking_sync($1, $2::jsonb, $3::uuid[])", [
+      asked,
+      JSON.stringify(lines),
+      [uuid],
+    ]);
+    expect(await world.orders()).toEqual(["create_booking done 1", "delete_booking done 1"]);
   });
 
   it("our cancelled booking is not imported while it is still there, and goes in the end", async () => {
@@ -418,13 +498,11 @@ describe("rule 3: a booking made in ggLeap", () => {
     });
   });
 
-  it("later in the week is there within ten minutes", async () => {
+  it("later in the week is there within six minutes", async () => {
     const world = createSyncWorld(db);
     await world.tick();
     const uuid = await world.staffBook({ Machines: [pc(1)], Start: "2026-12-29T18:00:00Z" });
-    await runs(world, 9);
-    expect(await world.imported(uuid)).toBeUndefined();
-    await world.nextTick(MINUTE);
+    await runs(world, 6);
     expect(await world.imported(uuid)).toMatchObject({ status: "confirmed" });
   });
 });
@@ -438,7 +516,8 @@ describe("rule 4: our confirmed booking is missing", () => {
     await world.nextTick(MINUTE);
     expect(await world.row(id)).toMatchObject({ status: "confirmed" });
     expect(await world.occupied()).toEqual(["pc-01 booking"]);
-    await world.nextTick(MINUTE);
+    // A turn of the later days can come first.
+    await runs(world, 2);
     expect(await world.row(id)).toMatchObject({ status: "cancelled", cancelled_by: "ggleap" });
     expect(await world.occupied()).toEqual([]);
     // There is nothing left to delete.
@@ -467,6 +546,22 @@ describe("rule 4: our confirmed booking is missing", () => {
     await world.nextTick(MINUTE);
     expect(await world.row(id)).toMatchObject({ status: "confirmed", ggleap_missing_since: null });
     expect(world.count("bookings/get-booking")).toBe(0);
+  });
+
+  it("the last step leaves a booking alone that was seen in the meantime", async () => {
+    const world = createSyncWorld(db);
+    const { id, uuid } = await confirmed(world);
+    await world.nextTick(MINUTE);
+    const end = () =>
+      world.db.as("server", "select public.end_missing_booking($1, $2)", [
+        uuid,
+        new Date(world.clock.time).toISOString(),
+      ]);
+    await end();
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+    await world.db.admin("update public.bookings set ggleap_misses = 2");
+    await end();
+    expect(await world.row(id)).toMatchObject({ status: "cancelled" });
   });
 
   it("a list that forgets it although ggLeap has it never cancels", async () => {
@@ -540,22 +635,18 @@ describe("rule 4: our confirmed booking is missing", () => {
 });
 
 describe("how often", () => {
-  it("every minute while open, and the later days every ten", async () => {
+  it("every minute while open, and two later days every other minute", async () => {
     const world = createSyncWorld(db);
     await world.tick(world.sync);
-    // Eight days, two in a call: the last one's night ends on the day after the seventh.
-    const asked = world.sent.filter(({ endpoint }) => endpoint === "bookings/get-bookings");
-    expect(asked.map(({ url }) => url.searchParams.get("Date"))).toEqual([
-      "2026-12-23",
-      "2026-12-25",
-      "2026-12-27",
-      "2026-12-29",
-    ]);
-    for (let n = 0; n < 20; n++) {
+    for (let n = 0; n < 12; n++) {
       world.clock.time += 30 * SECOND;
       await world.tick(world.sync);
     }
-    expect(world.count("bookings/get-bookings")).toBe(4 + 9 + 4);
+    const asked = world.sent.filter(({ endpoint }) => endpoint === "bookings/get-bookings");
+    // The last one's night ends on the day after the seventh.
+    expect(asked.map(({ url }) => url.searchParams.get("Date")?.slice(-2)).join(" ")).toBe(
+      "23 25 23 23 27 23 23 29 23 23 25",
+    );
   });
 
   it("every ten minutes while closed, and not at all while the sync is off", async () => {

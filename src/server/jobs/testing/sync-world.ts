@@ -9,7 +9,8 @@ import type { OutboxApi } from "../outbox-send";
 import { outboxOutcome, outboxTasks, type OutboxStore } from "../outbox-store";
 import { createBookingSync, type BookingsApi } from "../syncBookings";
 import { runTick, type Job } from "../tick";
-import { testTickStore } from "./store";
+import { createLiveSync } from "../syncLive";
+import { testLiveStore, testTickStore } from "./store";
 
 export const SECOND = 1000;
 export const MINUTE = 60 * SECOND;
@@ -64,7 +65,7 @@ export function testBookingsStore(db: TestDatabase): BookingsStore {
       const sql = "select * from public.booking_sync_context($1)";
       return bookingsContext.parse((await db.as("server", sql, [at.toISOString()])).rows[0]);
     },
-    async save(at, { rows, seen, complete, near, far }) {
+    async save(at, { rows, seen, complete, near, farNext }) {
       const sql = `select to_jsonb(public.save_booking_sync(
         $1, $2::jsonb, $3::uuid[], $4, $5, $6, $7)) as answer`;
       const [from, to] = [complete?.from.toISOString(), complete?.to.toISOString()];
@@ -76,7 +77,7 @@ export function testBookingsStore(db: TestDatabase): BookingsStore {
           from ?? null,
           to ?? null,
           near,
-          far,
+          farNext,
         ]),
       );
     },
@@ -94,7 +95,7 @@ export async function linkEverything(db: TestDatabase): Promise<void> {
     delete from public.sync_conflicts;
     delete from private.gg_calls;
     update private.gg_limiter set paused_until = null, calls_today = 0;
-    update private.booking_sync set near_at = null, far_at = null;
+    update private.booking_sync set near_at = null, far_at = null, far_next = null;
     update private.tick_lease set tick = null, until = null;`);
   await db.admin(
     `update public.stations set ggleap_device_uuid = (
@@ -130,6 +131,7 @@ export function createSyncWorld(
     store: testBookingsStore(db),
     startTimer: clock.startTimer,
   });
+  const live = createLiveSync({ api, store: testLiveStore(db), startTimer: clock.startTimer });
   const store = testTickStore(db, clock);
   const evening = {
     startsAt: new Date("2026-12-23T18:00:00Z"),
@@ -152,6 +154,7 @@ export function createSyncWorld(
     db,
     outbox,
     sync,
+    live,
     evening,
     tick,
     async nextTick(after = 30 * SECOND) {
@@ -230,7 +233,9 @@ export function createSyncWorld(
       const answer = await world.control("booking", { booking, allowOverlap });
       return (answer as { BookingUuid: string }).BookingUuid;
     },
-    staffChange: (uuid: string, change: object) =>
-      world.control("change-booking", { uuid, ...change }),
+    async staffChange(uuid: string, change: object) {
+      await world.control("clock", { now: new Date(clock.time).toISOString() });
+      await world.control("change-booking", { uuid, ...change });
+    },
   };
 }

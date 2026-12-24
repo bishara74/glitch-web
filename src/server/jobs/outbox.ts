@@ -2,12 +2,14 @@ import "server-only";
 import { refusedByUs, type GgleapResult, type Priority } from "@/server/ggleap";
 import type { GgleapDeps } from "@/server/ggleap/deps";
 import { send, type Ask, type CallOptions, type OutboxApi } from "./outbox-send";
-import type { OutboxOutcome, OutboxStore } from "./outbox-store";
+import type { OutboxOutcome, OutboxStore, OutboxTask, TaskResult } from "./outbox-store";
 import type { Job } from "./tick";
 
 const SECOND = 1000;
 /** The job has at least 6 seconds, and needs some of it to write the results. */
 const JOB_CALLS_END = 5.5 * SECOND;
+/** An order takes up to 3 calls, so a later one is left for the next tick. */
+const LAST_START = 2.5 * SECOND;
 /** While a customer waits. Far below the 45 seconds that a claim lasts. */
 const NOW_CALLS_END = 10 * SECOND;
 /** Orders in one tick. Each takes 1 to 3 calls, and the background has 10 a minute. */
@@ -36,6 +38,15 @@ export function createOutbox({
   store: OutboxStore;
   startTimer: GgleapDeps["startTimer"];
 }) {
+  /** Writes the result. One that can't be written counts as a try without an answer, so it ends. */
+  const record = (task: OutboxTask, result: TaskResult, signal: AbortSignal) =>
+    store.settle(task, result, signal).catch((error: unknown) => {
+      console.error(
+        JSON.stringify({ event: "outbox_not_recorded", order: task.id, error: String(error) }),
+      );
+      return store.settle(task, { kind: "retry", error: "The result was not recorded" }, signal);
+    });
+
   const job: Job = {
     name: "outbox",
     everySeconds: 30,
@@ -62,17 +73,30 @@ export function createOutbox({
         return dayIsLow ? once(call, "interactive") : answer;
       };
 
+      let late = false;
+      const stopLate = startTimer(LAST_START, () => void (late = true));
       const problems: string[] = [];
-      const settled = await Promise.allSettled(
-        tasks.map(async (task) => {
-          const result = await send(task, api, ask);
-          if (result.kind === "retry" || result.kind === "invalid") {
+      let held: TaskResult | null = null;
+      try {
+        // One after the other: side by side they would each use a call to look, and none could create.
+        for (const task of tasks) {
+          const result: TaskResult =
+            held ??
+            (late
+              ? { kind: "retry", not_sent: true, error: "No time left in this tick" }
+              : await send(task, api, ask));
+          const waits = result.kind === "retry" && result.not_sent === true;
+          // No call is left, so the others need not try.
+          if (waits) held = result;
+          else if (result.kind === "retry" || result.kind === "invalid") {
             problems.push(`${task.op}: ${result.error ?? result.kind}`);
           }
-          await store.settle(task, result, signal);
-        }),
-      ).finally(stopTimer);
-      for (const each of settled) if (each.status === "rejected") problems.push("not recorded");
+          await record(task, result, signal).catch(() => problems.push("not recorded"));
+        }
+      } finally {
+        stopTimer();
+        stopLate();
+      }
       if (problems.length > 0) throw new Error(problems.join("; "));
     },
   };
@@ -88,7 +112,7 @@ export function createOutbox({
       if (!task) return forCustomer(await store.outcome(bookingId, database()));
       const options = { priority: "interactive", signal: deadline.signal } as const;
       const result = await send(task, api, (call) => call(options));
-      return forCustomer(await store.settle(task, result, database()));
+      return forCustomer(await record(task, result, database()));
     } catch (error) {
       console.error(JSON.stringify({ event: "send_now_failed", bookingId, error: String(error) }));
       return { status: "pending_sync" };

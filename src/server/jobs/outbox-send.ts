@@ -24,6 +24,7 @@ export type Ask = <T>(
 ) => Promise<GgleapResult<T>>;
 
 const SECOND = 1000;
+const HALF_A_DAY = 12 * 3600 * SECOND;
 
 /** As much of a text as fits, without cutting a character in half. */
 function fit(text: string, longest: number): string {
@@ -76,9 +77,9 @@ function retry({ kind, message, retryAt }: GgleapError): TaskResult {
 const unreadable: TaskResult = { kind: "retry", error: "Some bookings could not be read" };
 
 /** Our booking in ggLeap's list, as a result. */
-function foundAs(booking: GgLeapBooking): TaskResult {
+function foundAs(booking: GgLeapBooking, now: Date): TaskResult {
   if (!z.guid().safeParse(booking.BookingUuid).success) return unreadable;
-  return { kind: isLive(booking) ? "landed" : "gone", uuid: booking.BookingUuid };
+  return { kind: isLive(booking, now) ? "landed" : "gone", uuid: booking.BookingUuid };
 }
 
 /** The live bookings on our devices at our time. */
@@ -91,7 +92,7 @@ function clashesWith(task: OutboxTask, bookings: GgLeapBooking[]) {
       ours.has(id.toLowerCase()),
     );
     const clash =
-      isLive(booking) &&
+      isLive(booking, task.at) &&
       devices.length > 0 &&
       start < task.endsAt.getTime() &&
       end > task.startsAt.getTime();
@@ -100,18 +101,35 @@ function clashesWith(task: OutboxTask, bookings: GgLeapBooking[]) {
   });
 }
 
+/** Exactly where we send it. A copy of it that staff made is somewhere else, and not ours to delete. */
+function inOurPlace(task: OutboxTask, booking: GgLeapBooking): boolean {
+  const minutes = (task.endsAt.getTime() - task.startsAt.getTime()) / (60 * SECOND);
+  const devices = new Set([...booking.Machines, ...booking.Consoles].map((id) => id.toLowerCase()));
+  return (
+    Date.parse(booking.Start) === task.startsAt.getTime() &&
+    booking.Duration === minutes &&
+    devices.size === task.devices.length &&
+    task.devices.every(({ uuid }) => uuid !== null && devices.has(uuid.toLowerCase()))
+  );
+}
+
 async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskResult> {
-  const window = { from: task.startsAt, to: task.endsAt };
+  // ggLeap lists by the day of the start, and one that is in the way can have begun hours before.
+  const window = { from: new Date(task.startsAt.getTime() - HALF_A_DAY), to: task.endsAt };
   const look = () => ask((options) => api.readBookings(window, options));
 
-  if (task.lookFirst || task.lookOnly) {
+  // As far as we know, ggLeap takes two bookings for one console, so we must see that it is free.
+  const onConsole = task.devices.some(({ kind }) => kind !== "pc");
+  if (task.lookFirst || task.lookOnly || onConsole) {
     const answer = await look();
     if (!answer.ok) return retry(answer.error);
-    const found = withCode(answer.data, task.code);
-    if (found) return foundAs(found);
+    const found = withCode(answer.data, task.code, task.at);
+    if (found) return foundAs(found, task.at);
     // It may be the one that could not be read.
     if (answer.leftOut) return unreadable;
     if (task.lookOnly) return { kind: "absent", error: "ggLeap did not get it in time" };
+    const clashes = onConsole ? clashesWith(task, answer.data) : [];
+    if (clashes.length > 0) return { kind: "refused", clashes, error: "A console is taken" };
   }
 
   const Booking = newGgleapBooking(task);
@@ -132,8 +150,8 @@ async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
     const list = await look();
     const mayBeOurs = task.lookFirst || outcome === "unknown";
     if (!list.ok) return mayBeOurs ? retry(list.error) : { kind: "refused", clashes: [] };
-    const found = withCode(list.data, task.code);
-    if (found && isLive(found)) return foundAs(found);
+    const found = withCode(list.data, task.code, task.at);
+    if (found && isLive(found, task.at)) return foundAs(found, task.at);
     if (mayBeOurs && list.leftOut) return unreadable;
     return { kind: "refused", clashes: clashesWith(task, list.data), error: message };
   }
@@ -151,9 +169,10 @@ async function remove(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
     const window = { from: task.startsAt, to: task.endsAt };
     const answer = await ask((options) => api.readBookings(window, options));
     if (!answer.ok) return retry(answer.error);
-    const found = withCode(answer.data, task.code);
+    const ours = answer.data.filter((booking) => inOurPlace(task, booking));
+    const found = withCode(ours, task.code, task.at);
     if (!found) return answer.leftOut ? unreadable : { kind: "absent" };
-    if (!isLive(found)) return { kind: "deleted" };
+    if (!isLive(found, task.at)) return { kind: "deleted" };
     uuid = found.BookingUuid;
   }
   const input = { BookingUuid: uuid, Reason: task.reason };
