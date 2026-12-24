@@ -111,7 +111,7 @@
     "offline": "You're offline. What you see may be out of date.",
     "stale": "Last updated {count, plural, one {{digits} minute} other {{digits} minutes}} ago",
     "staleUnknown": "We couldn't update the map. What you see may be out of date.",
-    "nothingFree": "Nothing free at this time. Try another time",
+    "nothingFree": "Nothing free at this time. Try another day",
     "noTimes": "Nothing left to book on this day. Try another day.",
     "off": "Online booking is off right now. Talk to us at the counter.",
     "opensSoon": "Online booking opens soon. Until then, book at the counter.",

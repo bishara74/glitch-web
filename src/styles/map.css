@@ -12,6 +12,26 @@
     color: var(--color-ink);
   }
 
+  /*
+   * Before the page has measured the box (the server's HTML, a slow phone), the camera's figures
+   * are a guess. Draw the whole center, fitted by CSS alone: tan(atan2()) divides two lengths.
+   */
+  .map-unmeasured {
+    container-type: size;
+  }
+
+  .map-unmeasured .floor-map {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  .map-unmeasured .map-world {
+    /* Transform only: moving `left` or `top` would count as a layout shift. */
+    transform: translate(50cqw, 50cqh)
+      scale(min(tan(atan2(100cqw, var(--world-w))), tan(atan2(100cqh, var(--world-h)))))
+      translate(-50%, -50%) !important;
+  }
+
   /* The VIP spotlight: everything outside the rooms steps further back. */
   .floor-map[data-tier="vip"] {
     --dimmed: 0.18;

@@ -13,6 +13,9 @@ interface DayButtonProps {
   className?: string;
 }
 
+/* One function for good: an inline one would take the focus back at every tick of the clock. */
+const focusOnOpen = (option: HTMLElement | null) => option?.focus({ preventScroll: true });
+
 /** The day the map shows. A short list of seven days opens above it (OWNER-DECISIONS Q1). */
 export function DayButton({ days, day, onPick, className = "" }: DayButtonProps) {
   const t = useTranslations("book");
@@ -31,13 +34,17 @@ export function DayButton({ days, day, onPick, className = "" }: DayButtonProps)
   }
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") return close();
     const options = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=option]")];
     const at = options.indexOf(document.activeElement as HTMLElement);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: options.length - 1 }[event.key];
     if (to === undefined) return;
     event.preventDefault();
     options[(to + options.length) % options.length]?.focus();
+  }
+
+  /* Also from the button itself, which Tab reaches while the list is open. */
+  function escape(event: KeyboardEvent<HTMLDivElement>) {
+    if (isOpen && event.key === "Escape") close();
   }
 
   /* Tabbing away closes it. A click elsewhere is the scrim's: some browsers focus no button. */
@@ -47,36 +54,40 @@ export function DayButton({ days, day, onPick, className = "" }: DayButtonProps)
   }
 
   return (
-    <div className={`relative ${className}`} onBlur={leave}>
+    <div className={`relative ${className}`} onBlur={leave} onKeyDown={escape}>
       {isOpen && (
         <>
           <div className="fixed inset-0" onClick={close} />
-          <div
-            role="listbox"
-            aria-label={t("day")}
-            onKeyDown={move}
-            className="edge pop absolute end-0 bottom-[calc(100%+4px)] flex w-55 flex-col gap-0.5 bg-surface p-1 shadow-pop"
-          >
-            {days.map((each) => (
-              <button
-                key={each}
-                type="button"
-                role="option"
-                aria-selected={each === day}
-                tabIndex={each === day ? 0 : -1}
-                ref={each === day ? (option) => option?.focus({ preventScroll: true }) : undefined}
-                onClick={() => {
-                  onPick(each);
-                  close();
-                }}
-                className="type-option selectable group flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 text-start aria-selected:bg-white aria-selected:text-night"
-              >
-                <span>{formatDayName(each, names)}</span>
-                <span className="type-tab text-ink-muted group-aria-selected:text-metal">
-                  {formatDayMonth(each, locale)}
-                </span>
-              </button>
-            ))}
+          <div className="absolute end-0 bottom-[calc(100%+4px)] w-55">
+            {/* The shadow is apart: under the floor buttons, while the list itself is over them. */}
+            <div aria-hidden="true" className="pop absolute inset-0 shadow-pop" />
+            <div
+              role="listbox"
+              aria-label={t("day")}
+              onKeyDown={move}
+              className="edge pop relative z-20 flex flex-col gap-0.5 bg-surface p-1"
+            >
+              {days.map((each) => (
+                <button
+                  key={each}
+                  type="button"
+                  role="option"
+                  aria-selected={each === day}
+                  tabIndex={each === day ? 0 : -1}
+                  ref={each === day ? focusOnOpen : undefined}
+                  onClick={() => {
+                    onPick(each);
+                    close();
+                  }}
+                  className="type-option selectable group flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 text-start aria-selected:bg-white aria-selected:text-night"
+                >
+                  <span>{formatDayName(each, names)}</span>
+                  <span className="type-tab text-ink-muted group-aria-selected:text-metal">
+                    {formatDayMonth(each, locale)}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}
