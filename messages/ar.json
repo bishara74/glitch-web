@@ -14,11 +14,6 @@
     "account": "حسابي",
     "back": "رجوع"
   },
-  "home": {
-    "title": "اختار محطتك",
-    "opensSoon": "الحجز أونلاين بيفتح قريباً.",
-    "place": "34 جهاز PC و7 أجهزة PS5 على طابقين، ببيت لحم."
-  },
   "notFound": {
     "title": "هاي الصفحة مش موجودة",
     "body": "يمكن الرابط قديم أو فيه غلط.",
@@ -30,14 +25,15 @@
   },
   "counts": {
     "stations": "{count, plural, zero {ولا محطة} one {محطة وحدة} two {محطتين} few {{digits} محطات} other {{digits} محطة}}",
-    "consoles": "{count, plural, zero {ولا جهاز} one {جهاز واحد} two {جهازين} few {{digits} أجهزة} other {{digits} جهاز}}",
+    "consoles": "{count, plural, zero {ولا جهاز} one {جهاز وحدة} two {جهازين} few {{digits} أجهزة} other {{digits} جهاز}}",
     "hours": "{count, plural, zero {ولا ساعة} one {ساعة} two {ساعتين} few {{digits} ساعات} other {{digits} ساعة}}"
   },
   "price": {
     "label": "السعر",
     "hourly": "{price} بالساعة",
     "perPerson": "{price} عالواحد",
-    "calculation": "{hourly} × {duration}"
+    "calculation": "{hourly} × {duration}",
+    "halfHour": "{price} لكل نص ساعة"
   },
   "map": {
     "label": "خريطة المحطات",
@@ -89,7 +85,7 @@
     "introDesktop": "اختار النوع والمنطقة بتضوي على الخريطة. دوس على المحطات الفاضية اللي بدك ياها، إلك لحالك أو للشلة كلها.",
     "day": "يوم الحجز",
     "whatToPlay": "شو بدك تلعب؟",
-    "chooseType": "اختار PC أو PS5، عادي أو VIP",
+    "chooseType": "اختار PC أو PS5 أو سباق",
     "nonePicked": "ما اخترت ولا محطة",
     "tapFree": "دوس على محطة فاضية بالمنطقة اللي بتضوي",
     "picked": "اخترت {stations}",
@@ -107,7 +103,19 @@
       "pcVip": "غرف VIP، الطابق الأرضي",
       "ps5Regular": "PS5 عادي، الطابق الأرضي",
       "ps5Vip": "غرف VIP PS5، الطابق الأول"
-    }
+    },
+    "racingPicked": "اخترت السباق",
+    "loading": "عم نحمّل الخريطة",
+    "loadError": "ما قدرنا نجيب الخريطة. جرّب مرة ثانية.",
+    "retry": "جرّب مرة ثانية",
+    "offline": "ما في إنترنت. اللي شايفه ممكن يكون قديم.",
+    "stale": "آخر تحديث قبل {count, plural, one {دقيقة} two {دقيقتين} few {{digits} دقايق} other {{digits} دقيقة}}",
+    "staleUnknown": "ما قدرنا نحدّث الخريطة. ممكن يكون اللي شايفه قديم.",
+    "nothingFree": "ولا محطة فاضية بهالوقت. جرّب يوم ثاني",
+    "noTimes": "ما في أوقات للحجز بهاليوم. جرّب يوم ثاني.",
+    "off": "الحجز أونلاين واقف هلّأ. احكي معنا على الكاونتر.",
+    "opensSoon": "الحجز أونلاين بيفتح قريباً. لحد ما يفتح، احجز على الكاونتر.",
+    "taken": "ما عادت فاضية وشلناها من اختيارك: {stations}"
   },
   "details": {
     "title": "تفاصيل الحجز",

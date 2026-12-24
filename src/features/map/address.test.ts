@@ -21,6 +21,12 @@ describe("reading the address", () => {
     expect(read("d=race&t=vip").tier).toBeNull();
   });
 
+  it("turns Racing on for the racing seat in a typed address", () => {
+    expect(read("s=R1")).toEqual({ device: "race", tier: null, floor: null, picked: ["race-1"] });
+    expect(read("s=R1,01").picked).toEqual(["race-1"]);
+    expect(read("d=pc&s=R1")).toMatchObject({ device: "pc", picked: [] });
+  });
+
   it("keeps only what the app could have picked together", () => {
     expect(read("s=01,01,P1,02").picked).toEqual(["pc-01", "pc-02"]);
     expect(read("d=pc&t=vip&s=01,20,P7").picked).toEqual(["pc-20"]);

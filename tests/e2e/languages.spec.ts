@@ -7,14 +7,20 @@ const languages = [
     locale: "ar",
     dir: "rtl",
     other: { locale: "en", dir: "ltr", name: "EN, English" },
-    home: { title: "اختار محطتك", soon: "الحجز أونلاين بيفتح قريباً." },
+    home: {
+      title: "اختار محطتك",
+      intro: "اختار النوع، المنطقة بتضوي، وبعدين دوس على المحطات اللي بدك ياها.",
+    },
     missing: { title: "هاي الصفحة مش موجودة", back: "ارجع للصفحة الرئيسية" },
   },
   {
     locale: "en",
     dir: "ltr",
     other: { locale: "ar", dir: "rtl", name: "العربية" },
-    home: { title: "Pick your station.", soon: "Online booking opens soon." },
+    home: {
+      title: "Pick your station.",
+      intro: "Choose a type, its zone lights up, then tap the stations you want.",
+    },
     missing: { title: "This page doesn't exist.", back: "Go to the home page" },
   },
 ];
@@ -34,7 +40,8 @@ for (const { locale, dir, other, home, missing } of languages) {
       expect((await page.goto(`/${locale}`))?.status()).toBe(200);
       await expectLanguage(page, locale, dir);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(home.title);
-      await expect(page.getByText(home.soon)).toBeVisible();
+      // While the page streams, the loading screen's copy of the line is still in the document.
+      await expect(page.getByText(home.intro).filter({ visible: true })).toBeVisible();
       await expect(page).toHaveTitle(/GLITCH/);
       const bars = page.locator('meta[name="theme-color"]');
       await expect(bars).toHaveAttribute("content", "#0E1416");
@@ -132,10 +139,6 @@ for (const { locale, dir, other, home, missing } of languages) {
       await page.goto(`/${locale}`);
       const running = await page.evaluate(() => document.getAnimations().length);
       expect(running).toBe(0);
-      await expect(page.getByText("18", { exact: true })).toHaveCSS(
-        "background-color",
-        "rgb(253, 173, 7)",
-      );
     });
   });
 }

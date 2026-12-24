@@ -57,6 +57,11 @@ export function pressFloor(state: MapState, floor: Zone["floor"] | null): MapSta
   return { ...state, floor: floor ?? (isFiltered ? "all" : null) };
 }
 
+/** Takes these out of the selection, such as stations that others booked meanwhile. */
+export function dropStations(state: MapState, ids: readonly StationId[]): MapState {
+  return { ...state, picked: state.picked.filter((id) => !ids.includes(id)) };
+}
+
 /** For a station the map lets be pressed: a free one, or one already picked. */
 export function pressStation(state: MapState, id: StationId, max: number): MapState {
   if (startsRacing(id) && state.device !== "race") {

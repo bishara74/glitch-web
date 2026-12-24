@@ -14,11 +14,6 @@
     "account": "My account",
     "back": "Back"
   },
-  "home": {
-    "title": "Pick your station.",
-    "opensSoon": "Online booking opens soon.",
-    "place": "34 PCs and 7 PS5s on two floors, in Bethlehem."
-  },
   "notFound": {
     "title": "This page doesn't exist.",
     "body": "The link may be old or mistyped.",
@@ -37,7 +32,8 @@
     "label": "Price",
     "hourly": "{price} an hour",
     "perPerson": "{price} per person",
-    "calculation": "{hourly} × {duration}"
+    "calculation": "{hourly} × {duration}",
+    "halfHour": "{price} per 30 min"
   },
   "map": {
     "label": "Station map",
@@ -89,7 +85,7 @@
     "introDesktop": "Choose a type and its zone lights up on the map. Click the free stations you want, one for you or one for the whole crew.",
     "day": "Booking day",
     "whatToPlay": "What do you want to play?",
-    "chooseType": "Choose PC or PS5, regular or VIP",
+    "chooseType": "Choose PC, PS5 or racing",
     "nonePicked": "No stations yet",
     "tapFree": "Tap a free station in the lit zone",
     "picked": "{stations} picked",
@@ -107,7 +103,19 @@
       "pcVip": "VIP rooms, ground floor",
       "ps5Regular": "PS5 lounge, ground floor",
       "ps5Vip": "VIP PS5 rooms, first floor"
-    }
+    },
+    "racingPicked": "Racing picked",
+    "loading": "Loading the map",
+    "loadError": "We couldn't get the map. Try again.",
+    "retry": "Try again",
+    "offline": "You're offline. What you see may be out of date.",
+    "stale": "Last updated {count, plural, one {{digits} minute} other {{digits} minutes}} ago",
+    "staleUnknown": "We couldn't update the map. What you see may be out of date.",
+    "nothingFree": "Nothing free at this time. Try another day",
+    "noTimes": "Nothing left to book on this day. Try another day.",
+    "off": "Online booking is off right now. Talk to us at the counter.",
+    "opensSoon": "Online booking opens soon. Until then, book at the counter.",
+    "taken": "No longer free, so removed from your picks: {stations}"
   },
   "details": {
     "title": "Booking details",

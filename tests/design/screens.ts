@@ -79,7 +79,31 @@ function floorButtons(picture: Screen["picture"], address: string): Screen {
   };
 }
 
+/** The whole booking screen of a phone, on the dev page with the pictures' data and clock. */
+function phoneScreen(picture: Screen["picture"], address: string, steps?: Screen["steps"]): Screen {
+  return { picture, part: "screen", path: `/dev/book?${address}`, steps };
+}
+
+async function openDays(page: Page) {
+  await page.locator("[data-day-button]").click();
+}
+
 export const screens: Screen[] = [
+  phoneScreen("phone-*-01-map-whole-center", ""),
+  phoneScreen("phone-*-02-map-ground-floor", "floor=0"),
+  phoneScreen("phone-*-03-map-first-floor", "floor=1"),
+  phoneScreen("phone-*-04-day-list-open", "", openDays),
+  phoneScreen("phone-*-05-another-day", "day=2026-11-22"),
+  phoneScreen("phone-*-06-pc-regular-lit", "d=pc&t=regular"),
+  phoneScreen("phone-*-07-pc-regular-picked", "d=pc&t=regular&s=01,02"),
+  phoneScreen("phone-*-08-pc-vip-lit", "d=pc&t=vip"),
+  phoneScreen("phone-*-09-pc-vip-picked", "d=pc&t=vip&s=20,21,22"),
+  phoneScreen("phone-*-10-ps5-regular-lit", "d=ps5&t=regular"),
+  phoneScreen("phone-*-11-ps5-regular-picked", "d=ps5&t=regular&s=P1"),
+  phoneScreen("phone-*-12-ps5-vip-lit", "d=ps5&t=vip"),
+  phoneScreen("phone-*-13-ps5-vip-picked", "d=ps5&t=vip&s=P7"),
+  phoneScreen("phone-*-21-racing-lit", "d=race"),
+  phoneScreen("phone-*-22-racing-picked", "d=race&s=R1"),
   floor("ground-floor", 0),
   floor("first-floor", 1),
   map("phone-*-01-map-whole-center", ""),
@@ -108,13 +132,13 @@ export const screens: Screen[] = [
   {
     picture: "phone-*-01-map-whole-center",
     part: "header",
-    path: "/",
+    path: "/dev/book",
     crop: { x: 0, y: 0, w: 390, h: 60 },
   },
   {
     picture: "desktop-*-01-pc-vip-picked",
     part: "header",
-    path: "/",
+    path: "/dev/book",
     crop: { x: 0, y: 0, w: 1440, h: 80 },
   },
   phoneFilters("phone-*-01-map-whole-center", ""),
