@@ -85,11 +85,11 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
   test("takes a station out of a selection when somebody else books it", async ({ browser }) => {
     const page = await visit(browser);
     await seat(page, second.label, "free").click();
-    await expect(page.getByText("1 station picked")).toBeVisible();
+    await expect(page.getByText("1 station picked").filter({ visible: true })).toBeVisible();
     await page.waitForTimeout(3000);
     await block(second.id);
     await expect(page.getByRole("status").filter({ hasText: second.label })).toBeVisible();
-    await expect(page.getByText("No stations yet")).toBeVisible();
+    await expect(page.getByText("No stations yet").filter({ visible: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("s")).toBeNull();
   });
 
@@ -112,7 +112,9 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
     });
     await page.clock.runFor("08:00");
     await expect(
-      page.getByText(/^(Last updated \d+ minutes ago|We couldn't update)/),
+      page
+        .getByText(/^(Last updated \d+ minutes ago|We couldn't update)/)
+        .filter({ visible: true }),
     ).toBeVisible();
 
     await page.context().setOffline(true);

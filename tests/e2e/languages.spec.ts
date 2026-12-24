@@ -10,6 +10,8 @@ const languages = [
     home: {
       title: "اختار محطتك",
       intro: "اختار النوع، المنطقة بتضوي، وبعدين دوس على المحطات اللي بدك ياها.",
+      introWide:
+        "اختار النوع والمنطقة بتضوي على الخريطة. دوس على المحطات الفاضية اللي بدك ياها، إلك لحالك أو للشلة كلها.",
     },
     missing: { title: "هاي الصفحة مش موجودة", back: "ارجع للصفحة الرئيسية" },
   },
@@ -20,6 +22,8 @@ const languages = [
     home: {
       title: "Pick your station.",
       intro: "Choose a type, its zone lights up, then tap the stations you want.",
+      introWide:
+        "Choose a type and its zone lights up on the map. Click the free stations you want, one for you or one for the whole crew.",
     },
     missing: { title: "This page doesn't exist.", back: "Go to the home page" },
   },
@@ -41,7 +45,8 @@ for (const { locale, dir, other, home, missing } of languages) {
       await expectLanguage(page, locale, dir);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(home.title);
       // While the page streams, the loading screen's copy of the line is still in the document.
-      await expect(page.getByText(home.intro).filter({ visible: true })).toBeVisible();
+      const intro = (page.viewportSize()?.width ?? 0) >= 1024 ? home.introWide : home.intro;
+      await expect(page.getByText(intro).filter({ visible: true })).toBeVisible();
       await expect(page).toHaveTitle(/GLITCH/);
       const bars = page.locator('meta[name="theme-color"]');
       await expect(bars).toHaveAttribute("content", "#0E1416");
