@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { CutCard } from "@/ui/CutCard";
 import { jobTime } from "./AdminFrame";
 import type { HealthData } from "./data";
+import { JobName } from "./JobName";
 import { unlinkedDevices } from "./inventory";
 
 export async function HealthTables({ data }: { data: HealthData }) {
@@ -13,7 +14,6 @@ export async function HealthTables({ data }: { data: HealthData }) {
     ) : (
       t("never")
     );
-  const jobs = { clock: t("clockJob"), live: t("liveJob") };
   const kind = { pc: t("pc"), ps5: t("ps5"), race: t("race"), other: t("other") };
   return (
     <>
@@ -46,11 +46,7 @@ export async function HealthTables({ data }: { data: HealthData }) {
                     className="*:px-3 *:py-3 max-md:grid max-md:grid-cols-2 max-md:border-b max-md:border-line md:*:border-b md:*:border-line-quiet"
                   >
                     <th scope="row" className="min-w-0 break-words text-start max-md:col-span-2">
-                      {job.job === "clock" || job.job === "live" ? (
-                        jobs[job.job]
-                      ) : (
-                        <bdi>{job.job}</bdi>
-                      )}
+                      <JobName job={job.job} />
                     </th>
                     <td className="type-number min-w-0 break-words">
                       <span

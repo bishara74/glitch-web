@@ -183,3 +183,7 @@ One or two lines each, newest last.
 - 2026-12-24 · T-027: the fake ggLeap can lose a call before it arrives (`latency` with `lost`), change or drop a booking without checks (`change-booking`) and list all (`list-bookings`).
 - 2026-12-24 · T-027: before a booking of a console is created, ggLeap's list is read, because we know of no check on its side. Somebody else's booking there makes ours `failed`; when the list can't be read, ours waits. Two bookings made within the same second can still both land, and then a conflict is written.
 - 2026-12-24 · T-027: our code counts only at the start of ggLeap's Name, where we write it. After it comes the customer's name, which can be anything.
+- 2026-12-24 · T-025: "nothing free" is, on desktop, a button in the panel's empty box that moves the keyboard to the first start with a free station ("try another time"); on phones it stays the line "try another day", the only thing they can change until T-026. With no such start the panel has the line too.
+- 2026-12-24 · T-025: with nothing picked, start times and lengths are judged without the racing seat unless Racing is on, as it has its own rules.
+- 2026-12-24 · T-025: T-026 takes the start times and lengths from `timeChoices` (`times.ts`) and "nothing free" from `isNothingFree` (`availability.ts`).
+- 2026-12-24 · Left by T-025 for T-030: `station_busy` carries no hold key, so a browser shows its own hold as booked, though `book_stations` lets that key through.

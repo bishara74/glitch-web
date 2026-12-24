@@ -16,6 +16,8 @@ const words = {
     remove: (label: string) => `شيل المحطة ${label}`,
     longer: "أكثر",
     days: /يوم الحجز:/,
+    station: (label: string) => new RegExp(`^محطة ${label}،`),
+    full: "ولا محطة فاضية بهالوقت. جرّب وقت ثاني",
   },
   en: {
     panel: "Your booking",
@@ -26,6 +28,8 @@ const words = {
     remove: (label: string) => `Remove station ${label}`,
     longer: "Longer",
     days: /Booking day:/,
+    station: (label: string) => new RegExp(`^Station ${label},`),
+    full: "Nothing free at this time. Try another time",
   },
 };
 
@@ -101,6 +105,38 @@ for (const locale of ["ar", "en"] as const) {
       await expect(aside.getByRole("status").filter({ hasText: t.soon })).toBeVisible();
     });
 
+    test("strikes a start for a picked station and stops + before a taken range", async ({
+      page,
+    }) => {
+      // 01 is booked from 20:00 to 22:00, and every station from 19:00 to 20:00.
+      await open(page, locale, "desk=1&d=pc&t=regular&booked=01");
+      const aside = panel(page, t.panel);
+      const nine = aside.getByRole("button", { name: "21:00", exact: true });
+      await expect(nine).toBeEnabled();
+      await page.getByRole("button", { name: t.station("01") }).click();
+      await expect(aside.getByRole("button", { name: t.taken("21:00") })).toBeDisabled();
+      await expect(nine).toHaveCount(0);
+
+      const longer = aside.getByRole("button", { name: t.longer });
+      await longer.click();
+      await longer.click();
+      // From 16:00 three hours reach 19:00, where the taken range starts.
+      await expect.poll(() => address(page).get("len")).toBe("180");
+      await expect(longer).toHaveAttribute("aria-disabled", "true");
+    });
+
+    test("sends the keyboard to the start times when nothing lit is free", async ({ page }) => {
+      const booked = "booked=01,02,05,06,07,08,10,13,14";
+      await open(page, locale, `desk=1&d=pc&t=regular&at=20:00&${booked}`);
+      const aside = panel(page, t.panel);
+      await aside.getByRole("button", { name: t.full }).focus();
+      await page.keyboard.press("Enter");
+      const first = aside.getByRole("button", { name: "16:00", exact: true });
+      await expect(first).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(aside.getByRole("button", { name: t.full })).toHaveCount(0);
+    });
+
     test("removes a picked station and keeps the keyboard", async ({ page }) => {
       await open(page, locale);
       const aside = panel(page, t.panel);
@@ -165,6 +201,7 @@ for (const locale of ["ar", "en"] as const) {
       picked,
       "desk=1&d=ps5&t=vip",
       "desk=race&d=race&s=R1",
+      "desk=1&d=pc&t=regular&at=20:00&booked=01,02,05,06,07,08,10,13,14",
       "desk=1&day=2026-11-22&off=1&stale=3",
     ]) {
       test(`?${query} passes axe and keeps its words at 200% text`, async ({ page }) => {

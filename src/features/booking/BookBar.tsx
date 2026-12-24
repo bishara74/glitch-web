@@ -36,7 +36,9 @@ export function BookBar(props: BookBarProps) {
             </p>
             {/* In a row it holds one line's room, and a second line runs into the space below:
                 the button and the title stay where the design has them. */}
-            <p className="type-picks text-ink-muted @min-[21rem]:h-5">{line}</p>
+            <p aria-live="polite" className="type-picks text-ink-muted @min-[21rem]:h-5">
+              {line}
+            </p>
           </div>
           {bookingEnabled ? (
             <Button
