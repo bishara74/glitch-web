@@ -40,6 +40,9 @@ export interface SourceStation {
   tvFill: string;
   disabled: boolean;
   hasStatus: boolean;
+  /** "gl-on" while the screen powers on, with its delay in `fx`. */
+  fxCls: string;
+  fx: string;
   status: string;
   pillStyle: string;
 }

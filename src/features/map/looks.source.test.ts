@@ -54,6 +54,8 @@ describe.each(cases)("$device $tier, day $day, picks $withPicks", (settings) => 
       isDimmed: opacity(station.style) === dimmed,
       beam: beams[station.beamOp],
       isGlowing: station.style.includes("drop-shadow"),
+      powerDelayMs:
+        station.fxCls === "gl-on" ? parseInt(station.fx.split(": ")[1] ?? "", 10) : null,
       hasTag: Boolean(station.hasStatus),
     }));
     expect(ours).toEqual(theirs);

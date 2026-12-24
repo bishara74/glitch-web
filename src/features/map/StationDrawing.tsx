@@ -17,7 +17,8 @@ export function StationDrawing({ glyph, beam, isHatched }: StationDrawingProps) 
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
       {glyph.desk && <Rect box={glyph.desk} className="map-desk" />}
-      {beam && <polygon points={glyph.beam} className="map-beam" data-beam={beam} />}
+      {/* Always there, unseen until a pick: so a pick does not start the power-on again. */}
+      <polygon points={glyph.beam} className="map-beam" data-beam={beam ?? undefined} />
       <Rect box={glyph.screen} className="map-screen" />
       {glyph.frame.map((box, index) => (
         <Rect key={index} box={box} className="map-frame" />
