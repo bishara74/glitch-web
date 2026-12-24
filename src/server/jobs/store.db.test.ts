@@ -125,6 +125,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
       await admin.query(
         "update public.gg_sync_state set last_run_at = now() - interval '1 minute'",
       );
+      await admin.query("delete from private.gg_calls");
       // Due also while the center is closed, whatever time it is now.
       await admin.query("update public.map_status set live_at = now() - interval '1 hour'");
       return (await post()).json() as Promise<unknown>;
