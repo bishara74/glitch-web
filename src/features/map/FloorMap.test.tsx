@@ -169,6 +169,15 @@ describe("the tag of an occupied room", () => {
     expect([...container.querySelectorAll(".map-tag")][1]?.textContent).toBe("Booked 21:00–23:00");
   });
 
+  it("tells when a room is free again by that clock too", () => {
+    const until = "2026-11-19T21:00:00+02:00";
+    const states = { ...sampleStates(0), "ps-7": { kind: "playing" as const, until } };
+    const { container } = show("en", { states, clock: { utcOffsetMinutes: 180 } });
+    expect([...container.querySelectorAll(".map-tag")][1]?.textContent).toBe(
+      "Playing · free at 22:00",
+    );
+  });
+
   it("is missing in a free room and on every other station", () => {
     const { container } = show("en");
     expect(container.querySelectorAll(".map-tag")).toHaveLength(1);

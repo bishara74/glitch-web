@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type { StationId } from "@/features/map/geometry";
+import { stations, type StationId } from "@/features/map/geometry";
 import type { MapSnapshot } from "@/features/map/snapshot";
 import { clockTime, type Day } from "@/lib/time";
 import { judged, lengthAt, longestFree, startChoices, timeChoices, type Question } from "./times";
@@ -169,5 +169,17 @@ describe("the time controls", () => {
     expect(judged([], { device: null, tier: null }).ids).not.toContain("race-1");
     expect(judged([], { device: null, tier: "regular" }).ids).not.toContain("race-1");
     expect(judged([], { device: "race", tier: null }).ids).toEqual(["race-1"]);
+  });
+});
+
+describe("a filter with nothing picked", () => {
+  it("strikes a start when only the lit stations are busy", () => {
+    // Every VIP room, taken from the map itself, not from the code under test.
+    const vip = stations
+      .filter(({ zone }) => zone.includes("vip"))
+      .map(({ id }) => busy(id, "18:00", "19:00"));
+    const lit = judged([], { device: null, tier: "vip" });
+    const asked = { ...question([], vip, { now: "11:00" }), stations: lit };
+    expect(off(asked, 60)).toEqual(["18:00"]);
   });
 });

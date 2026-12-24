@@ -69,10 +69,10 @@ function snapshot(busy: MapSnapshot["busy"]): MapSnapshot {
 /** A clock time of the night of Thursday 19 November in Bethlehem. */
 const night = (time: string, day = 19) => new Date(`2026-11-${day}T${time}:00+02:00`);
 
-const view = (now: Date, busy: MapSnapshot["busy"] = []) => (
+const view = (now: Date, busy: MapSnapshot["busy"] = [], shown = snapshot(busy)) => (
   <NextIntlClientProvider locale="en" messages={messages}>
     <BookView
-      snapshot={snapshot(busy)}
+      snapshot={shown}
       now={now}
       isStale={false}
       staleMinutes={0}
@@ -214,5 +214,36 @@ describe("the window the map answers for", () => {
     cleanup();
     open("?s=20", evening);
     expect(panel().textContent).not.toContain(messages.details.controllers);
+  });
+});
+
+describe("the owner's clock override", () => {
+  it("tells the room tags and the start chips", () => {
+    // The center's clock runs an hour ahead of the zone data's: 19:45 there reads 20:45.
+    const changed = snapshot([
+      {
+        id: "ps-7",
+        stationId: "ps-7",
+        from: night("20:00").toISOString(),
+        to: night("22:00").toISOString(),
+      },
+    ]);
+    changed.schedule.utcOffsetMinutes = 180;
+    replace(null, "", "/book?d=ps5&t=vip");
+    const { container } = render(view(night("19:45"), [], changed));
+    const tags = [...container.querySelectorAll(".map-tag")].map((tag) => tag.textContent);
+    expect(tags).toContain("Booked 21:00–23:00");
+    expect(screen.getByRole("button", { name: "21:00" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /^11:00/ })).toBeNull();
+  });
+});
+
+describe("what a screen reader is told when it changes", () => {
+  it("is the panel's empty box and both lines of the phone's bar", () => {
+    open("?d=pc", night("19:45"));
+    const live = (element: Element | null) => element?.getAttribute("aria-live");
+    expect(live(screen.getByText(messages.book.panelEmpty))).toBe("polite");
+    expect(live(document.querySelector("[data-book-bar] .type-picks"))).toBe("polite");
+    expect(live(document.querySelector("[data-book-bar] .type-text-strong"))).toBe("polite");
   });
 });
