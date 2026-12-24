@@ -12,7 +12,9 @@ export interface SiteLink {
  * margin takes back makes each word a 44px target without moving it.
  */
 export function SiteLinks({ links }: { links: SiteLink[] }) {
-  const path = usePathname();
+  const pathname = usePathname();
+  // The booking page is both the home page and `/book`.
+  const path = pathname === "/book" ? "/" : pathname;
   return links.map(({ href, label }) => (
     <Link
       key={href}

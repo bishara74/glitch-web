@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { BookScreen } from "@/features/booking/BookScreen";
 import { BookView } from "@/features/booking/BookView";
 import { closedOnLiveSite, isLiveSite } from "../closedOnLiveSite";
-import { sampleNow, sampleOptions, sampleSnapshot } from "./sample";
+import { sampleOptions, sampleSnapshot, sampleTime } from "./sample";
 
 export function generateMetadata(): Metadata {
   return isLiveSite() ? {} : { title: "GLITCH booking sample" };
@@ -13,7 +13,8 @@ type Address = Record<string, string | string[] | undefined>;
 
 /**
  * The booking page with the sample data of the approved pictures and no database, as in
- * /ar/dev/book?d=pc&t=vip&s=20,21,22. ?off=1, ?stale=3 and ?booked=01,02 show other states.
+ * /ar/dev/book?d=pc&t=vip&s=20,21,22. ?off=1, ?stale=3 and ?booked=01,02 show other states, and
+ * ?desk=1 the desktop pictures' times.
  */
 export default function BookSamplePage({ searchParams }: { searchParams: Promise<Address> }) {
   closedOnLiveSite();
@@ -27,7 +28,7 @@ async function Sample(props: { heading: ReactNode; searchParams: Promise<Address
   return (
     <BookView
       snapshot={sampleSnapshot(options)}
-      now={sampleNow}
+      now={sampleTime(options.desk)}
       isStale={options.stale > 0}
       staleMinutes={options.stale}
       isOffline={false}

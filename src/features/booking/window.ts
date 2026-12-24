@@ -21,8 +21,20 @@ export function listedDays(context: SlotContext): Day[] {
   return days.length > 0 ? days : [businessDay(context.now, context.schedule)];
 }
 
-export function readDay(value: string | null, days: readonly Day[]): Day {
-  return days.find((day) => day === value) ?? days[0] ?? (value as Day);
+/**
+ * The day of a page whose address names none: today, or once today has no start left (late at night,
+ * or closed) the next day that has one.
+ */
+export function unnamedDay(context: SlotContext): Day {
+  const next = defaultWindow(context);
+  return next
+    ? businessDay(next.start, context.schedule)
+    : businessDay(context.now, context.schedule);
+}
+
+/** The day the page shows: the one in the address if the list has it, which may have nothing left. */
+export function readDay(value: string | null, days: readonly Day[], unnamed: Day): Day {
+  return days.find((day) => day === value) ?? unnamed;
 }
 
 export interface ReferenceWindow {
@@ -53,22 +65,34 @@ export function referenceWindow(
   const open = startTimes(day, context).filter((each) => each.open);
   const asked = open.find(({ start }) => clockTime(start, context.schedule) === at);
   const first = asked ?? open[0];
-  if (!first) {
-    // Late in the night today has no start left: the map moves on to the next one there is.
-    const isToday = day === listedDays(context)[0];
-    return { window: isToday ? defaultWindow(context) : null, isCustom: isToday };
-  }
+  if (!first) return { window: null, isCustom: false };
   const length = lengthFrom(len, first.start, day, context);
   const end = new Date(first.start.getTime() + (length ?? context.rules.minMinutes) * minute);
   return { window: { start: first.start, end }, isCustom: Boolean(asked) || length !== null };
 }
 
-/** The query of `search` with the day replaced and the selection cleared, "?" included. */
-export function writeDay(search: string, day: Day, today: Day): string {
+/**
+ * The query of `search` with the day replaced and the selection cleared, "?" included. Today goes
+ * unsaid only while a page without a day shows it: a picked day is otherwise written and kept.
+ */
+export function writeDay(search: string, day: Day, today: Day, unnamed: Day = today): string {
   const query = new URLSearchParams(search);
-  if (day === today) query.delete("day");
+  if (day === today && unnamed === today) query.delete("day");
   else query.set("day", day);
   query.delete("s");
+  return asSearch(query);
+}
+
+/** The query of `search` with the start and the length replaced, "?" included. */
+export function writeTime(search: string, at: string, minutes: number): string {
+  const query = new URLSearchParams(search);
+  query.set("at", at);
+  query.set("len", String(minutes));
+  return asSearch(query);
+}
+
+/** Commas and colons may stand as they are in a query, and read better: at=20:00. */
+function asSearch(query: URLSearchParams): string {
   const text = query.toString().replaceAll("%2C", ",").replaceAll("%3A", ":");
   return text && `?${text}`;
 }

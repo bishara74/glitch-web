@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule } from "@/lib/time";
 import type { BookingRules } from "./rules";
-import { listedDays, readDay, referenceWindow, writeDay } from "./window";
+import { listedDays, readDay, referenceWindow, unnamedDay, writeDay } from "./window";
 
 const schedule: Schedule = {
   hours: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
@@ -40,7 +40,25 @@ describe("the day in the address", () => {
   });
 
   it.each([null, "", "2026-11-18", "2026-11-26", "tomorrow"])("reads %s as today", (value) => {
-    expect(readDay(value, days)).toBe("2026-11-19");
+    expect(readDay(value, days, "2026-11-19")).toBe("2026-11-19");
+  });
+
+  it("is today while today has a start, then the next day that has one", () => {
+    expect(unnamedDay(context)).toBe("2026-11-19");
+    // 01:00 on the 20th still belongs to the 19th, whose last start has gone.
+    const late = { ...context, now: new Date("2026-11-20T01:00:00+02:00") };
+    expect(unnamedDay(late)).toBe("2026-11-20");
+    // The 21st is closed.
+    expect(unnamedDay({ ...context, now: new Date("2026-11-21T15:00:00+02:00") })).toBe(
+      "2026-11-22",
+    );
+  });
+
+  it("writes today while a page without a day would show another", () => {
+    expect(writeDay("?d=pc", "2026-11-19", "2026-11-19", "2026-11-20")).toBe(
+      "?d=pc&day=2026-11-19",
+    );
+    expect(writeDay("", "2026-11-20", "2026-11-19", "2026-11-20")).toBe("?day=2026-11-20");
   });
 
   it("is written without today, and clears the selection", () => {
@@ -86,9 +104,7 @@ describe("the reference window", () => {
     });
   });
 
-  it("moves on to the next opening when tonight has no start left", () => {
-    const { window, isCustom } = referenceWindow("2026-11-18", at("01:30"), null, null);
-    expect(window?.start.toISOString()).toBe("2026-11-19T10:00:00.000Z");
-    expect(isCustom).toBe(true);
+  it("has none once the last start of the day has gone", () => {
+    expect(referenceWindow("2026-11-18", at("01:30"), "21:00", null).window).toBeNull();
   });
 });

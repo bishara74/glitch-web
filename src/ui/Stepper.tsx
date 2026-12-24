@@ -13,19 +13,22 @@ interface StepperProps {
   step?: number;
   lessLabel: string;
   moreLabel: string;
+  /** "−" looks as usual at the shortest, as the booking panel draws it. It still does nothing. */
+  plainAtMin?: boolean;
   onChange: (value: number) => void;
 }
 
 interface StepButtonProps {
   label: string;
   atLimit: boolean;
+  isPlain?: boolean;
   onPress: () => void;
   children: ReactNode;
 }
 
 /* At the limit it stays in the tab order: a button that vanishes from under a finger or a
    keyboard leaves its reader nowhere. */
-function StepButton({ label, atLimit, onPress, children }: StepButtonProps) {
+function StepButton({ label, atLimit, isPlain, onPress, children }: StepButtonProps) {
   return (
     <button
       type="button"
@@ -35,7 +38,7 @@ function StepButton({ label, atLimit, onPress, children }: StepButtonProps) {
         if (!atLimit) onPress();
       }}
       className={`type-step edge grid size-11 flex-none place-items-center lg:type-step-lg ${
-        atLimit
+        atLimit && !isPlain
           ? "bg-transparent text-line"
           : "press cursor-pointer bg-surface text-ink hover:bg-line-quiet"
       }`}
@@ -58,6 +61,7 @@ export function Stepper(props: StepperProps) {
       <StepButton
         label={props.lessLabel}
         atLimit={value <= min}
+        isPlain={props.plainAtMin}
         onPress={() => change(value - step)}
       >
         −

@@ -13,13 +13,16 @@ const unavailable =
   "bg-[repeating-linear-gradient(135deg,var(--color-line-quiet)_0_2px,transparent_2px_7px)] text-ink-muted line-through inset-ring inset-ring-metal";
 
 /** A time, a number of controllers. The chosen one is white: amber is for stations. */
-export function Chip({ pressed, taken = false, className = "", ...rest }: ChipProps) {
+export function Chip({ pressed, taken = false, className = "", onClick, ...rest }: ChipProps) {
   return (
     <button
       type="button"
       {...rest}
       aria-pressed={pressed}
-      disabled={taken}
+      // Not `disabled`: a time can pass while the keyboard is on it, and focus has to stay.
+      aria-disabled={taken || undefined}
+      tabIndex={taken ? -1 : undefined}
+      onClick={taken ? undefined : onClick}
       className={`type-choice selectable edge grid min-h-12 min-w-11 place-items-center px-1 py-1.5 lg:type-choice-lg ${
         taken ? unavailable : pressed ? chosen : free
       } ${className}`}
