@@ -37,7 +37,17 @@ export function aSnapshot(over: Partial<MapSnapshot> = {}): MapSnapshot {
       maxStations: 10,
       bookingEnabled: true,
     },
-    schedule: { hours: [], closures: [], utcOffsetMinutes: null },
+    // Open at `epoch`, which is 20:00 in Bethlehem.
+    schedule: {
+      hours: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+        weekday,
+        opens: "12:00",
+        closes: "02:00",
+        closed: false,
+      })),
+      closures: [],
+      utcOffsetMinutes: null,
+    },
     ...over,
   };
 }

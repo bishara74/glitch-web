@@ -32,7 +32,7 @@ export function createStationFeed(initial: MapSnapshot) {
   const at = (now: number): FeedState => ({
     snapshot: feed.view,
     now: new Date(now),
-    ...staleness(feed.view.liveAt, now),
+    ...staleness(feed.view.liveAt, now, feed.view.schedule),
   });
   let state = at(Date.parse(initial.readAt));
 

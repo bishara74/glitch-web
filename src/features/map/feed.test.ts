@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { Schedule } from "@/lib/time";
 import type { MapChange } from "./changes";
-import { applyChange, startFeed, staleness, withChange, withSnapshot } from "./feed";
+import { applyChange, liveJob, startFeed, staleness, withChange, withSnapshot } from "./feed";
 import { aChange, aRange, aSnapshot, at } from "./feedTesting";
 
 const playing = { state: "playing" as const, busyUntil: null };
@@ -86,16 +88,72 @@ describe("the order of changes and snapshots", () => {
 });
 
 describe("staleness", () => {
-  const liveAt = at(0);
-  const after = (seconds: number) => staleness(liveAt, Date.parse(at(seconds)));
+  /* Open 12:00 to 02:00, two hours ahead of UTC: the live job counts 09:30 to 00:30 UTC as open. */
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+    weekday,
+    opens: "12:00",
+    closes: "02:00",
+    closed: false,
+  }));
+  const schedule = { hours, closures: [], utcOffsetMinutes: 120 };
 
-  it("is stale from 2 minutes on", () => {
-    expect(after(119)).toEqual({ isStale: false, staleMinutes: 0 });
-    expect(after(120)).toEqual({ isStale: true, staleMinutes: 2 });
-    expect(after(239)).toEqual({ isStale: true, staleMinutes: 3 });
+  /** What the map says at `now` (UTC) about a sync that is `seconds` old. */
+  function aged(now: string, seconds: number, given: Schedule = schedule) {
+    const time = Date.parse(now);
+    return staleness(new Date(time - seconds * 1000).toISOString(), time, given);
+  }
+  const fresh = { isStale: false, staleMinutes: 0 };
+  const stale = (minutes: number) => ({ isStale: true, staleMinutes: minutes });
+
+  it("is stale from 2 minutes on while the center is open", () => {
+    expect(aged("2026-11-19T18:00:00Z", 119)).toEqual(fresh);
+    expect(aged("2026-11-19T18:00:00Z", 120)).toEqual(stale(2));
+    expect(aged("2026-11-19T18:00:00Z", 239)).toEqual(stale(3));
+  });
+
+  it("is stale from 7 minutes on while it is closed, when the job may wait 5", () => {
+    expect(aged("2026-11-19T05:00:00Z", 315)).toEqual(fresh);
+    expect(aged("2026-11-19T05:00:00Z", 419)).toEqual(fresh);
+    expect(aged("2026-11-19T05:00:00Z", 420)).toEqual(stale(7));
+  });
+
+  it("gives the job 2 minutes to catch up when the margin before opening begins", () => {
+    expect(aged("2026-11-19T09:29:59Z", 300)).toEqual(fresh);
+    expect(aged("2026-11-19T09:30:00Z", 300)).toEqual(fresh);
+    expect(aged("2026-11-19T09:31:59Z", 300)).toEqual(fresh);
+    expect(aged("2026-11-19T09:32:00Z", 120)).toEqual(stale(2));
+    expect(aged("2026-11-19T09:31:00Z", 420)).toEqual(stale(7));
+  });
+
+  it("allows 7 minutes as soon as the margin after closing ends", () => {
+    expect(aged("2026-11-20T00:29:59Z", 180)).toEqual(stale(3));
+    expect(aged("2026-11-20T00:30:00Z", 180)).toEqual(fresh);
+  });
+
+  it("is still open after midnight", () => {
+    // 00:05 on Friday in Bethlehem, in Thursday's opening hours.
+    expect(aged("2026-11-19T22:05:00Z", 180)).toEqual(stale(3));
+  });
+
+  it("is closed all of a closed day, but not in the last hours of the day before", () => {
+    const closed = { ...schedule, closures: ["2026-11-19" as const] };
+    expect(aged("2026-11-19T18:00:00Z", 180, closed)).toEqual(fresh);
+    expect(aged("2026-11-19T18:00:00Z", 420, closed)).toEqual(stale(7));
+    // 00:30 on the closed day: Wednesday evening is still on.
+    expect(aged("2026-11-18T22:30:00Z", 180, closed)).toEqual(stale(3));
   });
 
   it("is stale without any sync, with no minutes to name", () => {
-    expect(staleness(null, Date.parse(at(0)))).toEqual({ isStale: true, staleMinutes: 0 });
+    expect(staleness(null, Date.parse(at(0)), schedule)).toEqual({
+      isStale: true,
+      staleMinutes: 0,
+    });
+  });
+
+  it("counts the same margin and wait as the live job", () => {
+    const job = readFileSync("src/server/jobs/syncLive.ts", "utf8");
+    expect(job).toContain(`const MARGIN = ${liveJob.marginMinutes};`);
+    expect(job).toContain(`const WHILE_CLOSED = ${liveJob.whileClosedMinutes} * 60 * SECOND;`);
+    expect(job).toContain("isOpen(at, schedule, MARGIN)");
   });
 });

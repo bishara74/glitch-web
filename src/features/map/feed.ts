@@ -6,6 +6,7 @@
  * than a change that has already arrived. So the newest change of each entry is kept and put over
  * every snapshot that was read before it.
  */
+import { isOpen, type Schedule } from "@/lib/time";
 import type { MapChange } from "./changes";
 import type { MapSnapshot } from "./snapshot";
 
@@ -85,12 +86,29 @@ export function withSnapshot(feed: Feed, base: MapSnapshot): Feed {
   return { base, changes, view: [...changes.values()].reduce(applyChange, base) };
 }
 
-const staleAfter = 2 * 60_000;
+/**
+ * How the live job reads ggLeap (src/server/jobs/syncLive.ts, which a test holds these against):
+ * every 30 seconds while the center is open, with this margin before and after, and otherwise it
+ * may wait this long.
+ */
+export const liveJob = { marginMinutes: 30, whileClosedMinutes: 5 };
 
-/** Stale when ggLeap told us nothing for 2 minutes. `staleMinutes` is 0 when there is none to name. */
-export function staleness(liveAt: string | null, now: number) {
+const minute = 60_000;
+/** Older than the sync should be: the two limits, and the time the job gets to catch up. */
+const staleWhileOpen = 2 * minute;
+const staleWhileClosed = (liveJob.whileClosedMinutes + 2) * minute;
+
+/** Whether the job has been reading every 30 seconds for long enough to be held to it. */
+function readsOften(now: number, schedule: Schedule): boolean {
+  return [now, now - staleWhileOpen].every((time) =>
+    isOpen(new Date(time), schedule, liveJob.marginMinutes),
+  );
+}
+
+/** `staleMinutes` is 0 when the map is not stale, and when there is no sync to count from. */
+export function staleness(liveAt: string | null, now: number, schedule: Schedule) {
   if (liveAt === null) return { isStale: true, staleMinutes: 0 };
   const age = now - Date.parse(liveAt);
-  const isStale = age >= staleAfter;
-  return { isStale, staleMinutes: isStale ? Math.floor(age / 60_000) : 0 };
+  const isStale = age >= staleWhileClosed || (age >= staleWhileOpen && readsOften(now, schedule));
+  return { isStale, staleMinutes: isStale ? Math.floor(age / minute) : 0 };
 }
