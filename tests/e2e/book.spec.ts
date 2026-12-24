@@ -110,7 +110,7 @@ for (const { name, locale, size } of views) {
 
     test("puts the button under the summary on a narrow phone only", async ({ page }) => {
       await open(page, locale, "d=pc&t=regular&s=01");
-      const line = await page.getByText(/^01/).boundingBox();
+      const line = await page.locator("[data-book-bar] p", { hasText: /^01/ }).boundingBox();
       const button = await main(page, t.next).boundingBox();
       const isUnder = (button?.y ?? 0) >= (line?.y ?? 0) + (line?.height ?? 0);
       expect(isUnder).toBe(size.width < 360);

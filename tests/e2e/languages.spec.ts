@@ -40,7 +40,8 @@ for (const { locale, dir, other, home, missing } of languages) {
       expect((await page.goto(`/${locale}`))?.status()).toBe(200);
       await expectLanguage(page, locale, dir);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(home.title);
-      await expect(page.getByText(home.intro)).toBeVisible();
+      // While the page streams, the loading screen's copy of the line is still in the document.
+      await expect(page.getByText(home.intro).filter({ visible: true })).toBeVisible();
       await expect(page).toHaveTitle(/GLITCH/);
       const bars = page.locator('meta[name="theme-color"]');
       await expect(bars).toHaveAttribute("content", "#0E1416");
