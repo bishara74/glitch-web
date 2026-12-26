@@ -72,6 +72,11 @@ export const customerEndpoints = {
       ({ uuid, username, email }) =>
         uuid === input.Uuid || same(username, input.Username) || same(email, input.Email),
     );
+    // Seen at the real ggLeap: a 400 for an unknown Username. Its body is a guess.
+    if (!user && input.Username && !input.Uuid) {
+      throw invalid("Username", "The user was not found");
+    }
+    // GUESS (S9): an unknown Uuid or Email is a 200 without User.
     if (!user) return {};
     const answer = {
       ...describeUser(user),

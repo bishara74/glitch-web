@@ -58,7 +58,11 @@ const samples: {
     const TransactionUuid = Transactions[0]?.TransactionUuid ?? "";
     return { TransactionUuid, Cart: { balance: 1 }, PartialRefundAmounts: {} };
   },
-  "activity-logs/search": () => ({ "Actions[]": ["AdjustCoins"], "UserUuids[]": ["u"] }),
+  "activity-logs/search": () => ({
+    "Actions[]": ["AdjustCoins"],
+    "UserUuids[]": ["u"],
+    TimeFrameType: "Last7Days",
+  }),
   "leaderboards/coins": () => ({ PageSize: 10, PeriodOffset: -1 }),
   "sessions/get-user-sessions": () => ({ UserUuid: fakeIds.testUser }),
   "coins/all-balances": () => ({}),
@@ -87,6 +91,19 @@ describe("every endpoint", () => {
     const { send } = await startFake();
     const typo = { Booking: { ...booking, Consoles: [fakeIds.console(1)] } };
     expect((await send("bookings/create", typo)).status).toBe(400);
+  });
+
+  it("refuses a search of the activity log without a time frame, as the real ggLeap does", async () => {
+    const { send } = await startFake();
+    const search = { "Actions[]": ["AdjustCoins" as const], Limit: 50 };
+    // @ts-expect-error -- our own code cannot send this form
+    const refused = await send("activity-logs/search", search);
+    expect(refused.status).toBe(400);
+    expect((await errorOf(refused)).ValidationFailures).toMatchObject([
+      { PropertyName: "TimeFrameType" },
+    ]);
+    const good = await send("activity-logs/search", { ...search, TimeFrameType: "Last7Days" });
+    expect(good.status).toBe(200);
   });
 
   it("refuses a body that is not sent as JSON", async () => {

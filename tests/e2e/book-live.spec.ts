@@ -101,7 +101,13 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
   });
 
   test("takes a station out of a selection when somebody else books it", async ({ browser }) => {
-    const page = await visit(browser);
+    let firstRead: Promise<unknown> | undefined;
+    const page = await visit(browser, async (page) => {
+      // The feed asks for the map once the page has hydrated; before that, a click does nothing.
+      firstRead = page.waitForRequest("**/api/map/state", { timeout: 10_000 });
+      firstRead.catch(() => {}); // The await below reports it, also if the visit fails first.
+    });
+    await firstRead;
     await seat(page, second.label, "free").click();
     await expect(page.getByText("1 station picked").filter({ visible: true })).toBeVisible();
     await page.waitForTimeout(3000);
@@ -138,11 +144,16 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
 
   test("says when the map is old and when the line is gone", async ({ browser }) => {
     await queryStack("update public.map_status set live_at = now()", []);
+    let firstRead: Promise<unknown> | undefined;
     const page = await visit(browser, async (page) => {
+      // The feed asks for the map once its timers run; before that, moving the clock does nothing.
+      firstRead = page.waitForRequest("**/api/map/state", { timeout: 10_000 });
+      firstRead.catch(() => {}); // The await below reports it, also if the visit fails first.
       await page.clock.install();
       await page.routeWebSocket(/\/realtime\//, (socket) => void socket.close());
       await page.route("**/api/map/state", (route) => route.abort());
     });
+    await firstRead;
     await page.clock.runFor("08:00");
     await expect(
       page

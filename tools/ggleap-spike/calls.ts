@@ -1,5 +1,10 @@
 import type { Call, CallableEndpoint, CallOptions } from "../../src/server/ggleap/client";
-import { refusedByUs, type GgleapError, type GgleapResult } from "../../src/server/ggleap/errors";
+import {
+  refusedByUs,
+  unknownUsername,
+  type GgleapError,
+  type GgleapResult,
+} from "../../src/server/ggleap/errors";
 import {
   endpoints,
   type EndpointName,
@@ -81,5 +86,10 @@ export function createCalls({ call, gate, now, sleep, print, signal }: Options):
       await sleep(Math.max(wait, 0) + 200);
     }
   }
-  return { read: patient, write: patient } as Calls;
+  async function read<N extends CallableEndpoint>(endpoint: N, input: GgLeapRequest<N>) {
+    const answer = await patient(endpoint, input);
+    if (endpoint !== "users/user-details") return answer;
+    return unknownUsername(input as GgLeapRequest<"users/user-details">, answer);
+  }
+  return { read, write: patient } as Calls;
 }

@@ -28,8 +28,9 @@ export function readMigration(name: string): Promise<string> {
   return readFile(join(migrationsFolder, name), "utf8");
 }
 
-async function readMigrations(): Promise<string[]> {
-  const names = (await readdir(migrationsFolder)).filter((name) => name.endsWith(".sql")).sort();
+async function readMigrations(last?: string): Promise<string[]> {
+  const all = (await readdir(migrationsFolder)).filter((name) => name.endsWith(".sql")).sort();
+  const names = last === undefined ? all : all.filter((name) => name <= last);
   return Promise.all(names.map(readMigration));
 }
 
@@ -41,13 +42,13 @@ export function withoutSupabaseExtensions(sql: string): string {
   );
 }
 
-/** A new in-process Postgres with the stand-in, every migration and the seed. */
-export async function openPglite(): Promise<Driver> {
+/** A new in-process Postgres with the stand-in, every migration (or those up to `last`) and the seed. */
+export async function openPglite(last?: string): Promise<Driver> {
   // A migration that needs an extension: add it here, from "@electric-sql/pglite/contrib/...".
   const db = await PGlite.create({ extensions: { btree_gist } });
   const standIn = join(process.cwd(), "src/server/db/testing/supabase-stand-in.sql");
   await db.exec(await readFile(standIn, "utf8"));
-  for (const migration of await readMigrations()) {
+  for (const migration of await readMigrations(last)) {
     await db.exec(withoutSupabaseExtensions(migration));
   }
   await db.exec(await readSeed());
