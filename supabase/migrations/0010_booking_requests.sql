@@ -137,6 +137,22 @@ drop index public.bookings_open_by_phone_idx;
 create index bookings_open_by_phone_idx on public.bookings (customer_phone, ends_at)
   where status in ('requested', 'pending_sync', 'confirmed', 'checked_in');
 
+-- Who of the staff it was is nothing for a customer, who shares the role `authenticated` with them.
+revoke select on public.bookings from authenticated;
+grant select (
+  id, code, profile_id, customer_name, customer_phone, device, station_ids, status, starts_at, ends_at,
+  controllers, whole_room_zone_id, source, ggleap_booking_uuid, idempotency_key, request_hash,
+  estimated_total_ils, checked_in_at, cancelled_at, cancelled_by, cancel_reason, created_at, updated_at,
+  confirmed_at, ggleap_missing_since, ggleap_misses, request_expires_at, decided_at, refusal_reason,
+  confirmed_in_ggleap
+) on public.bookings to authenticated;
+
+-- Whether a create went out since staff said yes, so that a copy in ggLeap may be ours. A look alone
+-- does not count.
+alter table public.ggleap_outbox add column create_tried boolean not null default false;
+update public.ggleap_outbox o set create_tried = true
+where o.op = 'create_booking' and (o.attempts > 0 or o.status = 'sending');
+
 -- Whether it carries the code of a booking of ours. The code itself is not kept: it can be the first
 -- word of a name.
 alter table public.gg_bookings add column has_our_code boolean not null default false;
@@ -192,7 +208,7 @@ begin
     -- Staff say yes for the second time (`back_to_request`). An earlier try can still have landed, so
     -- this one counts as a second try, which looks first.
     on conflict (op, idempotency_key) do update
-    set status = 'queued', attempts = 1, next_attempt_at = least(now_at, new.decided_at),
+    set status = 'queued', attempts = 1, create_tried = false, next_attempt_at = least(now_at, new.decided_at),
         first_attempt_at = null, give_up_at = null, finished_at = null, last_error = null,
         payload = '{}';
     return null;
@@ -269,6 +285,8 @@ begin
     update public.ggleap_outbox o
     set status = 'sending', attempts = o.attempts + 1, claim = gen_random_uuid(),
         claimed_until = now_at + interval '45 seconds', last_attempt_at = now_at,
+        -- Nobody heard from the sender before this one, so it may have sent it.
+        create_tried = o.create_tried or (o.op = 'create_booking' and o.status = 'sending'),
         first_attempt_at = coalesce(o.first_attempt_at, now_at),
         -- Half an hour. When nobody came for it in time, that time was lost for looking and trying.
         give_up_at = greatest(
@@ -288,6 +306,14 @@ begin
     -- The first try and five more. After that, or once it has begun, only a last look.
     'look_first', c.attempts > 1,
     'look_only', c.attempts > 6 or b.starts_at <= now_at,
+    'create_tried', c.create_tried,
+    -- Copies with a code of ours that were deleted or over when we last heard of them. Those are staff's:
+    -- a copy of ours is taken over as soon as we hear of it.
+    'known_dead', (
+      select coalesce(jsonb_agg(g.uuid), '[]') from public.gg_bookings g
+      where g.has_our_code and g.state <> 'live'
+        and g.starts_at > b.starts_at - interval '1 day' and g.starts_at < b.ends_at
+    ),
     'ggleap_booking_uuid', coalesce((c.payload ->> 'ggleap_booking_uuid')::uuid, b.ggleap_booking_uuid),
     'code', b.code,
     'starts_at', b.starts_at,
@@ -407,7 +433,8 @@ as $$
   set starts_at = excluded.starts_at, ends_at = excluded.ends_at,
       device_uuids = excluded.device_uuids, user_uuid = excluded.user_uuid, state = excluded.state,
       metadata = excluded.metadata, raw = excluded.raw, has_our_code = excluded.has_our_code,
-      synced_at = excluded.synced_at;
+      synced_at = excluded.synced_at
+  where g.synced_at <= excluded.synced_at;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -477,7 +504,7 @@ begin
   -- It was sent before it went back to staff, and a try without an answer can still land.
   if p_booking.ggleap_booking_uuid is not null or exists (
     select from public.ggleap_outbox o
-    where o.booking_id = p_booking.id and o.op = 'create_booking' and o.attempts > 1
+    where o.booking_id = p_booking.id and o.op = 'create_booking' and o.attempts > 0
   ) then
     perform private.queue_delete(p_booking, null, 'Canceled', p_at);
   end if;
@@ -511,6 +538,35 @@ begin
 end;
 $$;
 
+-- Whether a request that ran out can still be what ggLeap has now: its seats there are ours, and free
+-- or held by that very booking. Not while a try of ours is still to be deleted there.
+create function private.can_come_back(p_id uuid, p_uuid uuid, p_at timestamptz)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select from public.gg_bookings g
+    where g.uuid = p_uuid and cardinality(g.device_uuids) > 0
+      and cardinality(g.device_uuids) = (
+        select count(*) from public.stations s where s.ggleap_device_uuid = any (g.device_uuids)
+      )
+      and not exists (
+        select from public.station_occupancy o join public.stations s on s.id = o.station_id
+        where s.ggleap_device_uuid = any (g.device_uuids)
+          and o.during && tstzrange(g.starts_at, g.ends_at)
+          and (o.expires_at is null or o.expires_at > p_at)
+          and not exists (
+            select from public.bookings k where k.id = o.booking_id and k.ggleap_booking_uuid = p_uuid
+          )
+      )
+  ) and not exists (
+    select from public.ggleap_outbox o
+    where o.booking_id = p_id and o.op = 'delete_booking' and o.status in ('queued', 'sending')
+  );
+$$;
+
 -- Staff entered it in ggLeap: that is their yes, and nothing is sent. If the sync took it for a booking
 -- of its own before, that copy goes. Without an actor its code said so.
 create function private.confirm_by_ggleap(
@@ -526,7 +582,8 @@ declare
   request public.bookings;
   confirmed public.bookings;
 begin
-  select * into strict request from public.bookings b where b.id = p_id and b.status = 'requested';
+  select * into strict request from public.bookings b
+  where b.id = p_id and b.status in ('requested', 'expired');
   delete from public.bookings b where b.ggleap_booking_uuid = p_uuid and b.source = 'ggleap';
   update public.bookings b
   set status = 'confirmed', ggleap_booking_uuid = p_uuid, confirmed_at = p_at, decided_at = p_at,
@@ -579,6 +636,8 @@ declare
   waits constant integer[] := '{5, 15, 45, 120, 300}';
   result constant text := p_result ->> 'kind';
   not_sent constant boolean := coalesce((p_result ->> 'not_sent')::boolean, false);
+  -- It only looked, or was held back.
+  no_create constant boolean := not_sent or coalesce((p_result ->> 'no_create')::boolean, false);
   task public.ggleap_outbox;
   booking public.bookings;
   now_at timestamptz;
@@ -696,6 +755,7 @@ begin
 
   update public.ggleap_outbox o
   set status = next_status, attempts = tries, claim = null, claimed_until = null,
+      create_tried = o.create_tried or (o.op = 'create_booking' and not no_create),
       next_attempt_at = coalesce(next_at, o.next_attempt_at),
       finished_at = case when next_status <> 'queued' then now_at end,
       last_error = left(p_result ->> 'error', 500),
@@ -748,6 +808,8 @@ begin
     return 'invalid';
   end if;
 
+  -- With the locks of all stations first, as the next line takes them.
+  perform public.end_expired_requests(p_at);
   perform private.lock_requests(array[p_booking_id]);
   -- Again, because waiting took time. Locked, so that the role can't change before this is written.
   select p.role into actor_role from public.profiles p
@@ -813,7 +875,8 @@ begin
 end;
 $$;
 
--- What a person decides, as that person. `approved`: it can be sent now. The IP and the device come
+-- What a person decides, as that person. Who is staff is said by `private.is_staff`, as in every policy.
+-- `approved`: it can be sent now. The IP and the device come
 -- from the headers of the request to our server.
 create function public.decide_request(
   p_booking_id uuid, p_decision text, p_reason public.request_refusal default null,
@@ -825,10 +888,10 @@ volatile
 security definer
 set search_path = ''
 as $$
-  select private.decide_request(
+  select case when private.is_staff() then private.decide_request(
     (select auth.uid()), p_booking_id, p_decision, p_reason, p_ip, p_user_agent, null,
     p_ggleap_booking
-  );
+  ) else 'forbidden' end;
 $$;
 
 -- When to look in ggLeap before a decision. No row: there is nothing to look for, or the sync is off.
@@ -846,7 +909,8 @@ $$;
 
 -- For the tick, whether or not ggLeap can be asked. The bookings job ends a request as soon as it has
 -- looked in ggLeap after its time ran out (`save_booking_sync`). This ends the others: at once while
--- the sync is off, and else 10 minutes later, or at the start.
+-- the sync is off, and else 10 minutes later, or 2 minutes after the start. Booking and deciding call it
+-- too, because the tick can be down.
 create function public.end_expired_requests(p_at timestamptz default null)
 returns integer
 language plpgsql
@@ -862,7 +926,7 @@ begin
   due := array(
     select b.id from public.bookings b cross join public.settings s
     where b.status = 'requested' and b.request_expires_at <= now_at
-      and (not s.sync_enabled or b.starts_at <= now_at
+      and (not s.sync_enabled or b.starts_at <= now_at - interval '2 minutes'
            or b.request_expires_at <= now_at - interval '10 minutes')
   );
   if cardinality(due) = 0 then return 0; end if;
@@ -929,6 +993,13 @@ begin
      or coalesce(p_customer_phone, '') !~ '^\+[1-9][0-9]{6,14}$' then
     return private.refusal('invalid_customer');
   end if;
+  -- Staff type the name in ggLeap, and the code at its start says whose booking that is.
+  if exists (
+    select from public.bookings b
+    where b.code = substring(customer from '^[^[:alnum:]]*([A-HJ-NP-Z2-9]{6})(?![[:alnum:]])')
+  ) then
+    return private.refusal('invalid_customer');
+  end if;
   if p_profile_id is not null and not exists (
     select from public.profiles p where p.id = p_profile_id and p.deleted_at is null
   ) then
@@ -951,6 +1022,9 @@ begin
     perform private.lock_key('customer', who);
   end loop;
 
+  -- A request that ended keeps neither its seats nor its place in the count below. When there is one,
+  -- this locks all stations, and so it comes before ours.
+  perform public.end_expired_requests(p_at);
   perform private.lock_stations(ids, p_hold_key);
   now_at := coalesce(p_at, clock_timestamp());
 
@@ -1039,9 +1113,11 @@ begin
     return private.refusal('not_allowed');
   end if;
 
-  -- A request is never made again, so one that is none now needs no more than its own lock.
+  -- An approved one can go back to staff while this waits for it (`back_to_request`). Any other never
+  -- becomes a request again, so it needs no more than its own lock.
   if exists (
-    select from public.bookings b where b.id = p_booking_id and b.status = 'requested'
+    select from public.bookings b
+    where b.id = p_booking_id and b.status in ('requested', 'pending_sync')
   ) then
     perform private.lock_requests(array[p_booking_id]);
   end if;
@@ -1146,6 +1222,7 @@ declare
   place uuid[] := '{}';
   new_booking public.bookings;
   missing uuid[];
+  heard_before uuid[];
 begin
   perform private.lock_stations(array(select s.id from public.stations s), null);
   perform 1 from public.bookings b
@@ -1162,20 +1239,39 @@ begin
   order by b.id
   for no key update;
 
+  -- An answer can be saved after a newer one. What the newer one said about a booking stays.
+  p_bookings := (
+    select coalesce(jsonb_agg(d.item), '[]') from jsonb_array_elements(p_bookings) as d (item)
+    where not exists (
+      select from public.gg_bookings g
+      where g.uuid = (d.item ->> 'uuid')::uuid and g.synced_at > p_at
+    )
+  );
+  heard_before := array(
+    select g.uuid from jsonb_to_recordset(p_bookings) as d (uuid uuid)
+    join public.gg_bookings g on g.uuid = d.uuid
+  );
   perform private.save_gg_bookings(p_bookings, p_at);
 
-  -- Staff said yes to a request by entering it with its code.
+  -- Staff said yes to a request by entering it with its code. When we could not hear it in time, and
+  -- the request ended, it comes back.
   for each in
-    select distinct on (b.id) b.id, g.uuid
+    select distinct on (b.id) b.id, b.status, g.uuid
     from jsonb_to_recordset(p_bookings) as d (uuid uuid, codes text[])
     join public.gg_bookings g on g.uuid = d.uuid and g.state = 'live' and g.ends_at > p_at
-    join public.bookings b on b.status = 'requested'
+    join public.bookings b on b.status in ('requested', 'expired')
     where private.is_same_booking(b, d.codes)
+      and (b.status = 'requested' or private.can_come_back(b.id, g.uuid, p_at))
     order by b.id, g.uuid
   loop
     -- Asked for each, because the one before may have taken it.
     continue when not private.is_nobodys(each.uuid);
+    if each.status = 'expired' then
+      continue when not private.can_come_back(each.id, each.uuid, p_at);
+    end if;
     perform private.confirm_by_ggleap(each.id, each.uuid, p_at);
+    -- At once, so that nothing else in this answer gets its seats first.
+    if each.status = 'expired' then perform private.place_bookings(array[each.id], p_at); end if;
   end loop;
 
   -- Rule 2: a booking that carries our code, under an id that we don't know. Live ones first.
@@ -1196,7 +1292,14 @@ begin
           = new_booking.station_ids;
 
     if new_booking.ggleap_booking_uuid is null then
-      if new_booking.status = 'pending_sync' or (same_place and each.state = 'live') then
+      -- One that is not live is ours only when we may have sent it and never heard of it. Else staff
+      -- made it before they said yes, and it says nothing about this booking.
+      if (new_booking.status = 'pending_sync' and (each.state = 'live' or (
+            each.uuid <> all (heard_before) and exists (
+              select from public.ggleap_outbox o
+              where o.booking_id = each.id and o.op = 'create_booking' and o.create_tried
+            ))))
+         or (same_place and each.state = 'live') then
         perform private.adopt_booking(each.id, each.uuid, p_at);
       end if;
       continue;
@@ -1299,7 +1402,8 @@ begin
   );
 
   delete from public.gg_bookings g
-  where (g.starts_at >= p_from and g.starts_at < p_to and g.uuid <> all (p_seen))
+  where (g.starts_at >= p_from and g.starts_at < p_to and g.uuid <> all (p_seen)
+         and g.synced_at <= p_at)
      or g.ends_at < p_at - interval '7 days';
   -- Nobody has to settle what is over.
   update public.sync_conflicts c set resolved_at = p_at

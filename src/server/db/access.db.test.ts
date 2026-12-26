@@ -288,6 +288,15 @@ describe("bookings", () => {
     expect((await db.as(otherCustomer, read)).rows).toEqual([{ id: ids.theirs }]);
   });
 
+  it.each(["decided_by", "cancelled_by_id"])(
+    "nobody reads %s, who of the staff it was",
+    async (it) => {
+      const sql = `select ${it} from public.bookings`;
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(3);
+    },
+  );
+
   it("a deleted member of staff is a customer again", async () => {
     await db.admin("update public.profiles set deleted_at = now() where id = $1", [
       people.staff.id,

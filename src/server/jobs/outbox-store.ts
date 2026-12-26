@@ -20,6 +20,10 @@ const outboxTask = z
     look_first: z.boolean(),
     /** No more tries: only find out whether ggLeap has it. */
     look_only: z.boolean(),
+    /** A create went out since staff said yes, so a copy that is not live may be ours. */
+    create_tried: z.boolean(),
+    /** Copies that were not live when we last heard of them. They are staff's. */
+    known_dead: z.array(z.guid()),
     ggleap_booking_uuid: z.guid().nullable(),
     code: z.string(),
     starts_at: time,
@@ -46,6 +50,8 @@ const outboxTask = z
     reason: row.reason ?? ("Other" as const),
     lookFirst: row.look_first,
     lookOnly: row.look_only,
+    createTried: row.create_tried,
+    knownDead: row.known_dead,
     ggleapUuid: row.ggleap_booking_uuid,
     code: row.code,
     startsAt: row.starts_at,
@@ -63,8 +69,11 @@ export type OutboxTask = z.output<typeof outboxTask>;
 /** A booking of ggLeap on our devices. `row` is null when we can't tell where it is. */
 type Clash = { uuid: string; codes: string[]; devices: string[]; row: BookingRow | null };
 
-/** What `settle_outbox` takes. Its comment there says what each kind means. */
-export type TaskResult = { error?: string } & (
+/**
+ * What `settle_outbox` takes. Its comment there says what each kind means. `no_create`: it ended
+ * before anything was sent.
+ */
+export type TaskResult = { error?: string; no_create?: true } & (
   | { kind: "landed" | "gone"; uuid: string }
   | { kind: "refused"; clashes: Clash[] }
   | { kind: "invalid"; stations?: string[] }

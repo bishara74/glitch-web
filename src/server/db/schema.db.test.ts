@@ -60,7 +60,14 @@ describe("every table and function", () => {
   it("grants signed-in people exactly these tables and columns", async () => {
     expect(await rightsOf("authenticated")).toEqual([
       "audit_log SELECT",
-      "bookings SELECT",
+      // All but `decided_by` and `cancelled_by_id`: who of the staff it was.
+      `bookings SELECT (${[
+        "cancel_reason, cancelled_at, cancelled_by, checked_in_at, code, confirmed_at",
+        "confirmed_in_ggleap, controllers, created_at, customer_name, customer_phone, decided_at",
+        "device, ends_at, estimated_total_ils, ggleap_booking_uuid, ggleap_misses",
+        "ggleap_missing_since, id, idempotency_key, profile_id, refusal_reason, request_expires_at",
+        "request_hash, source, starts_at, station_ids, status, updated_at, whole_room_zone_id",
+      ].join(", ")})`,
       "closures DELETE",
       "closures INSERT (date, reason)",
       "closures SELECT",

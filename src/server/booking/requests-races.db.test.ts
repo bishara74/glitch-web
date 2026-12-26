@@ -253,6 +253,62 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     }
   });
 
+  it("withdrawing while ggLeap's refusal brings it back to staff: the seat goes to ggLeap's", async () => {
+    const id = await request();
+    const uuid = randomUUID();
+    await admin.query("select private.decide_request($1, $2, 'confirm', null, null, null)", [
+      staff[0],
+      id,
+    ]);
+    const claimed = await admin.query<{ tasks: { id: string; claim: string }[] }>(
+      "select public.claim_outbox(1, $1::uuid) as tasks",
+      [id],
+    );
+    const task = claimed.rows[0]?.tasks[0];
+    const { sql, params } = sync([], uuid);
+    await admin.query(sql, params);
+
+    // The refusal is written, and not committed yet.
+    await gate.query("begin");
+    await gate.query("select public.settle_outbox($1, $2, $3::jsonb)", [
+      task?.id,
+      task?.claim,
+      JSON.stringify({ kind: "refused", clashes: [] }),
+    ]);
+    const desk = desks[0];
+    const cancelled = desk?.connection.query(
+      "select public.cancel_booking($1, 'customer') as answer",
+      [id],
+    );
+    cancelled?.catch(() => {});
+    try {
+      await expect
+        .poll(
+          async () =>
+            (
+              await admin.query("select cardinality(pg_blocking_pids($1)) > 0 as blocked", [
+                desk?.pid,
+              ])
+            ).rows,
+        )
+        .toEqual([{ blocked: true }]);
+      // It waits for the booking with the stations already in hand.
+      await expect(
+        admin.query("select from public.stations where id = 'pc-01' for no key update nowait"),
+      ).rejects.toMatchObject({ code: "55P03" });
+    } finally {
+      await gate.query("commit");
+    }
+    await cancelled;
+    const { rows } = await admin.query(
+      `select b.status::text, (select k.ggleap_booking_uuid from public.station_occupancy o
+         join public.bookings k on k.id = o.booking_id) as seat
+       from public.bookings b where b.id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ status: "cancelled", seat: uuid }]);
+  });
+
   it("a role that is taken away while the decision waits counts", async () => {
     const id = await request();
     const [person = ""] = staff;

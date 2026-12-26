@@ -194,14 +194,82 @@ describe("the time a request has", () => {
     expect(await expire()).toBe(1);
   });
 
-  it("but never past the start", async () => {
-    clock.now = new Date("2026-11-19T17:25:00Z");
+  it.each(["17:25", "17:45"])("asked at %s, not past 2 minutes after the start", async (asked) => {
+    clock.now = new Date(`2026-11-19T${asked}:00Z`);
     const { id } = await booked();
-    clock.now = new Date("2026-11-19T17:59:59Z");
+    clock.now = new Date("2026-11-19T18:01:59Z");
     expect(await expire()).toBe(0);
-    clock.now = new Date("2026-11-19T18:00:00Z");
+    clock.now = new Date("2026-11-19T18:02:00Z");
     expect(await expire()).toBe(1);
     expect(await row(id)).toMatchObject({ status: "expired" });
+  });
+
+  it("with the sync off nobody looks, so it ends at the start", async () => {
+    await syncOff();
+    clock.now = new Date("2026-11-19T17:45:00Z");
+    await booked();
+    clock.now = new Date("2026-11-19T18:00:00Z");
+    expect(await expire()).toBe(1);
+  });
+});
+
+describe("after the tick was down", () => {
+  it("booking ends what is overdue first: its seats and its place in the count are free", async () => {
+    const first = await booked({ phone });
+    const second = await booked({ phone, stations: ["pc-02"] });
+    clock.now = after(40 * minute - 1);
+    expect(await book({ stations: ["pc-01"] })).toMatchObject(refused("station_taken", ["pc-01"]));
+    clock.now = after(40 * minute);
+    const again = await booked({ phone });
+    expect(await row(first.id)).toMatchObject({ status: "expired" });
+    expect(await row(second.id)).toMatchObject({ status: "expired" });
+    expect(await audit(first.id)).toMatchObject([{ action: "booking_expired", actor_id: null }]);
+    expect(await row(again.id)).toMatchObject({ status: "requested" });
+    expect(await occupied()).toEqual(["pc-01 booking"]);
+  });
+
+  it("so does deciding, about this request and every other", async () => {
+    const { id } = await booked();
+    const other = await booked({ stations: ["pc-02"] });
+    clock.now = after(40 * minute);
+    const waiting = await booked({ stations: ["pc-03"] });
+    clock.now = after(75 * minute);
+    expect(await decide(staff, id, "confirm")).toBe("expired");
+    expect(await row(id)).toMatchObject({ status: "expired" });
+    expect(await row(other.id)).toMatchObject({ status: "expired" });
+    expect(await decide(staff, waiting.id, "confirm")).toBe("expired");
+    expect(await row(waiting.id)).toMatchObject({ status: "requested" });
+  });
+
+  it("somebody who may not decide ends nothing", async () => {
+    const { id } = await booked();
+    clock.now = after(40 * minute);
+    expect(await decide((await db.createPerson()).id, id, "confirm")).toBe("forbidden");
+    expect(await row(id)).toMatchObject({ status: "requested" });
+  });
+});
+
+describe("a name that starts with the code of a booking", () => {
+  const no = refused("invalid_customer");
+  it("is refused, because staff type that name in ggLeap", async () => {
+    const { code } = await booked();
+    for (const name of [
+      `${code} Lina`,
+      code,
+      `${code}، لينا`,
+      `  ${code}-Lina`,
+      `\u200f${code} L`,
+    ]) {
+      expect(await book({ stations: ["pc-02"], name }), name).toEqual(no);
+    }
+  });
+
+  it("anywhere else, or as part of a word, it is a name", async () => {
+    const { code } = await booked();
+    const names = [`Lina ${code}`, `${code}X Lina`, "ABC234 Lina", "لينا"];
+    for (const [n, name] of names.entries()) {
+      expect(await book({ stations: [`pc-0${n + 2}`], name }), name).toMatchObject({ ok: true });
+    }
   });
 });
 
@@ -319,6 +387,15 @@ describe("who decides", () => {
     for (const actor of ["anonymous", "server"] as const) {
       expect(await answer(actor, id)).toBe("42501");
     }
+    expect(await row(id)).toMatchObject({ status: "requested" });
+  });
+
+  it("follows the database's own rule for who is staff", async () => {
+    const person = await db.createPerson("staff");
+    const { id } = await request();
+    await db.admin(`create or replace function private.is_staff() returns boolean language sql stable
+      security definer set search_path = '' as $$ select false $$`);
+    expect(await answer(person, id)).toBe("forbidden");
     expect(await row(id)).toMatchObject({ status: "requested" });
   });
 

@@ -199,7 +199,7 @@ One or two lines each, newest last.
 - 2026-12-26 · Booking approval: bookings that were waiting unsent when the migration runs become requests with 30 minutes. One whose order was tried already counts as approved.
 - 2026-12-26 · Booking approval: staff can't cancel a request with `cancel_booking` (`not_cancellable`), because that would leave no audit row. They refuse it with a reason.
 - 2026-12-26 · Booking approval: once its time is up a request can't be confirmed or refused here (`expired`), but for up to 10 more minutes it can still be confirmed by a look in ggLeap. The page lists it as waiting until then, with `expiresAt` in the past.
-- 2026-12-26 · Booking approval: the bookings job ends a request after its last look; `end_expired_requests` in the `holds` job ends the rest, at once while the sync is off, else after 10 minutes or at the start. A look for a later day takes the place of an ordinary turn of the later days, so the call budget stays the same.
+- 2026-12-26 · Booking approval: the bookings job ends a request after its last look; `end_expired_requests` in the `holds` job ends the rest, at once while the sync is off, else after 10 minutes or 2 minutes past the start, so that one that runs out at its start gets a look too. A look for a later day takes the place of an ordinary turn of the later days, so the call budget stays the same.
 - 2026-12-26 · Booking approval: `audit_log.actor_id` has no foreign key, because emptying it for an erased account would be a change. `decided_by` on the booking does empty.
 - 2026-12-26 · Booking approval: the address and device in the audit log come from the headers of the request to our server.
 - 2026-12-26 · Booking approval: zones of a request with seats in two rooms are joined with " + ". `decidedBy` is the name of the account, or null.
@@ -207,6 +207,13 @@ One or two lines each, newest last.
 - 2026-12-26 · Booking approval: an approved booking that ggLeap refuses, or that is given up, goes back to `requested` when there is a lookalike nobody has answered about. A second yes looks in ggLeap before it sends, as an earlier try may have landed.
 - 2026-12-26 · Booking approval: when ggLeap refuses a booking and its list can't be read, we try again for up to half an hour instead of telling the customer no at once.
 - 2026-12-26 · Booking approval: of two staff who both say Yes, the second hears `already_decided`; of two who say No, the second hears `changed`.
+- 2026-12-27 · Booking approval: withdrawing a request has no 45-minute limit, because staff have not said yes yet. An approved booking has the limit.
+- 2026-12-27 · Booking approval: a copy in ggLeap with our code that is deleted or over is taken for ours only when a create was tried after the yes (`ggleap_outbox.create_tried`) and its id was not in `gg_bookings` before. Else staff made it, and ours is still sent.
+- 2026-12-27 · Booking approval: a request that ran out comes back as confirmed when a live booking in ggLeap has its code, and that booking's seats are ours and free or held by itself (`private.can_come_back`). A refused or withdrawn one never does.
+- 2026-12-27 · Booking approval: booking and deciding end overdue requests themselves, by the same rule as the tick, so seats do not stay reserved while the tick is down.
+- 2026-12-27 · Booking approval: an answer of ggLeap that is older than what is saved about a booking is ignored for that booking, its code included (`gg_bookings.synced_at`).
+- 2026-12-27 · Booking approval: a customer name that starts with the code of a booking is refused as `invalid_customer`, because staff type names in ggLeap and a code at the start says whose booking it is.
+- 2026-12-27 · Booking approval: `authenticated` reads `bookings` by column, without `decided_by` and `cancelled_by_id`. A new column is not readable until it is granted.
 - 2026-12-26 · T-026: the sheet has its own frame (`BookingSheetFrame.tsx`) on the shared `.sheet` styles, because the pictures' sheet is 660px high (41.25rem, so it grows with larger text) and its title scrolls away, which `Sheet` does not do.
 - 2026-12-26 · T-026: while the sheet is open a taken station stays selected, as a hatched chip that a press removes; removing the last closes the sheet. Once the sheet closes it leaves the selection and the phone's bar says so, as before.
 - 2026-12-26 · T-026: "Change day" closes the sheet and opens the day list on the map. A screen that turns as wide as the desktop's closes the sheet; the panel takes over.

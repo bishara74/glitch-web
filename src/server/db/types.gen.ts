@@ -394,6 +394,7 @@ export type Database = {
           booking_id: string;
           claim: string | null;
           claimed_until: string | null;
+          create_tried: boolean;
           created_at: string;
           finished_at: string | null;
           first_attempt_at: string | null;
@@ -415,6 +416,7 @@ export type Database = {
           booking_id: string;
           claim?: string | null;
           claimed_until?: string | null;
+          create_tried?: boolean;
           created_at?: string;
           finished_at?: string | null;
           first_attempt_at?: string | null;
@@ -435,6 +437,7 @@ export type Database = {
           booking_id?: string;
           claim?: string | null;
           claimed_until?: string | null;
+          create_tried?: boolean;
           created_at?: string;
           finished_at?: string | null;
           first_attempt_at?: string | null;

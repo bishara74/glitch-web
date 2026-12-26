@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { addDays, dayOf, openingPeriod } from "@/lib/time";
+import { addDays, businessDay, openingPeriod } from "@/lib/time";
 import { sendBookingNow } from "@/server/booking/send";
 import { bookStations, cancelBooking } from "@/server/booking/store";
 import { newPhone } from "@/server/booking/testing/calls";
@@ -36,11 +36,10 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     closes: "02:00",
     closed: false,
   }));
-  const opening = openingPeriod(addDays(dayOf(new Date()), 1), {
-    hours,
-    closures: [],
-    utcOffsetMinutes: null,
-  })?.opens;
+  // The day after the one that the sync counts, which at 01:00 is still the evening before. So it is
+  // always one of the two days that every run reads.
+  const schedule = { hours, closures: [], utcOffsetMinutes: null };
+  const opening = openingPeriod(addDays(businessDay(new Date(), schedule), 1), schedule)?.opens;
   const startsAt = new Date((opening?.getTime() ?? 0) + 8 * HOUR);
   const endsAt = new Date(startsAt.getTime() + 2 * HOUR);
 
@@ -131,7 +130,13 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     signal: AbortSignal.timeout(20_000),
     countCall: () => {},
   });
-  const run = (name: string) => jobs.find((job) => job.name === name)?.run(context());
+  /** While the center is closed the sync rests between two rounds, and each one takes many calls. */
+  const awake = () =>
+    admin.query(`update private.booking_sync set near_at = null; delete from private.gg_calls;`);
+  const run = async (name: string) => {
+    if (name === "bookings") await awake();
+    await jobs.find((job) => job.name === name)?.run(context());
+  };
   const sync = createBookingSync({
     api: { getBookings, getBooking },
     store: databaseBookingsStore,
@@ -147,6 +152,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     const { BookingUuid } = (await control("booking", {
       booking: { Name: "Walk-in", Start: startsAt, Duration: 60, Machines: [pc(5)] },
     })) as { BookingUuid: string };
+    await awake();
     await sync.run(context());
     const { rows } = await admin.query(
       `select station_ids, source::text from public.bookings order by station_ids`,
@@ -162,7 +168,9 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
 
     // Gone without a trace: two runs, and a question about it.
     await control("change-booking", { uuid: BookingUuid, dropped: true });
+    await awake();
     await sync.run(context());
+    await awake();
     await sync.run(context());
     const gone = await admin.query(
       "select status::text from public.bookings where source = 'ggleap'",

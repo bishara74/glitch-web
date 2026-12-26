@@ -621,22 +621,24 @@ describe("ggLeap refuses it and has one like it", () => {
 describe("what must not go wrong for ever", () => {
   it("a customer whose name is another booking's code gets a booking of their own", async () => {
     const world = createSyncWorld(db);
+    // Booking refuses such a name, but a new code can be the name of somebody who booked before.
+    const rename = (id: string, name: string) =>
+      world.db.admin("update public.bookings set customer_name = $1 where id = $2", [name, id]);
     const first = await world.book({ stations: ["pc-01"] });
     await world.outbox.sendNow(first.id);
     await world.control("drop-response", { endpoint: "bookings/create" });
-    const second = await world.book({ stations: ["pc-02"], name: first.code });
+    const second = await world.book({ stations: ["pc-02"] });
+    await rename(second.id, first.code);
     // The other way round too: the look for the first must not find the second.
     await world.outbox.sendNow(second.id);
     await world.nextTick();
     expect(await world.row(second.id)).toMatchObject({ status: "confirmed" });
-    const third = await world.book({ stations: ["pc-03"], name: second.code });
+    const third = await world.book({ stations: ["pc-03"] });
+    await rename(third.id, second.code);
     await world.outbox.sendNow(third.id);
     await world.control("fail", { status: 503, endpoint: "bookings/create" });
     const fourth = await world.book({ stations: ["pc-04"] });
-    await world.db.admin("update public.bookings set customer_name = $1 where id = $2", [
-      fourth.code,
-      third.id,
-    ]);
+    await rename(third.id, fourth.code);
     const { ggleap_booking_uuid: uuid } = await world.row(third.id);
     await world.control("drop-response", { endpoint: "bookings/delete" });
     await world.staffChange(String(uuid), { dropped: true });

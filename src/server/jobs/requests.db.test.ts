@@ -3,7 +3,15 @@
 // src/server/booking/requests.db.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setUpTestDatabase } from "@/server/db/testing/database";
-import { createSyncWorld, linkEverything, MINUTE, pc, SECOND } from "./testing/sync-world";
+import { fakeIds } from "../../../tools/fake-ggleap/seed";
+import {
+  createSyncWorld,
+  linkEverything,
+  MINUTE,
+  pc,
+  SECOND,
+  testBookingsStore,
+} from "./testing/sync-world";
 
 const db = setUpTestDatabase();
 let logged: ReturnType<typeof vi.spyOn>;
@@ -423,4 +431,275 @@ it("staff's own booking with the code of an ended request is theirs, and stays",
   expect(await uuids(world)).toEqual([uuid]);
   expect(await world.imported(uuid)).toMatchObject({ source: "ggleap", status: "confirmed" });
   expect(await world.row(id)).toMatchObject({ status: "refused" });
+});
+
+describe("staff's own copy with the code, deleted before they say yes here", () => {
+  const seats = [
+    ["a PC", { stations: ["pc-01"] }, { Machines: [pc(1)] }],
+    ["a console", { stations: ["ps-1"], controllers: 1 }, { ConsoleUuids: [fakeIds.console(1)] }],
+  ] as const;
+
+  /** The answer to the look on the page was lost, or it was not. */
+  describe.each([true, false])("seen before: %s", (seen) => {
+    it.each(seats)("%s, sent at once", async (_what, ask, there) => {
+      const world = createSyncWorld(db);
+      const { id, code } = await world.request({ ...ask, stations: [...ask.stations] });
+      const old = await world.staffBook({ ...there, Name: `${code} Lina` });
+      await world.staffChange(old, { deleted: true });
+      if (seen) await world.look(id);
+      expect(await world.decide(staff, id, "confirm")).toBe("approved");
+      expect(await world.outbox.sendNow(id)).toEqual({ status: "confirmed" });
+      for (let n = 0; n < 4; n++) await world.nextTick();
+      expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+      const live = await uuids(world);
+      expect(live).toEqual([(await world.row(id)).ggleap_booking_uuid]);
+      expect(live).not.toContain(old);
+    });
+
+    it.each(seats)("%s, when the sync comes before the sender", async (_what, ask, there) => {
+      const world = createSyncWorld(db);
+      const { id, code } = await world.request({ ...ask, stations: [...ask.stations] });
+      const old = await world.staffBook({ ...there, Name: `${code} Lina` });
+      await world.staffChange(old, { deleted: true });
+      if (seen) await world.look(id);
+      await world.decide(staff, id, "confirm");
+      await world.tick(world.sync);
+      expect(await world.row(id)).toMatchObject({ status: "pending_sync" });
+      for (let n = 0; n < 4; n++) await world.nextTick();
+      expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+      expect(await uuids(world)).toHaveLength(1);
+    });
+  });
+
+  it.each(seats)("%s, when the first try fails", async (_what, ask, there) => {
+    const world = createSyncWorld(db);
+    const { id, code } = await world.request({ ...ask, stations: [...ask.stations] });
+    const old = await world.staffBook({ ...there, Name: `${code} Lina` });
+    await world.staffChange(old, { deleted: true });
+    await world.look(id);
+    await world.decide(staff, id, "confirm");
+    await world.control("fail", { status: 503, endpoint: "bookings/create" });
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "pending_sync" });
+    for (let n = 0; n < 4; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+    expect(await uuids(world)).toHaveLength(1);
+  });
+
+  it("a console whose first try could only not look", async () => {
+    let silent = true;
+    const world = createSyncWorld(db, (api) => ({
+      readBookings: async (...input) =>
+        silent
+          ? { ok: false, error: { kind: "timeout", message: "no answer" } }
+          : api.readBookings(...input),
+    }));
+    const { id, code } = await world.request({ stations: ["ps-1"], controllers: 1 });
+    const old = await world.staffBook({
+      ConsoleUuids: [fakeIds.console(1)],
+      Name: `${code} Lina`,
+    });
+    await world.staffChange(old, { deleted: true });
+    await world.decide(staff, id, "confirm");
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "pending_sync" });
+    silent = false;
+    for (let n = 0; n < 4; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+    expect(await uuids(world)).toHaveLength(1);
+  });
+
+  it("but our own, whose answer was lost and which staff deleted, stays cancelled", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.request();
+    await world.decide(staff, id, "confirm");
+    await world.control("drop-response", { endpoint: "bookings/create" });
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "pending_sync" });
+    const [ours = ""] = await uuids(world);
+    await world.staffChange(ours, { deleted: true });
+    for (let n = 0; n < 4; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "cancelled", cancelled_by: "ggleap" });
+    expect(await uuids(world)).toEqual([]);
+  });
+});
+
+describe("a request that ended although staff entered its code", () => {
+  const audit = ["booking_expired nobody", "booking_confirmed_in_ggleap nobody"];
+
+  it("one that runs out at its start gets its last look", async () => {
+    const world = createSyncWorld(db);
+    world.clock.time = world.evening.startsAt.getTime() - 10 * MINUTE;
+    const { id, code } = await world.request();
+    world.clock.time = world.evening.startsAt.getTime() - SECOND;
+    await world.staffBook(coded(code));
+    world.clock.time += 2 * SECOND;
+    expect(await world.expire()).toBe(0);
+    await world.tick();
+    expect(await world.row(id)).toMatchObject({ status: "confirmed", confirmed_in_ggleap: true });
+    expect(await world.occupied()).toEqual(["pc-01 booking"]);
+  });
+
+  /** ggLeap could not be read for 10 minutes, and staff entered the code in time. */
+  async function ended(ask: Parameters<World["request"]>[0] = {}, there: object = {}) {
+    const world = createSyncWorld(db);
+    const request = await world.request(ask);
+    const uuid = await world.staffBook({ ...coded(request.code), ...there });
+    world.clock.time += 40 * MINUTE;
+    expect(await world.expire()).toBe(1);
+    expect(await world.row(request.id)).toMatchObject({ status: "expired" });
+    return { world, uuid, ...request };
+  }
+
+  it("comes back as confirmed with its seat, and stays", async () => {
+    const { world, id, uuid } = await ended();
+    for (let n = 0; n < 4; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({
+      status: "confirmed",
+      ggleap_booking_uuid: uuid,
+      confirmed_in_ggleap: true,
+      decided_by: null,
+    });
+    expect(await world.occupied()).toEqual(["pc-01 booking"]);
+    expect(await world.audit(id)).toEqual(audit);
+    expect(await uuids(world)).toEqual([uuid]);
+    // It is ours from now on.
+    await world.cancel(id);
+    await world.nextTick();
+    expect(await uuids(world)).toEqual([]);
+  });
+
+  it("comes back where staff put it", async () => {
+    const { world, id } = await ended({}, { Machines: [pc(4)] });
+    await world.tick();
+    expect(await world.row(id)).toMatchObject({ status: "confirmed", station_ids: ["pc-04"] });
+    expect(await world.occupied()).toEqual(["pc-04 booking"]);
+  });
+
+  it("takes the seat from the copy that the sync made of the same booking", async () => {
+    const { world, id, uuid } = await ended();
+    await world.db.admin(
+      `insert into public.gg_bookings (uuid, starts_at, ends_at, device_uuids, state, raw, synced_at)
+       values ($1, $2, $3, array[$4]::uuid[], 'live', '{}', $5)`,
+      [uuid, world.evening.startsAt, world.evening.endsAt, pc(1), new Date(world.clock.time)],
+    );
+    await world.db.admin(
+      `with copy as (
+         insert into public.bookings (code, device, station_ids, status, starts_at, ends_at, source,
+           ggleap_booking_uuid, confirmed_at)
+         values (private.new_booking_code(), 'pc', '{pc-01}', 'confirmed', $2, $3, 'ggleap', $1, now())
+         returning id)
+       insert into public.station_occupancy (station_id, during, kind, booking_id)
+       select 'pc-01', tstzrange($2, $3), 'booking', id from copy`,
+      [uuid, world.evening.startsAt, world.evening.endsAt],
+    );
+    await world.nextTick();
+    expect(await world.imported(uuid)).toMatchObject({ id, status: "confirmed", source: "web" });
+    expect(await world.occupied()).toEqual(["pc-01 booking"]);
+  });
+
+  it("stays ended when somebody else has the seat now", async () => {
+    const { world, id, uuid } = await ended();
+    const other = await world.request();
+    for (let n = 0; n < 3; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "expired" });
+    expect(await world.row(other.id)).toMatchObject({ status: "requested" });
+    expect(await world.imported(uuid)).toMatchObject({ source: "ggleap" });
+    expect(await world.audit(id)).toEqual(["booking_expired nobody"]);
+  });
+
+  it.each(["refused", "cancelled"])("never comes back when it was %s", async (how) => {
+    const world = createSyncWorld(db);
+    const { id, code } = await world.request();
+    if (how === "refused") await world.decide(staff, id, "refuse");
+    else await world.cancel(id);
+    await world.staffBook(coded(code));
+    for (let n = 0; n < 3; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: how });
+  });
+});
+
+describe("an older answer of ggLeap, saved after a newer one", () => {
+  /** What the sync hears about one booking for pc-01, at a time. */
+  const hear = (world: World, at: number, uuid: string, codes: string[], state = "live") => {
+    const { startsAt, endsAt } = world.evening;
+    const row = {
+      uuid,
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      device_uuids: [pc(1)],
+      user_uuid: null,
+      state: state as "live" | "deleted",
+      metadata: {},
+      raw: {},
+      codes,
+    };
+    const found = { rows: [row], seen: [uuid], complete: null, near: false, farNext: null };
+    return testBookingsStore(db).save(new Date(at), found, AbortSignal.timeout(5000));
+  };
+  const uuid = "00000000-0000-4000-9000-000000000001";
+
+  it.each([
+    ["deleted", "deleted"],
+    ["without the code", "live"],
+  ])("does not confirm a request: newer is %s", async (_what, state) => {
+    const world = createSyncWorld(db);
+    const { id, code } = await world.request();
+    const now = world.clock.time;
+    await hear(world, now + 2 * SECOND, uuid, state === "live" ? [] : [code], state);
+    await hear(world, now + SECOND, uuid, [code]);
+    expect(await world.row(id)).toMatchObject({ status: "requested" });
+    const { rows } = await db.admin("select state, synced_at from public.gg_bookings");
+    expect(rows).toEqual([{ state, synced_at: new Date(now + 2 * SECOND) }]);
+  });
+
+  it("does not forget what the newer one brought", async () => {
+    const world = createSyncWorld(db);
+    const now = world.clock.time;
+    await hear(world, now + 2 * SECOND, uuid, []);
+    const day = 24 * 60 * MINUTE;
+    const complete = { from: new Date(now - day), to: new Date(now + day) };
+    const nothing = { rows: [], seen: [], complete, near: true, farNext: null };
+    await testBookingsStore(db).save(new Date(now), nothing, AbortSignal.timeout(5000));
+    expect((await db.admin("select from public.gg_bookings")).rows).toHaveLength(1);
+  });
+
+  it("and one of the same moment still counts", async () => {
+    const world = createSyncWorld(db);
+    const { id, code } = await world.request();
+    await hear(world, world.clock.time, uuid, []);
+    await hear(world, world.clock.time, uuid, [code]);
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+  });
+});
+
+it("a first try that lands after the refusal does not keep the seat", async () => {
+  let mode: "times out" | "held back" | "works" = "times out";
+  const world = createSyncWorld(db, (api) => {
+    const error = () =>
+      mode === "held back"
+        ? { kind: "rate_limited" as const, message: "no call left" }
+        : { kind: "timeout" as const, message: "no answer", outcome: "unknown" as const };
+    return {
+      readBookings: async (...input) =>
+        mode === "works" ? api.readBookings(...input) : { ok: false, error: error() },
+      createBooking: async (...input) =>
+        mode === "works" ? api.createBooking(...input) : { ok: false, error: error() },
+    };
+  });
+  const { id, code } = await world.request();
+  await world.decide(staff, id, "confirm");
+  expect(await world.outbox.sendNow(id)).toEqual({ status: "pending_sync" });
+  mode = "held back";
+  // The tries are over, and staff entered one like it in the meantime.
+  const uuid = await world.staffBook(same);
+  await world.tick(world.sync);
+  for (let n = 0; n < 32; n++) await world.nextTick(MINUTE);
+  expect(await world.orders()).toContain("create_booking failed 1");
+  expect(await world.row(id)).toMatchObject({ status: "requested" });
+  expect(await world.decide(staff, id, "different", undefined, uuid)).toBe("noted");
+  await world.staffChange(uuid, { deleted: true });
+  expect(await world.decide(staff, id, "refuse")).toBe("refused");
+  mode = "works";
+  await world.staffBook(coded(code));
+  for (let n = 0; n < 4; n++) await world.nextTick();
+  expect(await uuids(world)).toEqual([]);
+  expect(await world.occupied()).toEqual([]);
 });
