@@ -199,3 +199,4 @@ One or two lines each, newest last.
 - 2026-12-26 · T-029: send and check budgets span visitor IPs across both OTP channels, with separate address and number budgets and five checks per issued challenge. Every reserved delivery slot lasts ten minutes, including provider refusals. The resend wait is 200 seconds for both channels. Only a verified WhatsApp code updates its exact number on the profile.
 
 - 2026-12-26 · T-029 open question: how should a customer join a WhatsApp-only account to a Google or email sign-in?
+- 2026-12-26 · Staff and owner rights in the database need the role and a session that began with Google (`oauth` in the token's `amr`), checked in `private.is_staff()` and `private.is_owner()`. Google must stay the only OAuth provider; adding one means changing `private.is_google_session()`. A function that people can call and that serves staff asks one of the two checks, never `profiles.role` alone; a test holds this.

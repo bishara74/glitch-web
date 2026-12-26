@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { onRealStack } from "./testing/database";
+import { googleAmr, onRealStack } from "./testing/database";
 import { openLocalStack, type Driver } from "./testing/drivers";
 import { parseLocalApiUrl } from "./testing/local-address";
 
@@ -71,7 +71,7 @@ describe.skipIf(!onRealStack)("on a real Supabase stack", () => {
       const connection = await openLocalStack();
       connections.push(connection);
       await connection.query("begin");
-      const claims = JSON.stringify({ sub: id, role: "authenticated" });
+      const claims = JSON.stringify({ sub: id, role: "authenticated", amr: googleAmr });
       await connection.query("select set_config('request.jwt.claims', $1, true)", [claims]);
       await connection.query("set local role authenticated");
       return connection;

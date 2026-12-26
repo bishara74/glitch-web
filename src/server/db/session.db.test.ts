@@ -6,6 +6,7 @@ import { promoteListedOwner } from "./owners";
 import { currentUser, userClient } from "./server";
 import { adminClient } from "./admin";
 import { onRealStack } from "./testing/database";
+import { openLocalStack } from "./testing/drivers";
 import { parseLocalApiUrl } from "./testing/local-address";
 
 const { jar, listed } = vi.hoisted(() => ({
@@ -104,6 +105,58 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
       .single();
     expect(data?.role).toBe("owner");
     expect(await currentUser()).toBeNull();
+  });
+
+  it("gives staff rights to a Google session only, and keeps them when the token is renewed", async () => {
+    const { id, email } = accounts[1] ?? { id: "", email: "" };
+    await adminClient().from("profiles").update({ role: "staff" }).eq("id", id);
+    /** What the database shows this session, and how Supabase says it began. */
+    async function session() {
+      const client = await userClient();
+      const [settings, own, claims] = [
+        await client.from("settings").select("id"),
+        await client.from("profiles").select("id").eq("id", id),
+        await client.auth.getClaims(),
+      ];
+      return {
+        settings: settings.data?.length,
+        own: own.data?.length,
+        methods: claims.data?.claims.amr?.map((e) => (typeof e === "string" ? e : e.method)),
+      };
+    }
+
+    const { data: link, error } = await adminClient().auth.admin.generateLink({
+      type: "magiclink",
+      email,
+    });
+    if (error) throw error;
+    const token = link.properties.email_otp;
+    const byCode = await (await userClient()).auth.verifyOtp({ email, token, type: "email" });
+    expect(byCode.error).toBeNull();
+    expect(await session()).toEqual({ settings: 0, own: 1, methods: ["otp"] });
+
+    jar.clear();
+    await signIn(1);
+    expect(await session()).toEqual({ settings: 0, own: 1, methods: ["password"] });
+
+    // Stands in for Google: Supabase's own record of how this session began.
+    const stack = await openLocalStack();
+    try {
+      const { count } = await stack.query(
+        `update auth.mfa_amr_claims set authentication_method = 'oauth'
+         where authentication_method = 'password'
+           and session_id in (select s.id from auth.sessions s where s.user_id = $1)`,
+        [id],
+      );
+      expect(count).toBe(1);
+    } finally {
+      await stack.close();
+    }
+    for (let renewal = 1; renewal <= 2; renewal++) {
+      expect((await (await userClient()).auth.refreshSession()).error).toBeNull();
+      expect(await session()).toEqual({ settings: 1, own: 1, methods: ["oauth"] });
+    }
+    await adminClient().from("profiles").update({ role: "customer" }).eq("id", id);
   });
 
   it("counts a person whose profile is deleted as nobody", async () => {

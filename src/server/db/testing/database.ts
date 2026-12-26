@@ -6,7 +6,8 @@ import { openLocalStack, openPglite, type Driver, type QueryResult } from "./dri
 export const onRealStack = process.env.DB_TESTS_ON === "supabase";
 
 export type Role = "customer" | "staff" | "owner";
-export type Person = { id: string };
+/** `amr` is how the person signed in, as the token says it. Left out, they came through Google. */
+export type Person = { id: string; amr?: unknown };
 /** Who runs a statement: a visitor, our server code, or a signed-in person. */
 export type Actor = "anonymous" | "server" | Person;
 
@@ -19,12 +20,17 @@ export interface TestDatabase {
   createPerson(role?: Role, userMetadata?: Record<string, unknown>): Promise<Person>;
 }
 
+/** What Supabase writes into the token of a session that began with Google. */
+export const googleAmr = [{ method: "oauth", timestamp: 1_798_000_000 }];
+
 function sessionFor(actor: Actor): { role: string; claims: string } {
   if (actor === "anonymous") return { role: "anon", claims: '{"role":"anon"}' };
   if (actor === "server") return { role: "service_role", claims: '{"role":"service_role"}' };
+  // `amr: undefined` is a token without the claim.
+  const amr = "amr" in actor ? actor.amr : googleAmr;
   return {
     role: "authenticated",
-    claims: JSON.stringify({ sub: actor.id, role: "authenticated" }),
+    claims: JSON.stringify({ sub: actor.id, role: "authenticated", amr }),
   };
 }
 
