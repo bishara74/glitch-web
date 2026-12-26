@@ -96,6 +96,8 @@ export const moneyEndpoints = {
     return undefined;
   }),
 
+  // Without TimeFrameType the shared schema makes it a 400. Seen at the real ggLeap for a search with
+  // only Actions[] and Limit; that TimeFrameType was the reason is a GUESS (S3).
   // GUESS (S3): coins earned by playing are not in the log, only changes made by staff or prizes.
   ...define("activity-logs/search", (input, { state }) => {
     const wanted = input["UserUuids[]"];

@@ -532,7 +532,11 @@ export const coinActions = [
 const activityLogRequest = z.strictObject({
   "UserUuids[]": z.array(id).max(100).optional(),
   "Actions[]": z.array(z.enum(coinActions)).optional(),
-  TimeFrameType: z.enum(timeFrames).optional(),
+  /**
+   * The spec does not call it required. Seen at the real ggLeap on 2026-12-26: a search with only
+   * Actions[] and Limit is a 400. GUESS (S3): because this was missing.
+   */
+  TimeFrameType: z.enum(timeFrames),
   Start: utcDateTime.optional(),
   End: utcDateTime.optional(),
   Limit: queryInt.pipe(z.int().min(1)).optional(),
