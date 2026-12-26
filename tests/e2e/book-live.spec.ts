@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
 import { queryStack, siteAddress } from "./helpers/sign-in";
 
@@ -58,9 +59,22 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
   test.skip(process.env.SUPABASE_LOCAL !== "1", "Needs a local Supabase stack");
   test.skip(({ isMobile }) => !isMobile, "One run is enough: it brings its own phones");
 
-  test.beforeAll(async () => {
+  test.beforeAll(async ({ request }) => {
     await release();
     await link(true);
+    // An earlier browser test can leave a shared snapshot from before these stations were linked.
+    // Wait for the fixture to reach the Data API before measuring delivery over Realtime.
+    await expect
+      .poll(
+        async () => {
+          const response = await request.get(new URL("/api/map/state", siteAddress()).href);
+          if (!response.ok()) return null;
+          const { closedStations } = mapSnapshot.parse(await response.json());
+          return closedStations.filter((id) => stations.some((station) => station.id === id));
+        },
+        { message: "The map snapshot exposes both linked test stations", timeout: 10_000 },
+      )
+      .toEqual([]);
   });
   test.afterAll(async () => {
     await release();
