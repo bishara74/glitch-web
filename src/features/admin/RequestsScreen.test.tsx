@@ -1,0 +1,285 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import messages from "../../../messages/en.json";
+import type { DecisionResult } from "./decision-result";
+import type { BookingRequest, RequestsData } from "./requests";
+import { RequestsScreen, type Decide } from "./RequestsScreen";
+
+vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
+
+const start = Date.parse("2026-12-27T12:00:00.000Z");
+const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
+
+function request(id: string, left: number, more: Partial<BookingRequest> = {}): BookingRequest {
+  return {
+    id,
+    code: `C-${id}`,
+    customerName: id,
+    customerPhone: "+970599000000",
+    phoneVerified: true,
+    device: "pc",
+    stations: [{ id: "pc-07", label: "07" }],
+    zone: { ar: "PC", en: "PC" },
+    startsAt: at(300),
+    endsAt: at(420),
+    controllers: null,
+    requestedAt: at(left - 30),
+    expiresAt: at(left),
+    lookalike: null,
+    clash: false,
+    ...more,
+  };
+}
+
+const data = (waiting: BookingRequest[], seconds = 0): RequestsData => ({
+  waiting,
+  recent: [],
+  asOf: at(seconds / 60),
+  utcOffsetMinutes: 120,
+});
+
+const tree = (given: RequestsData | null, decide: Decide, refresh?: () => void) => (
+  <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Hebron">
+    <RequestsScreen data={given} decide={decide} refresh={refresh} />
+  </NextIntlClientProvider>
+);
+
+const answers = (result: DecisionResult) =>
+  vi.fn<Decide>(() => Promise.resolve<DecisionResult>(result));
+const card = (name: string) => screen.getByRole("listitem", { name });
+const press = async (name: string | RegExp) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  });
+const sent = (decide: ReturnType<typeof answers>, call = 0) =>
+  Object.fromEntries(decide.mock.calls[call]?.[0] ?? []);
+
+beforeAll(() => {
+  // jsdom has the element without its methods.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+});
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+describe("the waiting requests", () => {
+  it("show who, what and how long is left, the soonest first, with one amber button", () => {
+    render(
+      tree(
+        data([
+          request("Lina", 4, { phoneVerified: false }),
+          request("Rami", 20, { device: "ps5", controllers: 2 }),
+        ]),
+        answers("confirmed"),
+      ),
+    );
+    const first = card("Lina");
+    expect(within(first).getByText("4:00")).toBeVisible();
+    expect(within(first).getByText("Running out of time")).toBeVisible();
+    expect(within(first).getByText("Phone not verified")).toBeVisible();
+    expect(within(first).getByRole("link")).toHaveAttribute("href", "tel:+970599000000");
+    expect(within(card("Rami")).queryByText("Running out of time")).toBeNull();
+    expect(within(card("Rami")).getByText(/2 controllers/)).toBeVisible();
+    const amber = screen.getAllByRole("button").filter((b) => b.className.includes("bg-amber"));
+    expect(amber).toHaveLength(1);
+    expect(first).toContainElement(amber[0] ?? null);
+    expect(document.title).toBe("(2) Booking requests");
+  });
+
+  it("count down, warn in the last five minutes and stop answering at zero", async () => {
+    render(tree(data([request("Lina", 6)]), answers("confirmed")));
+    expect(screen.getByText("6:00")).toBeVisible();
+    await pass(61_000);
+    expect(screen.getByText("4:59")).toBeVisible();
+    expect(screen.getByText("Running out of time")).toBeVisible();
+    await pass(300_000);
+    expect(screen.getByText(/checking ggLeap one last time/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Confirm|Refuse/ })).toBeNull();
+  });
+
+  it("say when there is nothing, and when it could not be read", () => {
+    const { rerender } = render(tree(data([]), answers("confirmed")));
+    expect(screen.getByText("No booking requests are waiting right now.")).toBeVisible();
+    rerender(tree(null, answers("confirmed")));
+    expect(screen.getByText(/What you see may be old/)).toBeVisible();
+    cleanup();
+    render(tree(null, answers("confirmed")));
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the booking requests.");
+  });
+
+  it("are read only offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const decide = answers("confirmed");
+    render(tree(data([request("Lina", 20)]), decide));
+    const buttons = screen.getAllByRole("button", { name: /Lina's request/ });
+    for (const button of buttons) expect(button).toHaveAttribute("aria-disabled", "true");
+    await act(async () => void fireEvent.click(buttons[0] as HTMLElement));
+    expect(decide).not.toHaveBeenCalled();
+  });
+});
+
+describe("answering", () => {
+  const results = Object.keys(messages.requestsPage.results) as DecisionResult[];
+  const final = [
+    "confirmed",
+    "sending",
+    "failed",
+    "refused",
+    "in_ggleap",
+    "already_decided",
+    "expired",
+  ];
+
+  it.each(results)("says what %s means where it was pressed, and announces it", async (result) => {
+    render(tree(data([request("Lina", 20)]), answers(result)));
+    await press("Confirm Lina's request");
+    const sentence = messages.requestsPage.results[result];
+    expect(within(card("Lina")).getByText(sentence)).toBeVisible();
+    const announced = screen.getByText(`Lina: ${sentence}`).parentElement;
+    expect(announced).toHaveAttribute("role", "status");
+    const still = screen.queryByRole("button", { name: "Confirm Lina's request" });
+    expect(still === null).toBe(final.includes(result));
+  });
+
+  it("presses once, however often it is pressed", async () => {
+    let answer: (result: DecisionResult) => void = () => {};
+    const decide = vi.fn<Decide>(() => new Promise((done) => (answer = done)));
+    render(tree(data([request("Lina", 20)]), decide));
+    await press("Confirm Lina's request");
+    await press("Confirm Lina's request");
+    await press("Refuse Lina's request");
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => answer("confirmed"));
+  });
+
+  it("treats a call that fails as not known", async () => {
+    render(tree(data([request("Lina", 20)]), () => Promise.reject(new Error("offline"))));
+    await press("Confirm Lina's request");
+    expect(within(card("Lina")).getByText(/We don't know if your answer counted/)).toBeVisible();
+  });
+
+  it("refuses only with a reason, in a dialog that names the request", async () => {
+    const decide = answers("refused");
+    render(tree(data([request("Lina", 20)]), decide));
+    await press("Refuse Lina's request");
+    const dialog = screen.getByRole("dialog", { name: "Refuse Lina's request?" });
+    expect(dialog).toHaveTextContent("C-Lina");
+    expect(dialog).toHaveTextContent("The customer sees the reason you choose.");
+    await press("Choose a reason first");
+    expect(decide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "The center is closed" }));
+    await press("Refuse request");
+    expect(sent(decide)).toEqual({
+      bookingId: "Lina",
+      decision: "refuse",
+      reason: "center_closed",
+    });
+  });
+});
+
+describe("a booking in ggLeap", () => {
+  const asked = () => request("Lina", 20, { lookalike: "gg-1" });
+
+  it.each([
+    ["Yes, same: Lina's request", "same"],
+    ["No, different: Lina's request", "different"],
+  ])("asks instead of confirm and refuse; %s sends the booking", async (button, decision) => {
+    const decide = answers("noted");
+    render(tree(data([asked()]), decide));
+    expect(screen.getByText("Is this the same booking?")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Confirm|Refuse/ })).toBeNull();
+    await press(button);
+    expect(sent(decide)).toEqual({ bookingId: "Lina", decision, ggleapBooking: "gg-1" });
+  });
+
+  it("on somebody else's seat offers only refuse, with the reason chosen", async () => {
+    const decide = answers("refused");
+    render(tree(data([request("Lina", 20, { clash: true })]), decide));
+    expect(screen.getByText(/Somebody else's booking is on one of the seats/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirm Lina's request" })).toBeNull();
+    await press("Refuse Lina's request");
+    expect(screen.getByRole("radio", { name: "Seats not available" })).toBeChecked();
+    await press("Refuse request");
+    expect(sent(decide)).toMatchObject({ reason: "seats_not_available" });
+  });
+});
+
+describe("refreshing", () => {
+  it("asks every 15 seconds while visible, and at once on coming back", async () => {
+    const refresh = vi.fn();
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    render(tree(data([]), answers("confirmed"), refresh));
+    await pass(15_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    visible.mockReturnValue("hidden");
+    await pass(60_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    visible.mockReturnValue("visible");
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the dialog, the choice and the focus, and announces a new request", async () => {
+    const decide = answers("refused");
+    const { rerender } = render(tree(data([request("Lina", 20)]), decide));
+    await press("Refuse Lina's request");
+    const radio = screen.getByRole("radio", { name: "Another reason" });
+    fireEvent.click(radio);
+    radio.focus();
+    rerender(tree(data([request("Lina", 20), request("Rami", 29)], 15), decide));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(radio).toBeChecked();
+    expect(radio).toHaveFocus();
+    expect(screen.getByText("New booking request from Rami")).toBeInTheDocument();
+    expect(document.title).toBe("(2) Booking requests");
+  });
+
+  it("leaves a card where it was when somebody else answered it, until it is cleared", async () => {
+    const decide = answers("confirmed");
+    const lina = request("Lina", 10);
+    const rami = request("Rami", 20);
+    const { rerender } = render(tree(data([lina, rami]), decide));
+    rerender(tree(data([rami], 15), decide));
+    const items = screen.getAllByRole("listitem");
+    expect(items[0]).toBe(card("Lina"));
+    expect(card("Lina")).toHaveTextContent("isn't waiting for you any more");
+    expect(within(card("Lina")).queryByRole("button", { name: /Confirm/ })).toBeNull();
+    await press("Clear Lina's request");
+    expect(screen.queryByRole("listitem", { name: "Lina" })).toBeNull();
+  });
+
+  it("says what is shown may be old when the server can't be reached", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("no network")));
+    const refresh = vi.fn();
+    const { rerender } = render(tree(data([]), answers("confirmed"), refresh));
+    await pass(15_000);
+    expect(screen.getByText(/What you see may be old/)).toBeVisible();
+    expect(refresh).not.toHaveBeenCalled();
+    rerender(tree(data([], 30), answers("confirmed"), refresh));
+    expect(screen.queryByText(/What you see may be old/)).toBeNull();
+  });
+
+  it("says so too when a refresh brings nothing new", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    render(tree(data([]), answers("confirmed"), vi.fn()));
+    await pass(30_000);
+    expect(screen.getByText(/What you see may be old/)).toBeVisible();
+  });
+});
