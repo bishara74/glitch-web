@@ -45,6 +45,8 @@ for (const [locale, messages] of [
     }
 
     test("the refuse dialog asks for a reason, at 320px and 200% too", async ({ page }) => {
+      // Without the fade, which axe would read as too little contrast.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto(`/${locale}/dev/requests`);
       const name = "رامي خليل";
