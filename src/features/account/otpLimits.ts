@@ -17,13 +17,35 @@ export function otpClientAddress(headers: Pick<Headers, "get">): string | undefi
   }
 }
 
-function key(scope: string, subject: string) {
+export type OtpMethod = "email" | "whatsapp";
+
+/** Keep the actual IP for Auth forwarding, while IPv6 clients share a local /64 budget. */
+function addressForLimit(ip: string) {
+  if (isIP(ip) !== 6) return ip;
+  const canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+  const [head, tail] = canonical.split("::");
+  const prefix = head ? head.split(":") : [];
+  const suffix = tail ? tail.split(":") : [];
+  const groups = [
+    ...prefix,
+    ...Array<string>(8 - prefix.length - suffix.length).fill("0"),
+    ...suffix,
+  ];
+  if (groups.slice(0, 5).every((group) => group === "0") && groups[5] === "ffff") {
+    const high = Number.parseInt(groups[6] ?? "0", 16);
+    const low = Number.parseInt(groups[7] ?? "0", 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+function key(method: OtpMethod | "account", scope: string, subject: string) {
   const digest = createHmac("sha256", serverEnv().JOB_SECRET)
-    .update(scope)
+    .update(`${method}:${scope}`)
     .update("\0")
     .update(subject)
     .digest("hex");
-  return `whatsapp-otp:${scope}:${digest}`;
+  return `${method}-otp:${scope}:${digest}`;
 }
 
 /** Share the abuse budget without changing the explicit number passed to the Auth provider. */
@@ -31,8 +53,13 @@ function numberForLimit(phone: string) {
   return phone.replace(/^\+(?:970|972)(5\d{8})$/, "local:$1");
 }
 
-export function otpLimits(signal: AbortSignal) {
+export function otpLimits(signal: AbortSignal, method: OtpMethod = "whatsapp") {
   const client = adminClient(signal);
+  const limitKey = (scope: string, subject: string) => key(method, scope, subject);
+  const recipientKey = (scope: string, recipient: string) =>
+    method === "email"
+      ? limitKey(`${scope}-email`, recipient)
+      : limitKey(`${scope}-phone`, numberForLimit(recipient));
 
   async function hit(p_key: string, p_limit: number, p_window = WINDOW) {
     signal.throwIfAborted();
@@ -45,31 +72,34 @@ export function otpLimits(signal: AbortSignal) {
   }
 
   return {
-    sendFrom: (ip: string) => hit(key("send-ip", ip), 12),
+    async sendFrom(ip: string) {
+      return (
+        (await hit(key("account", "send-ip", addressForLimit(ip)), 12)) &&
+        (await hit(key("account", "send-site", "site"), 300))
+      );
+    },
 
     async reserveDelivery(phone: string) {
-      const number = key("send-phone", numberForLimit(phone));
+      const number = recipientKey("send", phone);
       // Each DB slot holds one timestamp. Concurrent sends can claim at most three slots.
       for (const index of [1, 2, 3]) {
         const slot = `${number}:${index}`;
-        const started = performance.now();
-        if (!(await hit(slot, 1))) continue;
-        let released = false;
-        return async () => {
-          // A zero-window, zero-limit hit drops only this slot's timestamp. Dispatch at most once
-          // and before the 10-minute slot could be claimed again, even if the action timer ran late.
-          // Keep the Data API's server-side statement timeout below the reservation window as well.
-          if (released || performance.now() - started >= OTP_DEADLINE_MS) return;
-          released = true;
-          await hit(slot, 0, "0 seconds").catch(() => undefined);
-        };
+        if (await hit(slot, 1)) return true;
       }
+      return false;
     },
 
-    async verify(phone: string, ip: string) {
+    async verify(recipient: string, ip: string, challenge: string) {
+      const address = addressForLimit(ip);
       return (
-        (await hit(key("verify-ip", ip), 30)) &&
-        (await hit(key("verify-phone", numberForLimit(phone)), 8))
+        (await hit(key("account", "verify-ip", address), 30)) &&
+        (await hit(limitKey("verify-challenge", challenge), 5)) &&
+        (await hit(
+          limitKey("verify-pair", JSON.stringify([recipientKey("verify", recipient), address])),
+          8,
+        )) &&
+        (await hit(recipientKey("verify", recipient), 20)) &&
+        (await hit(key("account", "verify-site", "site"), 1000))
       );
     },
   };

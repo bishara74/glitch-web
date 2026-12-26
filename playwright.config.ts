@@ -22,7 +22,12 @@ const app = {
   url: baseURL,
   env: {
     ...env,
-    ...(signInStandIn && { NEXT_PUBLIC_SUPABASE_URL: standInUrl }),
+    ...(signInStandIn && {
+      NEXT_PUBLIC_SUPABASE_URL: standInUrl,
+      TURNSTILE_SITE_KEY: "local-stand-in-site-key",
+      TURNSTILE_SECRET_KEY: "stand-in-turnstile-secret",
+      WHATSAPP_OTP_ENABLED: process.env.SIGN_IN_STAND_IN_WHATSAPP === "1" ? "1" : "0",
+    }),
     NEXT_PUBLIC_SITE_URL: baseURL,
     PORT: String(port),
   },

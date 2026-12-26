@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { SignInLauncher } from "@/features/account/SignInLauncher";
 import type { SignInCopy } from "@/features/account/signInCopy";
 import { Link } from "@/i18n/navigation";
+import { serverEnv } from "@/lib/env";
 import { currentUser } from "@/server/db/server";
 import { AccountIcon } from "./icons";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -29,6 +30,8 @@ async function AccountControl({
       copy={copy}
       className={accountControlClass}
       signedIn={Boolean(user)}
+      captchaSiteKey={serverEnv().TURNSTILE_SITE_KEY}
+      whatsappEnabled={serverEnv().WHATSAPP_OTP_ENABLED === "1"}
     />
   );
 }
@@ -48,12 +51,19 @@ export async function SiteHeader() {
     close: s("close"),
     whatsapp: s("whatsapp"),
     google: s("google"),
-    firstTime: s("firstTime"),
+    emailCode: s("emailCode"),
+    email: s("email"),
+    sendCode: s("sendCode"),
+    back: s("back"),
+    changeEmail: s("changeEmail"),
+    emailInvalid: s("emailInvalid"),
+    captchaRequired: s("captchaRequired"),
+    phoneAlreadyVerified: s("phoneAlreadyVerified"),
     phone: s("phone"),
     phoneHint: s("phoneHint"),
     code: s("code"),
-    codeSent: s("codeSent"),
-    codeResent: s("codeResent"),
+    emailCodeSent: s("emailCodeSent"),
+    phoneCodeSent: s("phoneCodeSent"),
     verify: s("verify"),
     resend: s("resend"),
     resendCountdown: s("resendCountdown", { seconds: "{seconds}" }),
@@ -67,7 +77,6 @@ export async function SiteHeader() {
     codeInvalid: s("codeInvalid"),
     rateLimited: s("rateLimited"),
     verifyLimited: s("verifyLimited"),
-    providerLimited: s("providerLimited"),
     browserTitle: s("browserTitle"),
     browserMenu: s("browserMenu"),
     browserChoose: s("browserChoose"),

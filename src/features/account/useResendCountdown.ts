@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const resendDelay = 60;
+const resendDelay = 200;
 
 export function useResendCountdown() {
   const [until, setUntil] = useState(0);

@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStor
 import { Link } from "@/i18n/navigation";
 import { AccountIcon } from "@/ui/icons";
 import { FailedSignIn } from "./FailedSignIn";
-import { isEmbeddedBrowser } from "./inAppBrowser";
 import { SignInSheet } from "./SignInSheet";
 import type { SignInCopy } from "./signInCopy";
 
@@ -18,40 +17,62 @@ export function SignInLauncher({
   copy,
   className,
   signedIn,
+  whatsappEnabled,
+  captchaSiteKey,
 }: {
   account: string;
   label: string;
   copy: SignInCopy;
   className: string;
   signedIn: boolean;
+  whatsappEnabled: boolean;
+  captchaSiteKey: string;
 }) {
-  const [sheet, setSheet] = useState<{ open: boolean; embedded: boolean; failed: boolean } | null>(
+  const [sheet, setSheet] = useState<{ open: boolean; failed: boolean; visit: number } | null>(
     null,
   );
   const [completed, setCompleted] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const restoreAccountFocus = useRef(false);
   const accountLink = useRef<HTMLAnchorElement>(null);
   // The server-rendered button cannot open a dialog until React has attached its click handler.
   const ready = useSyncExternalStore(noSubscription, clientReady, serverReady);
   const show = useCallback((failed: boolean) => {
-    setSheet((previous) => ({
-      open: true,
-      embedded: previous?.embedded === true || isEmbeddedBrowser(),
-      failed,
-    }));
+    setSheet((previous) => ({ open: true, failed, visit: (previous?.visit ?? 0) + 1 }));
   }, []);
   const failed = useCallback(() => show(true), [show]);
   function close() {
     setSheet((previous) => previous && { ...previous, open: false });
   }
   function complete() {
+    const active = document.activeElement;
+    restoreAccountFocus.current =
+      active === opener.current || Boolean(active?.closest("dialog[open]"));
     close();
     setCompleted(true);
   }
   useEffect(() => {
-    if (!signedIn || !completed) return;
-    // Wait for the closed dialog to give focus back before focusing its new replacement.
-    const frame = requestAnimationFrame(() => accountLink.current?.focus());
-    return () => cancelAnimationFrame(frame);
+    if (!completed) return;
+    if (signedIn) {
+      if (restoreAccountFocus.current && document.activeElement === document.body) {
+        accountLink.current?.focus();
+      }
+      return;
+    }
+    function moved(event: Event) {
+      if (
+        event.target !== opener.current &&
+        !(event.target instanceof Element && event.target.closest("dialog[open]"))
+      ) {
+        restoreAccountFocus.current = false;
+      }
+    }
+    document.addEventListener("focusin", moved);
+    document.addEventListener("pointerdown", moved);
+    return () => {
+      document.removeEventListener("focusin", moved);
+      document.removeEventListener("pointerdown", moved);
+    };
   }, [signedIn, completed]);
   return (
     <>
@@ -66,6 +87,7 @@ export function SignInLauncher({
       ) : (
         <>
           <button
+            ref={opener}
             type="button"
             disabled={!ready}
             className={`${className} press cursor-pointer`}
@@ -83,7 +105,8 @@ export function SignInLauncher({
               copy={copy}
               onClose={close}
               onSuccess={complete}
-              onEmbedded={() => setSheet((previous) => previous && { ...previous, embedded: true })}
+              whatsappEnabled={whatsappEnabled}
+              captchaSiteKey={captchaSiteKey}
             />
           )}
           <Suspense>

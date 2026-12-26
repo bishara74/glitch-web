@@ -42,11 +42,14 @@ export async function signInWithGoogle(next?: string): Promise<Result<{ url: str
 
 export async function requestWhatsAppCode(
   phone: unknown,
-): Promise<Result<{ phone: string }, AppError>> {
+  captcha: unknown,
+): Promise<Result<{ phone: string; challenge: string }, AppError>> {
   try {
-    const request = await headers();
-    if (isEmbedded(request)) return fail("sign_in_embedded");
-    return await requestCode(phone, otpClientAddress(request));
+    if (serverEnv().WHATSAPP_OTP_ENABLED !== "1") return fail("sign_in_unavailable");
+    const result = await requestCode(phone, otpClientAddress(await headers()), "whatsapp", captcha);
+    return result.ok
+      ? ok({ phone: result.data.recipient, challenge: result.data.challenge })
+      : result;
   } catch {
     return fail("sign_in_unavailable");
   }
@@ -55,11 +58,37 @@ export async function requestWhatsAppCode(
 export async function verifyWhatsAppCode(
   phone: unknown,
   code: unknown,
+  challenge: unknown,
 ): Promise<Result<{ signedIn: true }, AppError>> {
   try {
-    const request = await headers();
-    if (isEmbedded(request)) return fail("sign_in_embedded");
-    return await verifyCode(phone, code, otpClientAddress(request));
+    if (serverEnv().WHATSAPP_OTP_ENABLED !== "1") return fail("sign_in_unavailable");
+    return await verifyCode(phone, code, challenge, otpClientAddress(await headers()), "whatsapp");
+  } catch {
+    return fail("sign_in_unavailable");
+  }
+}
+
+export async function requestEmailCode(
+  email: unknown,
+  captcha: unknown,
+): Promise<Result<{ email: string; challenge: string }, AppError>> {
+  try {
+    const result = await requestCode(email, otpClientAddress(await headers()), "email", captcha);
+    return result.ok
+      ? ok({ email: result.data.recipient, challenge: result.data.challenge })
+      : result;
+  } catch {
+    return fail("sign_in_unavailable");
+  }
+}
+
+export async function verifyEmailCode(
+  email: unknown,
+  code: unknown,
+  challenge: unknown,
+): Promise<Result<{ signedIn: true }, AppError>> {
+  try {
+    return await verifyCode(email, code, challenge, otpClientAddress(await headers()), "email");
   } catch {
     return fail("sign_in_unavailable");
   }

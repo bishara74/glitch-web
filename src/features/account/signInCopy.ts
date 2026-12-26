@@ -10,12 +10,19 @@ export type SignInCopy = BrowserCopy & {
   close: string;
   whatsapp: string;
   google: string;
-  firstTime: string;
+  emailCode: string;
+  email: string;
+  sendCode: string;
+  back: string;
+  changeEmail: string;
+  emailInvalid: string;
+  captchaRequired: string;
+  phoneAlreadyVerified: string;
   phone: string;
   phoneHint: string;
   code: string;
-  codeSent: string;
-  codeResent: string;
+  emailCodeSent: string;
+  phoneCodeSent: string;
   verify: string;
   resend: string;
   resendCountdown: string;
@@ -29,5 +36,4 @@ export type SignInCopy = BrowserCopy & {
   codeInvalid: string;
   rateLimited: string;
   verifyLimited: string;
-  providerLimited: string;
 };

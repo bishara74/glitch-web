@@ -1,18 +1,79 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { person, sessionEnding } from "../../../src/server/db/testing/fake-session";
+import { sessionEnding } from "../../../src/server/db/testing/fake-session";
+import { testEnv } from "../test-env";
 
-// A local process that imitates only the Auth/Data API calls used by T-029. No messages leave it.
 const requests = new Map<string, number[]>();
+const challenges = new Set<string>();
+const deliveredChallenges = new Set<string>();
 const sent = new Set<string>();
+const accounts = new Map<string, Account>();
 const confirmed = "2026-12-23T22:00:00Z";
-let signedInPhone = "";
-let verified = false;
+const fakeCaptchaSecret = "stand-in-turnstile-secret";
 
-const authUser = () => ({
-  ...person,
-  phone: signedInPhone.slice(1),
-  phone_confirmed_at: confirmed,
-});
+type Account = {
+  id: string;
+  email: string | null;
+  emailConfirmed: boolean;
+  password: string | null;
+  authPhone: string | null;
+  phone: string | null;
+  phoneVerifiedAt: string | null;
+};
+
+function accountFor(recipient: string) {
+  let account = accounts.get(recipient);
+  if (!account) {
+    account = {
+      id: randomUUID(),
+      email: recipient.startsWith("+") ? null : recipient,
+      emailConfirmed: false,
+      password: null,
+      authPhone: recipient.startsWith("+") ? recipient : null,
+      phone: null,
+      phoneVerifiedAt: null,
+    };
+    accounts.set(recipient, account);
+  }
+  return account;
+}
+
+function authUser(account: Account) {
+  return {
+    id: account.id,
+    aud: "authenticated",
+    ...(account.email && { email: account.email }),
+    ...(account.emailConfirmed && { email_confirmed_at: confirmed }),
+    ...(account.authPhone && {
+      phone: account.authPhone.slice(1),
+      phone_confirmed_at: confirmed,
+    }),
+  };
+}
+
+function session(account: Account) {
+  const value = sessionEnding(3600);
+  const [header, raw, signature] = value.access_token.split(".");
+  const claims = JSON.parse(Buffer.from(raw, "base64url").toString()) as object;
+  const access = Buffer.from(JSON.stringify({ ...claims, sub: account.id })).toString("base64url");
+  return { ...value, access_token: [header, access, signature].join("."), user: authUser(account) };
+}
+
+function signedIn(request: IncomingMessage) {
+  try {
+    const raw = request.headers.authorization?.split(".")[1];
+    if (!raw) return;
+    const { sub } = JSON.parse(Buffer.from(raw, "base64url").toString()) as { sub: string };
+    return [...accounts.values()].find(({ id }) => id === sub);
+  } catch {
+    return;
+  }
+}
+
+function confirmEmail(account: Account) {
+  if (!account.emailConfirmed) account.password = null;
+  account.emailConfirmed = true;
+}
 
 function reply(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { "content-type": "application/json" });
@@ -23,74 +84,155 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? "/", "http://localhost");
   const parts: Buffer[] = [];
   for await (const part of request) parts.push(Buffer.from(part));
-  const body = parts.length
-    ? (JSON.parse(Buffer.concat(parts).toString()) as Record<string, unknown>)
-    : {};
-
+  const raw = Buffer.concat(parts).toString();
   if (url.pathname === "/") return reply(response, 200, {});
+
+  if (url.pathname === "/turnstile/siteverify") {
+    const data = new URLSearchParams(raw);
+    const token = data.get("response") ?? "";
+    const success =
+      data.get("secret") === fakeCaptchaSecret &&
+      token.startsWith("stand-in-captcha-") &&
+      !challenges.has(token);
+    if (success) challenges.add(token);
+    return reply(response, 200, { success, action: "account-otp", hostname: "localhost" });
+  }
+
+  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  if (url.pathname === "/_stand-in/reset-limits" && request.method === "POST") {
+    requests.clear();
+    return reply(response, 200, {});
+  }
+
+  if (url.pathname === "/_stand-in/identity" && request.method === "GET") {
+    const account = accounts.get(url.searchParams.get("email") ?? "");
+    return reply(
+      response,
+      account ? 200 : 404,
+      account
+        ? {
+            id: account.id,
+            phone: account.phone,
+            phoneVerifiedAt: account.phoneVerifiedAt,
+          }
+        : {},
+    );
+  }
+
   if (url.pathname === "/rest/v1/rpc/hit_rate_limit" && request.method === "POST") {
     const { p_key: key, p_limit: limit, p_window: window } = body;
-    if (typeof key !== "string" || typeof limit !== "number") return reply(response, 400, {});
-    if (limit === 0 && window === "0 seconds") {
-      requests.delete(key);
-      return reply(response, 200, false);
-    }
-    if (window !== "10 minutes" || ![1, 8, 12, 30].includes(limit)) return reply(response, 400, {});
+    if (typeof key !== "string" || typeof limit !== "number" || window !== "10 minutes")
+      return reply(response, 400, {});
     const now = Date.now();
     const recent = (requests.get(key) ?? []).filter((at) => at > now - 600_000);
     if (recent.length >= limit) return reply(response, 200, false);
     requests.set(key, [...recent, now]);
     return reply(response, 200, true);
   }
+
+  if (
+    url.pathname === "/auth/v1/signup" &&
+    typeof body.email === "string" &&
+    typeof body.password === "string"
+  ) {
+    const account = accountFor(body.email);
+    if (!account.emailConfirmed) account.password = body.password;
+    return reply(response, 200, authUser(account));
+  }
+
   if (url.pathname === "/auth/v1/otp" && request.method === "POST") {
-    if (body.channel !== "whatsapp" || typeof body.phone !== "string")
-      return reply(response, 400, {});
-    if (body.phone === "+970599123499")
-      return reply(response, 429, {
-        code: "over_sms_send_rate_limit",
-        message: "Stand-in provider throttle",
-      });
-    if (sent.has(body.phone)) await new Promise((resolve) => setTimeout(resolve, 300));
-    sent.add(body.phone);
+    const token = (body.gotrue_meta_security as { captcha_token?: string } | undefined)
+      ?.captcha_token;
+    if (
+      request.headers.apikey !== testEnv.SUPABASE_SECRET_KEY ||
+      !token ||
+      !challenges.has(token) ||
+      deliveredChallenges.has(token)
+    )
+      return reply(response, 400, { code: "captcha_failed" });
+    deliveredChallenges.add(token);
+    const recipient =
+      typeof body.email === "string" && body.create_user === true
+        ? body.email
+        : body.channel === "whatsapp" && typeof body.phone === "string"
+          ? body.phone
+          : null;
+    if (!recipient) return reply(response, 400, {});
+    if (recipient.endsWith("@throttled.example.test")) {
+      return reply(response, 429, { code: "over_email_send_rate_limit" });
+    }
+    const account = accountFor(recipient);
+    if (!account.emailConfirmed) account.password = null;
+    sent.add(recipient);
     return reply(response, 200, {});
   }
+
   if (url.pathname === "/auth/v1/verify" && request.method === "POST") {
+    const email = body.type === "email" && typeof body.email === "string" ? body.email : "";
+    const phone = body.type === "sms" && typeof body.phone === "string" ? body.phone : "";
+    const recipient = email || phone;
     if (
-      typeof body.phone !== "string" ||
-      !sent.has(body.phone) ||
-      body.token !== "123456" ||
-      body.type !== "sms"
+      request.headers.apikey !== testEnv.SUPABASE_SECRET_KEY ||
+      !sent.has(recipient) ||
+      body.token !== "123456"
     ) {
-      return reply(response, 403, { code: "otp_expired", message: "Stand-in code refused" });
+      return reply(response, 403, { code: "otp_expired" });
     }
-    signedInPhone = body.phone;
-    sent.delete(body.phone);
-    verified = false;
-    return reply(response, 200, { ...sessionEnding(3600), user: authUser() });
+    const account = accountFor(recipient);
+    if (email) confirmEmail(account);
+    sent.delete(recipient);
+    if (email.startsWith("slow-focus-")) await new Promise((resolve) => setTimeout(resolve, 1800));
+    return reply(response, 200, session(account));
   }
+
   if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
-    if (
-      body.auth_code !== "stand-in-google-code" ||
-      typeof body.code_verifier !== "string" ||
-      !body.code_verifier
-    )
+    const code = body.auth_code;
+    if (typeof code !== "string" || !code.startsWith("stand-in-google:") || !body.code_verifier)
       return reply(response, 400, {});
-    verified = true;
-    return reply(response, 200, { ...sessionEnding(3600), user: person });
+    const email = code.slice("stand-in-google:".length);
+    if (!/^[a-z0-9-]+@example\.test$/.test(email)) return reply(response, 400, {});
+    const account = accountFor(email);
+    confirmEmail(account);
+    return reply(response, 200, session(account));
   }
-  if (url.pathname === "/rest/v1/profiles" && request.method === "PATCH") {
-    verified =
-      url.searchParams.get("id") === `eq.${person.id}` &&
-      url.searchParams.get("deleted_at") === "is.null" &&
-      body.phone_e164 === signedInPhone &&
-      body.phone_verified_at === confirmed;
-    return reply(response, verified ? 200 : 400, verified ? { id: person.id } : {});
+
+  if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+    const account = typeof body.email === "string" ? accounts.get(body.email) : undefined;
+    if (!account?.emailConfirmed || !account.password || account.password !== body.password)
+      return reply(response, 400, { code: "invalid_credentials" });
+    return reply(response, 200, session(account));
   }
-  if (url.pathname === "/auth/v1/user" && verified) return reply(response, 200, authUser());
-  if (url.pathname === "/rest/v1/profiles" && verified)
-    return reply(response, 200, [
-      { id: person.id, role: "customer", locale: "ar", full_name: null },
-    ]);
+
+  if (url.pathname === "/auth/v1/user") {
+    const account = signedIn(request);
+    return reply(response, account ? 200 : 401, account ? authUser(account) : {});
+  }
+
+  if (url.pathname === "/rest/v1/profiles") {
+    const id = url.searchParams.get("id")?.slice(3);
+    const account = [...accounts.values()].find((entry) => entry.id === id);
+    const allowedRole = url.searchParams.get("role") === "eq.customer";
+    const active = url.searchParams.get("deleted_at") === "is.null";
+    if (request.method === "PATCH") {
+      if (
+        !account?.authPhone ||
+        !allowedRole ||
+        !active ||
+        body.phone_e164 !== account.authPhone ||
+        body.phone_verified_at !== confirmed
+      ) {
+        return reply(response, 400, {});
+      }
+      account.phone = account.authPhone;
+      account.phoneVerifiedAt = confirmed;
+      return reply(response, 200, { id });
+    }
+    if (request.method === "GET" && url.searchParams.get("select") === "id") {
+      return reply(response, account && allowedRole && active ? 200 : 400, { id });
+    }
+    if (request.method === "GET" && account && signedIn(request)?.id === id)
+      return reply(response, 200, [{ id, role: "customer", locale: "ar", full_name: null }]);
+  }
   return reply(response, 404, { message: "Not part of the sign-in stand-in" });
 }
 

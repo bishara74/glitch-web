@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 import { sessionConnection } from "./connection";
 import { AuthUnavailableError, guardSession, withDeadline } from "./deadline";
+import { isGoogleSession } from "./google-session";
 import type { Database } from "./types.gen";
 
 /**
@@ -59,6 +60,8 @@ async function askSupabase(signal: AbortSignal): Promise<CurrentUser | null> {
     .is("deleted_at", null)
     .maybeSingle();
   if (error) throw new AuthUnavailableError(`Could not read the profile (${error.code})`);
+  if (data && data.role !== "customer" && !(await isGoogleSession(client, session.user)))
+    return null;
   return data;
 }
 
