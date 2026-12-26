@@ -1,11 +1,13 @@
 import "server-only";
 import { z } from "zod";
+import { bookingStatuses } from "@/server/booking/answers";
 import { adminClient } from "@/server/db/admin";
 import type { Json } from "@/server/db/types.gen";
+import type { BookingRow } from "./gg-booking";
 
 const time = z.iso.datetime({ offset: true }).transform((text) => new Date(text));
 
-/** One order of `claim_outbox` in 0008_sync.sql. Ours alone until it is settled. */
+/** One order of `claim_outbox` in 0010_booking_requests.sql. Ours alone until it is settled. */
 const outboxTask = z
   .object({
     id: z.uuid(),
@@ -58,26 +60,22 @@ const outboxTask = z
 export const outboxTasks = z.array(outboxTask);
 export type OutboxTask = z.output<typeof outboxTask>;
 
+/** A booking of ggLeap on our devices. `row` is null when we can't tell where it is. */
+type Clash = { uuid: string; codes: string[]; devices: string[]; row: BookingRow | null };
+
 /** What `settle_outbox` takes. Its comment there says what each kind means. */
 export type TaskResult = { error?: string } & (
   | { kind: "landed" | "gone"; uuid: string }
-  | { kind: "refused"; clashes: { uuid: string; codes: string[]; devices: string[] }[] }
+  | { kind: "refused"; clashes: Clash[] }
   | { kind: "invalid"; stations?: string[] }
-  | { kind: "absent" | "deleted" }
+  | { kind: "absent"; clashes?: Clash[] }
+  | { kind: "deleted" }
   | { kind: "retry"; not_sent?: boolean; retry_at?: string }
 );
 
 /** What became of the booking. `stations`: those that ggLeap did not give. */
 export const outboxOutcome = z.object({
-  status: z.enum([
-    "pending_sync",
-    "confirmed",
-    "checked_in",
-    "completed",
-    "cancelled",
-    "no_show",
-    "failed",
-  ]),
+  status: z.enum(bookingStatuses),
   stations: z.array(z.string()),
 });
 export type OutboxOutcome = z.output<typeof outboxOutcome>;

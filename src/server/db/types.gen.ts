@@ -4,6 +4,52 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      audit_log: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          actor_role: Database["public"]["Enums"]["user_role"] | null;
+          after: Json | null;
+          amount_ils: number | null;
+          before: Json | null;
+          created_at: string;
+          entity: string;
+          entity_id: string;
+          id: number;
+          ip: unknown;
+          user_agent: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          actor_role?: Database["public"]["Enums"]["user_role"] | null;
+          after?: Json | null;
+          amount_ils?: number | null;
+          before?: Json | null;
+          created_at?: string;
+          entity: string;
+          entity_id: string;
+          id?: never;
+          ip?: unknown;
+          user_agent?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          actor_role?: Database["public"]["Enums"]["user_role"] | null;
+          after?: Json | null;
+          amount_ils?: number | null;
+          before?: Json | null;
+          created_at?: string;
+          entity?: string;
+          entity_id?: string;
+          id?: never;
+          ip?: unknown;
+          user_agent?: string | null;
+        };
+        Relationships: [];
+      };
       bookings: {
         Row: {
           cancel_reason: string | null;
@@ -13,10 +59,13 @@ export type Database = {
           checked_in_at: string | null;
           code: string;
           confirmed_at: string | null;
+          confirmed_in_ggleap: boolean;
           controllers: number | null;
           created_at: string;
           customer_name: string | null;
           customer_phone: string | null;
+          decided_at: string | null;
+          decided_by: string | null;
           device: Database["public"]["Enums"]["device_kind"];
           ends_at: string;
           estimated_total_ils: number | null;
@@ -26,6 +75,8 @@ export type Database = {
           id: string;
           idempotency_key: string | null;
           profile_id: string | null;
+          refusal_reason: Database["public"]["Enums"]["request_refusal"] | null;
+          request_expires_at: string | null;
           request_hash: string | null;
           source: Database["public"]["Enums"]["booking_source"];
           starts_at: string;
@@ -43,10 +94,13 @@ export type Database = {
           checked_in_at?: string | null;
           code: string;
           confirmed_at?: string | null;
+          confirmed_in_ggleap?: boolean;
           controllers?: number | null;
           created_at?: string;
           customer_name?: string | null;
           customer_phone?: string | null;
+          decided_at?: string | null;
+          decided_by?: string | null;
           device: Database["public"]["Enums"]["device_kind"];
           ends_at: string;
           estimated_total_ils?: number | null;
@@ -56,6 +110,8 @@ export type Database = {
           id?: string;
           idempotency_key?: string | null;
           profile_id?: string | null;
+          refusal_reason?: Database["public"]["Enums"]["request_refusal"] | null;
+          request_expires_at?: string | null;
           request_hash?: string | null;
           source?: Database["public"]["Enums"]["booking_source"];
           starts_at: string;
@@ -72,10 +128,13 @@ export type Database = {
           checked_in_at?: string | null;
           code?: string;
           confirmed_at?: string | null;
+          confirmed_in_ggleap?: boolean;
           controllers?: number | null;
           created_at?: string;
           customer_name?: string | null;
           customer_phone?: string | null;
+          decided_at?: string | null;
+          decided_by?: string | null;
           device?: Database["public"]["Enums"]["device_kind"];
           ends_at?: string;
           estimated_total_ils?: number | null;
@@ -85,6 +144,8 @@ export type Database = {
           id?: string;
           idempotency_key?: string | null;
           profile_id?: string | null;
+          refusal_reason?: Database["public"]["Enums"]["request_refusal"] | null;
+          request_expires_at?: string | null;
           request_hash?: string | null;
           source?: Database["public"]["Enums"]["booking_source"];
           starts_at?: string;
@@ -97,6 +158,13 @@ export type Database = {
           {
             foreignKeyName: "bookings_cancelled_by_id_fkey";
             columns: ["cancelled_by_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_decided_by_fkey";
+            columns: ["decided_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -145,6 +213,7 @@ export type Database = {
           created_at: string;
           device_uuids: string[];
           ends_at: string;
+          has_our_code: boolean;
           metadata: NonNullable<Json>;
           raw: NonNullable<Json>;
           starts_at: string;
@@ -160,6 +229,7 @@ export type Database = {
           created_at?: string;
           device_uuids: string[];
           ends_at: string;
+          has_our_code?: boolean;
           metadata?: NonNullable<Json>;
           raw: NonNullable<Json>;
           starts_at: string;
@@ -174,6 +244,7 @@ export type Database = {
           created_at?: string;
           device_uuids?: string[];
           ends_at?: string;
+          has_our_code?: boolean;
           metadata?: NonNullable<Json>;
           raw?: NonNullable<Json>;
           starts_at?: string;
@@ -525,6 +596,7 @@ export type Database = {
           race_min_booking_minutes: number;
           race_slot_step_minutes: number;
           reminder_minutes_before: number;
+          request_minutes: number;
           show_price_estimate: boolean;
           slot_step_minutes: number;
           strike_limit: number;
@@ -558,6 +630,7 @@ export type Database = {
           race_min_booking_minutes?: number;
           race_slot_step_minutes?: number;
           reminder_minutes_before?: number;
+          request_minutes?: number;
           show_price_estimate?: boolean;
           slot_step_minutes?: number;
           strike_limit?: number;
@@ -590,6 +663,7 @@ export type Database = {
           race_min_booking_minutes?: number;
           race_slot_step_minutes?: number;
           reminder_minutes_before?: number;
+          request_minutes?: number;
           show_price_estimate?: boolean;
           slot_step_minutes?: number;
           strike_limit?: number;
@@ -880,6 +954,7 @@ export type Database = {
           race_max_booking_minutes: number;
           race_min_booking_minutes: number;
           race_slot_step_minutes: number;
+          request_minutes: number;
           show_price_estimate: boolean;
           slot_step_minutes: number;
           utc_offset_override_minutes: number | null;
@@ -900,6 +975,7 @@ export type Database = {
           race_max_booking_minutes?: number | null;
           race_min_booking_minutes?: number | null;
           race_slot_step_minutes?: number | null;
+          request_minutes?: number | null;
           show_price_estimate?: boolean | null;
           slot_step_minutes?: number | null;
           utc_offset_override_minutes?: number | null;
@@ -919,6 +995,7 @@ export type Database = {
           race_max_booking_minutes?: number | null;
           race_min_booking_minutes?: number | null;
           race_slot_step_minutes?: number | null;
+          request_minutes?: number | null;
           show_price_estimate?: boolean | null;
           slot_step_minutes?: number | null;
           utc_offset_override_minutes?: number | null;
@@ -954,6 +1031,7 @@ export type Database = {
         Args: { p_at: string };
         Returns: {
           closures: string[];
+          ended_requests: string[];
           far_at: string;
           far_next: string;
           horizon_days: number;
@@ -972,7 +1050,19 @@ export type Database = {
         Args: { p_at?: string; p_booking_id?: string; p_limit: number };
         Returns: Json;
       };
+      decide_request: {
+        Args: {
+          p_booking_id: string;
+          p_decision: string;
+          p_ggleap_booking?: string;
+          p_ip?: string;
+          p_reason?: Database["public"]["Enums"]["request_refusal"];
+          p_user_agent?: string;
+        };
+        Returns: string;
+      };
       delete_expired_holds: { Args: Record<PropertyKey, never>; Returns: number };
+      end_expired_requests: { Args: { p_at?: string }; Returns: number };
       end_missing_booking: { Args: { p_at: string; p_uuid: string }; Returns: undefined };
       finish_tick: {
         Args: { p_at?: string; p_release: boolean; p_results: Json; p_tick: string };
@@ -1025,6 +1115,15 @@ export type Database = {
         }[];
       };
       map_snapshot: { Args: Record<PropertyKey, never>; Returns: Json };
+      request_look: {
+        Args: { p_at?: string; p_booking_id: string };
+        Returns: {
+          asked_at: string;
+          ends_at: string;
+          starts_at: string;
+        }[];
+      };
+      requests_page: { Args: Record<PropertyKey, never>; Returns: Json };
       save_booking_sync: {
         Args: {
           p_at: string;
@@ -1055,18 +1154,22 @@ export type Database = {
       booking_canceller: "customer" | "staff" | "ggleap";
       booking_source: "web" | "admin" | "ggleap";
       booking_status:
+        | "requested"
         | "pending_sync"
         | "confirmed"
         | "checked_in"
         | "completed"
         | "cancelled"
         | "no_show"
-        | "failed";
+        | "failed"
+        | "refused"
+        | "expired";
       busy_kind: "booked" | "held" | "blocked";
       device_kind: "pc" | "ps5" | "race";
       occupancy_kind: "booking" | "hold" | "block";
       outbox_op: "create_booking" | "delete_booking";
       outbox_status: "queued" | "sending" | "done" | "failed" | "dead";
+      request_refusal: "seats_not_available" | "center_closed" | "phone_unreachable" | "other";
       station_live_state: "free" | "playing" | "offline";
       sync_conflict_kind: "moved_onto_taken" | "made_onto_taken" | "device_not_linked";
       user_role: "customer" | "staff" | "owner";
@@ -1186,6 +1289,7 @@ export const Constants = {
       booking_canceller: ["customer", "staff", "ggleap"],
       booking_source: ["web", "admin", "ggleap"],
       booking_status: [
+        "requested",
         "pending_sync",
         "confirmed",
         "checked_in",
@@ -1193,12 +1297,15 @@ export const Constants = {
         "cancelled",
         "no_show",
         "failed",
+        "refused",
+        "expired",
       ],
       busy_kind: ["booked", "held", "blocked"],
       device_kind: ["pc", "ps5", "race"],
       occupancy_kind: ["booking", "hold", "block"],
       outbox_op: ["create_booking", "delete_booking"],
       outbox_status: ["queued", "sending", "done", "failed", "dead"],
+      request_refusal: ["seats_not_available", "center_closed", "phone_unreachable", "other"],
       station_live_state: ["free", "playing", "offline"],
       sync_conflict_kind: ["moved_onto_taken", "made_onto_taken", "device_not_linked"],
       user_role: ["customer", "staff", "owner"],

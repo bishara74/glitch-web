@@ -59,6 +59,7 @@ describe("every table and function", () => {
 
   it("grants signed-in people exactly these tables and columns", async () => {
     expect(await rightsOf("authenticated")).toEqual([
+      "audit_log SELECT",
       "bookings SELECT",
       "closures DELETE",
       "closures INSERT (date, reason)",
@@ -126,6 +127,8 @@ describe("every table and function", () => {
     expect(await callable("authenticated")).toEqual([
       "private.is_owner",
       "private.is_staff",
+      "public.decide_request",
+      "public.requests_page",
       "public.set_profile_role",
     ]);
   });
@@ -194,6 +197,7 @@ describe("the seed", () => {
       reminder_minutes_before: 60,
       push_starting_minutes_before: 10,
       hold_minutes: 10,
+      request_minutes: 30,
       max_stations_per_booking: 10,
       max_active_bookings: 2,
       walkin_buffer_minutes: 60,

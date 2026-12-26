@@ -82,7 +82,7 @@ function foundAs(booking: GgLeapBooking, now: Date): TaskResult {
   return { kind: isLive(booking, now) ? "landed" : "gone", uuid: booking.BookingUuid };
 }
 
-/** The live bookings on our devices at our time. */
+/** The live bookings on our devices at our time. With `row`, staff can be asked about one. */
 function clashesWith(task: OutboxTask, bookings: GgLeapBooking[]) {
   const ours = new Set(task.devices.map(({ uuid }) => uuid?.toLowerCase()));
   return bookings.flatMap((booking) => {
@@ -97,7 +97,8 @@ function clashesWith(task: OutboxTask, bookings: GgLeapBooking[]) {
       start < task.endsAt.getTime() &&
       end > task.startsAt.getTime();
     if (!clash || !z.guid().safeParse(booking.BookingUuid).success) return [];
-    return [{ uuid: booking.BookingUuid, codes: bookingCodesIn(booking), devices }];
+    const row = bookingRow(booking, task.at);
+    return [{ uuid: booking.BookingUuid, codes: bookingCodesIn(booking), devices, row }];
   });
 }
 
@@ -127,9 +128,9 @@ async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
     if (found) return foundAs(found, task.at);
     // It may be the one that could not be read.
     if (answer.leftOut) return unreadable;
-    if (task.lookOnly) return { kind: "absent", error: "ggLeap did not get it in time" };
+    const clashes = clashesWith(task, answer.data);
+    if (task.lookOnly) return { kind: "absent", clashes, error: "ggLeap did not get it in time" };
     if (onConsole) {
-      const clashes = clashesWith(task, answer.data);
       if (clashes.length > 0) return { kind: "refused", clashes, error: "A console is taken" };
       // With an odd id or duration, nobody can tell whether it is on our console.
       const isOdd = (other: GgLeapBooking) => !other.Deleted && !bookingRow(other, task.at);
@@ -151,14 +152,16 @@ async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
 
   const { kind, message, outcome, fields } = answer.error;
   if (kind === "conflict") {
-    // Our own earlier try may be what is in the way. If not, this names the stations.
+    // Our own earlier try may be what is in the way, or one that staff must be asked about. If not,
+    // this names the stations. Without the list nobody can tell, so it is no refusal yet.
     const list = await look();
     const mayBeOurs = task.lookFirst || outcome === "unknown";
-    if (!list.ok) return mayBeOurs ? retry(list.error) : { kind: "refused", clashes: [] };
+    if (!list.ok) return retry(list.error);
     const found = withCode(list.data, task.code, task.at);
     if (found && isLive(found, task.at)) return foundAs(found, task.at);
-    if (mayBeOurs && list.leftOut) return unreadable;
-    return { kind: "refused", clashes: clashesWith(task, list.data), error: message };
+    const clashes = clashesWith(task, list.data);
+    if (list.leftOut && (mayBeOurs || clashes.length === 0)) return unreadable;
+    return { kind: "refused", clashes, error: message };
   }
   if (!outcome && (kind === "validation" || kind === "not_found")) {
     const named = fields?.length ? `: ${fields.join(", ")}` : "";

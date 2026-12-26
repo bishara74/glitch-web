@@ -139,6 +139,7 @@ describe("settings", () => {
       "race_max_booking_minutes",
       "race_min_booking_minutes",
       "race_slot_step_minutes",
+      "request_minutes",
       "show_price_estimate",
       "slot_step_minutes",
       "utc_offset_override_minutes",
