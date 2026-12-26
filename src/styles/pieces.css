@@ -97,6 +97,17 @@
     scrollbar-color: var(--color-metal) transparent;
   }
 
+  @media (width >= 64rem) {
+    .sheet-centered {
+      width: calc(100% - 32px);
+      margin-block-end: auto;
+    }
+
+    .sheet-centered header {
+      padding-block-start: 12px;
+    }
+  }
+
   /* The last part of the sheet stays clear of the phone's home bar. */
   .sheet-body:last-child,
   .sheet-footer {

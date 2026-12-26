@@ -52,6 +52,9 @@ const serverSchema = z.object({
   JOB_SECRET: required.min(32, { error: "must be at least 32 characters" }),
   OWNER_EMAILS: emailList,
   FAKE_GGLEAP: z.enum(["0", "1"], { error: "must be 0 or 1" }).default("0"),
+  TURNSTILE_SITE_KEY: required.default(""),
+  TURNSTILE_SECRET_KEY: required.default(""),
+  WHATSAPP_OTP_ENABLED: z.enum(["0", "1"], { error: "must be 0 or 1" }).default("0"),
   VERCEL_ENV: z
     .enum(["production", "preview", "development"], {
       error: "must be production, preview or development",

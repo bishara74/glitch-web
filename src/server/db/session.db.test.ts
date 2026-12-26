@@ -93,11 +93,17 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
 
     await adminClient().from("profiles").update({ role: "owner" }).eq("id", other.id);
     await promoteListedOwner(other);
-    expect((await currentUser())?.role).toBe("owner");
+    expect(await currentUser()).toBeNull();
 
     const { user: owner } = await signIn(0);
     await promoteListedOwner(owner);
-    expect((await currentUser())?.role).toBe("owner");
+    const { data } = await adminClient()
+      .from("profiles")
+      .select("role")
+      .eq("id", owner.id)
+      .single();
+    expect(data?.role).toBe("owner");
+    expect(await currentUser()).toBeNull();
   });
 
   it("counts a person whose profile is deleted as nobody", async () => {

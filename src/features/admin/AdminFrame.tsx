@@ -90,7 +90,11 @@ export async function AdminAccess({
   signedIn?: boolean;
   unavailable?: boolean;
 }) {
-  const [t, locale] = await Promise.all([getTranslations("admin"), getLocale()]);
+  const [t, locale, auth] = await Promise.all([
+    getTranslations("admin"),
+    getLocale(),
+    getTranslations("signIn"),
+  ]);
   return (
     <main className="mx-auto w-full max-w-110 py-10">
       <CutCard className="grid gap-4">
@@ -102,6 +106,12 @@ export async function AdminAccess({
             label={t("googleSignIn")}
             errorText={t("signInError")}
             offlineText={t("offline")}
+            browserCopy={{
+              browserTitle: auth("browserTitle"),
+              browserMenu: auth("browserMenu"),
+              browserChoose: auth("browserChoose"),
+              browserCopy: auth("browserCopy"),
+            }}
           />
         )}
         {unavailable ? (

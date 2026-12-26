@@ -14,6 +14,9 @@ export const testEnv = {
   // Optional ones too: a gap would be filled from the shell or `.env.local`.
   OWNER_EMAILS: "",
   FAKE_GGLEAP: "0",
+  TURNSTILE_SITE_KEY: "",
+  TURNSTILE_SECRET_KEY: "",
+  WHATSAPP_OTP_ENABLED: "0",
   VERCEL_ENV: "",
 } as const;
 
