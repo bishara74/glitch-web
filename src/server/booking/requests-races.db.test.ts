@@ -138,6 +138,8 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     const { rows } = await admin.query<Record<string, unknown>>(
       `select b.status::text, b.confirmed_in_ggleap as there,
          (select count(*)::int from public.audit_log a where a.entity_id = b.id::text) as audits,
+         (select count(*)::int from public.ggleap_outbox o where o.booking_id = b.id
+            and o.status in ('queued', 'sending')) as to_send,
          (select count(*)::int from public.ggleap_outbox o where o.booking_id = b.id) as orders,
          (select count(*)::int from public.station_occupancy o where o.booking_id = b.id) as seats
        from public.bookings b where b.id = $1`,
@@ -145,8 +147,12 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     );
     const status = String(rows[0]?.status);
     const seats = ["pending_sync", "confirmed"].includes(status) ? 1 : 0;
-    const orders = status === "pending_sync" ? 1 : 0;
-    expect(rows[0]).toMatchObject({ audits: 1, seats, orders, there: status === "confirmed" });
+    const to_send = status === "pending_sync" ? 1 : 0;
+    // Confirmed without a yes in ggLeap: approved here first, and then found there by its code. The
+    // order is closed, so nothing is sent twice.
+    const there = status === "confirmed" && rows[0]?.there === true;
+    const orders = to_send === 1 || (status === "confirmed" && !there) ? 1 : 0;
+    expect(rows[0]).toMatchObject({ audits: 1, seats, to_send, orders, there });
     return status;
   }
 
@@ -193,7 +199,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
         pending_sync: ["approved"],
         refused: ["refused"],
         expired: ["expired"],
-        confirmed: ["confirmed", "in_ggleap"],
+        confirmed: decision === "confirm" ? ["confirmed", "approved"] : ["in_ggleap"],
       }[String(status)];
       expect(expected).toContain(answer);
       // Whoever lost the seat, it belongs to one booking.
