@@ -7,6 +7,7 @@ import {
   dayOf,
   isOpen,
   openingPeriod,
+  startOfDay,
   type OpeningHours,
   type Schedule,
 } from "./time";
@@ -37,6 +38,16 @@ function exceptOn(weekday: number, change: Partial<OpeningHours>): Schedule {
   );
   return schedule({ hours });
 }
+
+describe("the start of a day", () => {
+  it("is midnight in Bethlehem, in winter, in summer and with an offset", () => {
+    expect(startOfDay("2026-12-23").toISOString()).toBe("2026-12-22T22:00:00.000Z");
+    expect(startOfDay("2026-07-01").toISOString()).toBe("2026-06-30T21:00:00.000Z");
+    expect(startOfDay("2026-12-23", { utcOffsetMinutes: 180 }).toISOString()).toBe(
+      "2026-12-22T21:00:00.000Z",
+    );
+  });
+});
 
 describe("the opening period of a day", () => {
   it("runs across midnight when closing is earlier than opening", () => {

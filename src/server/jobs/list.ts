@@ -1,7 +1,10 @@
+import { outboxJob } from "@/server/booking/send";
 import { deleteExpiredHolds } from "@/server/booking/store";
-import { getConsoles, getMachines } from "@/server/ggleap";
+import { getBooking, getBookings, getConsoles, getMachines } from "@/server/ggleap";
 import { realTime } from "@/server/ggleap/deps";
+import { databaseBookingsStore } from "./bookings-store";
 import { databaseLiveStore } from "./live-store";
+import { createBookingSync } from "./syncBookings";
 import { createLiveSync } from "./syncLive";
 import type { Job } from "./tick";
 
@@ -21,5 +24,11 @@ const holds: Job = {
   run: ({ signal }) => deleteExpiredHolds(signal),
 };
 
+const bookings = createBookingSync({
+  api: { getBookings, getBooking },
+  store: databaseBookingsStore,
+  startTimer: realTime.startTimer,
+});
+
 /** Every job the tick runs. They run at the same time, so none may count on another's result. */
-export const jobs: readonly Job[] = [clock, live, holds];
+export const jobs: readonly Job[] = [clock, live, holds, outboxJob, bookings];

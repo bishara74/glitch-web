@@ -279,7 +279,7 @@ export const bookingSchema = z.object({
   ShouldLockPc: flag,
   CreatedFromClient: z.string().nullish(),
   UpdatedAt: z.string().nullish(),
-  /** GUESS (S1): any value, also one in the future, means the booking no longer holds its devices. */
+  /** GUESS (S1): when staff ended it. Ask `isFinished`, which believes only a moment that can be it. */
   FinishedAt: z.string().nullish(),
   /** GUESS (S1): deleted bookings may still be listed, so always check this flag. */
   Deleted: flag,

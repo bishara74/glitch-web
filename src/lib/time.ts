@@ -103,6 +103,9 @@ function momentAt(day: Day, minutes: number, clock: Clock): Date {
   return new Date(lateOnly ? late : early);
 }
 
+/** Midnight at the start of this day. */
+export const startOfDay = (day: Day, clock: Clock = zoneData): Date => momentAt(day, 0, clock);
+
 /** The opening period that belongs to this day's chip, or null when closed. It may end after midnight. */
 export function openingPeriod(day: Day, schedule: Schedule): { opens: Date; closes: Date } | null {
   const weekday = utcNoon(day).getUTCDay();

@@ -8,6 +8,8 @@ import { databaseStore } from "./store";
 
 export type { GgleapError, GgleapErrorKind, GgleapResult } from "./errors";
 export type { Priority } from "./store";
+export { refusedByUs } from "./errors";
+export { isFinished, isLive, withCode } from "./find-booking";
 export type * from "./schemas";
 
 let live: Call | undefined;
@@ -31,6 +33,7 @@ export const {
   signInOrOutOfConsole,
   getBookings,
   getBooking,
+  readBookings,
   findBookingByCode,
   createBooking,
   updateBooking,

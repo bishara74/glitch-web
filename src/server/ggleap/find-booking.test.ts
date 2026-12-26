@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bookingSchema, type GgLeapBooking } from "./schemas";
 import type { Call } from "./client";
 import { refuse } from "./errors";
-import { findBookingByCode } from "./find-booking";
+import { findBookingByCode, isLive } from "./find-booking";
 
 const booking = (BookingUuid: string, Name: string, more: object = {}): GgLeapBooking =>
   bookingSchema.parse({
@@ -45,6 +45,26 @@ describe("findBookingByCode", () => {
     );
   });
 
+  it("does not take a code in the customer's name for ours", async () => {
+    expect(await foundIn([booking("a", "GL-77 GL-12")])).toBe(undefined);
+  });
+
+  it("believes FinishedAt only when it can be the moment it ended", () => {
+    const at = (FinishedAt: string | null) =>
+      isLive(booking("a", "x", { FinishedAt }), new Date("2026-12-23T18:30:00Z"));
+    expect(at("2026-12-23T18:20:00Z")).toBe(false);
+    const others = [
+      "2026-12-23T19:00:00Z",
+      "0001-01-01T00:00:00Z",
+      "2026-12-23T17:59:00Z",
+      "",
+      null,
+    ];
+    for (const FinishedAt of others) expect(at(FinishedAt)).toBe(true);
+    const deleted = booking("a", "x", { Deleted: true });
+    expect(isLive(deleted, new Date(NOON))).toBe(false);
+  });
+
   it("prefers a live booking, and still finds a deleted one", async () => {
     const deleted = booking("d", "GL-12", { Deleted: true });
     expect(await foundIn([deleted, booking("live", "GL-12")])).toBe("live");
@@ -68,6 +88,21 @@ describe("findBookingByCode", () => {
     expect((await find([], NOON, NOON, " ")).result).toMatchObject(refused);
     expect((await find([], NOON, "2026-12-20T10:00:00Z")).result).toMatchObject(refused);
     expect((await find([], NOON, "2027-12-20T10:00:00Z")).result).toMatchObject(refused);
+  });
+
+  it("does not say that it is not there when a booking could not be read", async () => {
+    const answers = (Bookings: GgLeapBooking[]) =>
+      (async () => ({ ok: true, data: { Bookings }, leftOut: 1 })) as unknown as Call;
+    const window = { from: new Date(NOON), to: new Date(NOON) };
+    const options = { priority: "background" } as const;
+    expect(await findBookingByCode(answers([]), "GL-12", window, options)).toMatchObject({
+      ok: false,
+      error: { kind: "server" },
+    });
+    const there = answers([booking("n", "GL-12")]);
+    expect(await findBookingByCode(there, "GL-12", window, options)).toMatchObject({
+      data: { BookingUuid: "n" },
+    });
   });
 
   it("says it does not know when a look fails", async () => {

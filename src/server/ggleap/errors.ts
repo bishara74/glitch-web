@@ -91,6 +91,18 @@ export function errorFromAnswer(
   };
 }
 
+/**
+ * An answer of `users/user-details`. Seen at the real ggLeap: an unknown Username is a 400, not a
+ * 404. GUESS (S9): nobody has seen what an unknown Uuid gets, so a 400 there stays `validation`.
+ */
+export function unknownUsername<T>(
+  { Username, Uuid }: { Username?: string; Uuid?: string },
+  answer: GgleapResult<T>,
+): GgleapResult<T> {
+  if (answer.ok || answer.error.status !== 400 || !Username || Uuid) return answer;
+  return { ok: false, error: { ...answer.error, kind: "not_found" } };
+}
+
 /** Our own limiter said no, so nothing was sent. ggLeap's own 429 has a status. */
 export const refusedByUs = ({ kind, status }: GgleapError) =>
   (kind === "rate_limited" || kind === "quota_exhausted") && status === undefined;

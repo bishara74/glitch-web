@@ -5,6 +5,7 @@ import type { EndpointName } from "./schemas";
 const lists: Partial<Record<EndpointName, string>> = {
   "machines/get-all": "Machines",
   "consoles/get-all": "Devices",
+  "bookings/get-bookings": "Bookings",
 };
 
 /**

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { errorResponseSchema } from "../../src/server/ggleap/schemas";
 import { fakeIds } from "./seed";
 import { startFake } from "./test-client";
 
@@ -79,7 +80,17 @@ describe("customers", () => {
     expect(await call("users/create", input, { correlationId: "k1" })).toEqual(first);
   });
 
-  it("have no details when unknown", async () => {
+  it("an unknown username is a 400, as at the real ggLeap", async () => {
+    const { send } = await startFake();
+    const refused = await send("users/user-details", { Username: "nobody_here" });
+    expect(refused.status).toBe(400);
+    expect(errorResponseSchema.parse(await refused.json())).toMatchObject({
+      ErrorCode: "ValidationFailed",
+      ValidationFailures: [{ PropertyName: "Username" }],
+    });
+  });
+
+  it("have no details when the Uuid is unknown", async () => {
     const { call, send } = await startFake();
     expect((await call("users/user-details", { Uuid: "nope" })).User).toBeUndefined();
     expect((await send("users/user-details", {})).status).toBe(400);
