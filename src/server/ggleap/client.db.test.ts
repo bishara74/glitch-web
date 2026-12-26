@@ -397,6 +397,27 @@ describe("answers and logs", () => {
     expect(await answering(body).api.resetPassword(input, person)).toMatchObject(expected);
   });
 
+  it("a 400 to a look for a username means that nobody has it, and nowhere else", async () => {
+    const world = createWorld(db);
+    expect(await world.api.getUserDetails({ Username: "nobody_here" }, person)).toEqual({
+      ok: false,
+      error: expect.objectContaining({ kind: "not_found", status: 400 }) as unknown,
+    });
+    const refusing = answering({ Message: "No" }, 400).api;
+    const refused = { ok: false, error: { kind: "validation", status: 400 } };
+    // GUESS (S9): nobody has seen what an unknown Uuid gets.
+    for (const who of [{ Uuid: fakeIds.testUser }, { Uuid: "u", Username: "lina" }]) {
+      expect(await refusing.getUserDetails(who, person)).toMatchObject(refused);
+    }
+    expect(await refusing.getUserSummaries({}, person)).toMatchObject(refused);
+    // Our own refusal, before anything is sent.
+    const blank = await world.api.getUserDetails({ Username: "" }, person);
+    expect(blank).toMatchObject({ error: { kind: "validation" } });
+    const down = answering({ Message: "No" }, 503).api;
+    const answer = await down.getUserDetails({ Username: "lina" }, person);
+    expect(answer).toMatchObject({ error: { kind: "server" } });
+  });
+
   it("a taken username of the fake is `validation`", async () => {
     const world = createWorld(db);
     const options = { ...person, correlationId: "form-1" };

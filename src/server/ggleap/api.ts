@@ -1,6 +1,6 @@
 import { ok } from "@/lib/result";
 import type { Call } from "./client";
-import { refuse, type GgleapResult } from "./errors";
+import { refuse, unknownUsername, type GgleapResult } from "./errors";
 import { findBookingByCode, readBookings } from "./find-booking";
 import { privateValues, redactText } from "./redact";
 import type { GgLeapRequest } from "./schemas";
@@ -86,8 +86,9 @@ export function createApi(call: Call) {
       return refuse("validation", message);
     },
 
-    getUserDetails: (input: GgLeapRequest<"users/user-details">, options: Options) =>
-      call("users/user-details", input, read(options)),
+    /** A username that nobody has is `not_found`. */
+    getUserDetails: async (input: GgLeapRequest<"users/user-details">, options: Options) =>
+      unknownUsername(input, await call("users/user-details", input, read(options))),
     getUserSummaries: (input: GgLeapRequest<"users/summaries">, options: Options) =>
       call("users/summaries", input, read(options)),
 

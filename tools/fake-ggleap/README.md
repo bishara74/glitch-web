@@ -31,6 +31,7 @@ fake.reset();
 - Bookings start between now and a year from now. A sign-up needs a password of 2 characters or more, and a top-up has at most two decimals.
 - A `POST` must be `application/json` (415).
 - A field that is not in the spec is a 400.
+- `user-details` answers 400 for an unknown `Username`, as the real ggLeap does. For an unknown `Uuid` or `Email` it is a 200 without `User`, which is a guess.
 
 Field names come from the ggLeap spec. Error codes, error bodies and other details the spec leaves out are guesses, marked `GUESS (Sx)` in the code and in `src/server/ggleap/schemas.ts` with the spike that settles each one. Endpoints outside section 4.7 of the plan answer 404, except the six that the spikes need: `/bookings/get-booking`, `/users/delete`, `/transactions/search`, `/transactions/refund`, `/activity-logs/search` and `/leaderboards/coins`.
 

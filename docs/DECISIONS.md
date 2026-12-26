@@ -187,3 +187,6 @@ One or two lines each, newest last.
 - 2026-12-24 · T-025: with nothing picked, start times and lengths are judged without the racing seat unless Racing is on, as it has its own rules.
 - 2026-12-24 · T-025: T-026 takes the start times and lengths from `timeChoices` (`times.ts`) and "nothing free" from `isNothingFree` (`availability.ts`).
 - 2026-12-24 · Left by T-025 for T-030: `station_busy` carries no hold key, so a browser shows its own hold as booked, though `book_stations` lets that key through.
+- 2026-12-26 · T-027: before it books a console, the outbox waits while ggLeap lists any booking around that time that is not deleted and has an odd id, device id or duration, as it may be on that console.
+- 2026-12-26 · T-027: the developer saw the real `users/user-details` answer 400, not 404, for an unknown `Username`. The app, the fake and the spikes take that as "nobody has this name" (`not_found`, status 400 kept). A 400 to a look by `Uuid` stays `validation`, and the fake's answer there stays a 200 without `User`: GUESS (S9).
+- 2026-12-26 · T-027: the real center lists 4 PCs so far, not 34. Nothing in the app or the spikes needs a certain number or a console: stations without a device stay unlinked and closed. The fake keeps its 34 PCs.
