@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { deviceOf } from "@/features/map/choices";
 import { MapFilters } from "@/features/map/MapFilters";
 import type { FeedState } from "@/features/map/feedStore";
+import type { StationId } from "@/features/map/geometry";
 import { useMapView } from "@/features/map/useMapView";
 import { countOf, leftToRight } from "@/i18n/format";
 import { cut } from "@/ui/cut";
@@ -12,8 +13,10 @@ import { OfflineBar } from "@/ui/OfflineBar";
 import { BookAside } from "./BookAside";
 import { BookBar } from "./BookBar";
 import { BookMap } from "./BookMap";
+import { BookingSheet } from "./BookingSheet";
 import { DayButton } from "./DayButton";
 import { Legend } from "./Legend";
+import { useBookingSheet } from "./useBookingSheet";
 import { useSummary } from "./useSummary";
 import { useTakenPicks } from "./useTakenPicks";
 import { useWindowStates } from "./useWindowStates";
@@ -38,8 +41,9 @@ export function BookView(props: BookViewProps) {
     now,
     map.device === "race" ? "race" : "other",
   );
-  const { picks, taken } = useTakenPicks(map.picked, states, map.drop);
-  const [first] = picks;
+  const sheet = useBookingSheet();
+  const { picks, taken } = useTakenPicks(map.picked, states, map.drop, sheet.isOpen);
+  const [first] = map.picked;
   const device = first === undefined ? map.device : deviceOf(first);
   const shown = device === "race" ? race : main;
   const summary = useSummary({ snapshot, now, filter: map, picks, states, ...shown });
@@ -48,11 +52,20 @@ export function BookView(props: BookViewProps) {
   const selection = `${picks.join()}|${taken?.join() ?? ""}`;
   const [askedFor, setAskedFor] = useState<string | null>(null);
   if (askedFor !== null && askedFor !== selection) setAskedFor(null);
-  const soon = askedFor === selection && picks.length > 0 ? t("opensSoon") : null;
+  const soon = askedFor === selection && map.picked.length > 0 ? t("opensSoon") : null;
   const askToBook = () => setAskedFor(selection);
-  const notice =
-    soon ??
-    (taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") }));
+  const gone =
+    taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") });
+  /* Saved with the booking once there is one. The design starts at two. */
+  const [controllers, setControllers] = useState(2);
+  const closeSheet = () => {
+    setAskedFor(null);
+    sheet.close();
+  };
+  const remove = (id: StationId) => {
+    map.drop([id]);
+    if (map.picked.length === 1) closeSheet();
+  };
   const stale = !isStale
     ? null
     : staleMinutes > 0
@@ -113,7 +126,9 @@ export function BookView(props: BookViewProps) {
           day={day}
           window={shown.window}
           states={states}
-          notice={notice}
+          notice={soon ?? gone}
+          controllers={controllers}
+          onControllers={setControllers}
           onRemove={map.pressStation}
           onTime={pickTime}
           onBook={askToBook}
@@ -124,9 +139,35 @@ export function BookView(props: BookViewProps) {
         stale={stale}
         canContinue={picks.length > 0}
         bookingEnabled={snapshot.rules.bookingEnabled}
-        onContinue={askToBook}
-        notice={notice}
+        onContinue={sheet.open}
+        continueRef={sheet.continueRef}
+        notice={gone}
       />
+      {sheet.isUsed && (
+        <BookingSheet
+          open={sheet.isOpen}
+          onClose={closeSheet}
+          onChangeDay={() => {
+            setAskedFor(null);
+            sheet.changeDay();
+          }}
+          returnTo={sheet.continueRef}
+          snapshot={snapshot}
+          now={now}
+          filter={map}
+          picks={map.picked}
+          day={day}
+          window={shown.window}
+          taken={map.picked.filter((id) => states[id].kind !== "free")}
+          onRemove={remove}
+          onTime={pickTime}
+          controllers={controllers}
+          onControllers={setControllers}
+          onBook={askToBook}
+          message={soon}
+          isOffline={isOffline}
+        />
+      )}
     </>
   );
 }

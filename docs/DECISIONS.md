@@ -207,7 +207,13 @@ One or two lines each, newest last.
 - 2026-12-26 · Booking approval: an approved booking that ggLeap refuses, or that is given up, goes back to `requested` when there is a lookalike nobody has answered about. A second yes looks in ggLeap before it sends, as an earlier try may have landed.
 - 2026-12-26 · Booking approval: when ggLeap refuses a booking and its list can't be read, we try again for up to half an hour instead of telling the customer no at once.
 - 2026-12-26 · Booking approval: of two staff who both say Yes, the second hears `already_decided`; of two who say No, the second hears `changed`.
+- 2026-12-26 · T-026: the sheet has its own frame (`BookingSheetFrame.tsx`) on the shared `.sheet` styles, because the pictures' sheet is 660px high (41.25rem, so it grows with larger text) and its title scrolls away, which `Sheet` does not do.
+- 2026-12-26 · T-026: while the sheet is open a taken station stays selected, as a hatched chip that a press removes; removing the last closes the sheet. Once the sheet closes it leaves the selection and the phone's bar says so, as before.
+- 2026-12-26 · T-026: "Change day" closes the sheet and opens the day list on the map. A screen that turns as wide as the desktop's closes the sheet; the panel takes over.
+- 2026-12-26 · T-026: with no connection the Book button reads "Connect to the internet to book". The words for the states the canvas does not draw are new, in `details`; the phone's payment note (`sheetNote`) differs from the desktop's, as their pictures do.
 - 2026-12-26 · T-029: Google is the primary customer sign-in and the only staff sign-in. Customer email codes come next, then a WhatsApp link when `WHATSAPP_OTP_ENABLED=1`. Only Google triggers browser instructions. This replaces the previous sign-in ordering and browser-guard timing.
 - 2026-12-26 · T-029: send and check budgets span visitor IPs across both OTP channels, with separate address and number budgets and five checks per issued challenge. Every reserved delivery slot lasts ten minutes, including provider refusals. The resend wait is 200 seconds for both channels. Only a verified WhatsApp code updates its exact number on the profile.
 
 - 2026-12-26 · T-029 open question: how should a customer join a WhatsApp-only account to a Google or email sign-in?
+- 2026-12-26 · T-026: the owner decided that Book sends a request which staff confirm, so the busy button says "Sending your request…", not "Booking…".
+- 2026-12-26 · T-026: in phone-*-24 the app also strikes 18:00, because 90 minutes would run into the booked 18:30. The owner accepted this difference.

@@ -84,6 +84,21 @@ function phoneScreen(picture: Screen["picture"], address: string, steps?: Screen
   return { picture, part: "screen", path: `/dev/book?${address}`, steps };
 }
 
+/** The booking sheet, opened with Continue and, for some pictures, scrolled to its end. */
+function phoneSheet(picture: Screen["picture"], address: string, isScrolled = false): Screen {
+  return {
+    picture,
+    part: "screen",
+    path: `/dev/book?desk=${address.includes("d=race") ? "race" : "1"}&${address}`,
+    steps: async (page) => {
+      await page.locator("[data-book-bar] button").last().click();
+      await page.locator("dialog[open] .sheet-body").evaluate((body, toEnd) => {
+        body.scrollTop = toEnd ? body.scrollHeight : 0;
+      }, isScrolled);
+    },
+  };
+}
+
 async function openDays(page: Page) {
   await page.locator("[data-day-button]:visible").click();
 }
@@ -120,6 +135,11 @@ export const screens: Screen[] = [
   phoneScreen("phone-*-13-ps5-vip-picked", "d=ps5&t=vip&s=P7"),
   phoneScreen("phone-*-21-racing-lit", "d=race"),
   phoneScreen("phone-*-22-racing-picked", "d=race&s=R1"),
+  phoneSheet("phone-*-14-booking-sheet", "d=pc&t=vip&s=20,21,22&at=20:00&len=120"),
+  phoneSheet("phone-*-15-booking-sheet-scrolled", "d=pc&t=vip&s=20,21,22&at=20:00&len=120", true),
+  phoneSheet("phone-*-16-booking-sheet-ps5", "d=ps5&t=regular&s=P1&at=20:00&len=120", true),
+  phoneSheet("phone-*-23-booking-sheet-racing", "d=race&s=R1&at=20:00&len=30"),
+  phoneSheet("phone-*-24-booking-sheet-racing-90-minutes", "d=race&s=R1&at=20:00&len=90", true),
   desktopScreen("desktop-*-01-pc-vip-picked", "d=pc&t=vip&s=20,21,22"),
   desktopScreen("desktop-*-02-pc-regular-picked", "d=pc&t=regular&s=01,02"),
   desktopScreen("desktop-*-03-ps5-regular-picked", "d=ps5&t=regular&s=P1"),
