@@ -1,6 +1,7 @@
 "use client";
 
 import Script from "next/script";
+import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 type Turnstile = {
@@ -11,6 +12,8 @@ type Turnstile = {
       action: "account-otp";
       appearance: "interaction-only";
       theme: "dark";
+      size: "compact" | "normal";
+      language: string;
       callback: (token: string) => void;
       "expired-callback": () => void;
       "error-callback": () => boolean;
@@ -33,6 +36,7 @@ export function CodeCaptcha({
   onToken: (token: string) => void;
   onError: () => void;
 }) {
+  const locale = useLocale();
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -40,16 +44,23 @@ export function CodeCaptcha({
     const api = turnstile();
     if (!ready || !api || !host.current) return;
     let id: string;
+    let active = true;
     try {
       id = api.render(host.current, {
         sitekey: siteKey,
         action: "account-otp",
         appearance: "interaction-only",
         theme: "dark",
-        callback: onToken,
-        "expired-callback": () => onToken(""),
+        size: window.matchMedia("(max-width: 331px)").matches ? "compact" : "normal",
+        language: locale,
+        callback: (token) => {
+          if (active) onToken(token);
+        },
+        "expired-callback": () => {
+          if (active) onToken("");
+        },
         "error-callback": () => {
-          onError();
+          if (active) onError();
           return true;
         },
       });
@@ -57,15 +68,26 @@ export function CodeCaptcha({
       onError();
       return;
     }
-    return () => api.remove(id);
-  }, [ready, siteKey, onToken, onError]);
+    return () => {
+      active = false;
+      api.remove(id);
+    };
+  }, [ready, siteKey, locale, onToken, onError]);
+
+  function scriptReady() {
+    if (turnstile()) setReady(true);
+  }
 
   return (
     <div ref={host} className="empty:hidden">
       <Script
         id="glitch-turnstile"
         src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-        onReady={() => setReady(true)}
+        onLoad={() => {
+          if (turnstile()) scriptReady();
+          else onError();
+        }}
+        onReady={scriptReady}
         onError={onError}
       />
     </div>

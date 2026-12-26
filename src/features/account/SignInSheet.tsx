@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/ui/Button";
 import { Sheet } from "@/ui/Sheet";
 import { signInWithGoogle } from "./actions";
@@ -17,6 +17,7 @@ export function SignInSheet({
   whatsappEnabled,
   captchaSiteKey,
   visit,
+  returnTo,
   onClose,
   onSuccess,
   copy,
@@ -26,6 +27,7 @@ export function SignInSheet({
   whatsappEnabled: boolean;
   captchaSiteKey: string;
   visit: number;
+  returnTo: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSuccess: () => void;
   copy: SignInCopy;
@@ -88,6 +90,7 @@ export function SignInSheet({
     <Sheet
       open={open}
       centerOnDesktop
+      returnTo={returnTo}
       onClose={() => {
         canRedirect.current = false;
         setGoogleFailed(false);
@@ -134,18 +137,24 @@ export function SignInSheet({
             {copy.back}
           </Button>
         </div>
-      ) : (
-        <SignInForm
-          key={currentView}
-          open={open}
-          visit={visit}
-          captchaSiteKey={captchaSiteKey}
-          method={currentView}
-          copy={copy}
-          onSuccess={onSuccess}
-          onBack={back}
-        />
-      )}
+      ) : null}
+      {(["email", "whatsapp"] as const).map((method) => {
+        if (method === "whatsapp" && !whatsappEnabled) return null;
+        const selected = currentView === method;
+        return (
+          <div key={method} hidden={!selected}>
+            <SignInForm
+              open={open && selected}
+              visit={visit}
+              captchaSiteKey={captchaSiteKey}
+              method={method}
+              copy={copy}
+              onSuccess={onSuccess}
+              onBack={back}
+            />
+          </div>
+        );
+      })}
     </Sheet>
   );
 }

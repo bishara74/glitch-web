@@ -171,6 +171,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     const email = body.type === "email" && typeof body.email === "string" ? body.email : "";
     const phone = body.type === "sms" && typeof body.phone === "string" ? body.phone : "";
     const recipient = email || phone;
+    if (email.startsWith("provider-limited-")) {
+      return reply(response, 429, { code: "over_request_rate_limit" });
+    }
     if (
       request.headers.apikey !== testEnv.SUPABASE_SECRET_KEY ||
       !sent.has(recipient) ||

@@ -104,6 +104,7 @@ export function SignInLauncher({
               {...sheet}
               copy={copy}
               onClose={close}
+              returnTo={opener}
               onSuccess={complete}
               whatsappEnabled={whatsappEnabled}
               captchaSiteKey={captchaSiteKey}

@@ -24,6 +24,8 @@ test.beforeEach(async ({ page, request, baseURL }) => {
         const token = "stand-in-captcha-" + crypto.randomUUID();
         queueMicrotask(() => {
           host.dataset.testChallenge = options.action;
+          host.dataset.testSize = options.size;
+          host.dataset.testLanguage = options.language;
           options.callback(token);
         });
         return token;
@@ -321,6 +323,136 @@ test.describe("Confirmed customer identity", { tag: "@auth-stand-in" }, () => {
   });
 });
 
+test.describe("Sign-in follow-up", { tag: "@auth-stand-in" }, () => {
+  test.skip(!standIn, "Needs the message-free Auth stand-in");
+
+  async function emailForm(page: Page, isMobile: boolean, language: Language, recipient: string) {
+    await page.goto("/" + language.locale + "/dev/book");
+    await page.getByRole("button", { name: isMobile ? language.account : language.signIn }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: language.emailCode }).click();
+    await dialog.getByRole("textbox", { name: language.email }).fill(recipient);
+    return dialog;
+  }
+
+  test("keeps email and WhatsApp at 60 and 200 seconds across the methods screen", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.clock.install();
+    const language = languages[1];
+    const dialog = await emailForm(page, isMobile, language, "resend-follow-up@example.test");
+    const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+    await expect(dialog.locator("[data-test-challenge]")).toBeAttached();
+    await button(language.send).click();
+    const code = dialog.getByRole("textbox", { name: language.code });
+    await code.fill("123");
+    await expect(button("Resend in 60s")).toBeDisabled();
+    await button(language.back).click();
+    if (whatsappEnabled) {
+      await button(language.whatsapp).click();
+      await dialog.getByRole("textbox", { name: language.phone }).fill("0599123473");
+      await expect(dialog.locator("[data-test-challenge]")).toBeAttached();
+      await button(language.send).click();
+      await expect(button("Resend in 200s")).toBeDisabled();
+      await button(language.back).click();
+    }
+    await page.clock.fastForward(61_000);
+    await button(language.emailCode).click();
+    await expect(code).toHaveValue("123");
+    await expect(button(language.resend)).toBeEnabled();
+    if (whatsappEnabled) {
+      await button(language.back).click();
+      await button(language.whatsapp).click();
+      await expect(code).toBeVisible();
+      await expect(dialog.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+    }
+  });
+
+  for (const outcome of ["ready", "error", "timeout", "reopen"] as const) {
+    test(
+      "settles a send started before CAPTCHA loads (" + outcome + ")",
+      async ({ page, isMobile }) => {
+        await page.clock.install();
+        const { promise: delayed, resolve: release } = Promise.withResolvers<void>();
+        await page.route("https://challenges.cloudflare.com/turnstile/**", async (route) => {
+          await delayed;
+          if (outcome === "error") return route.abort("failed");
+          return route.fulfill({
+            contentType: "application/javascript",
+            body: 'window.turnstile = { render(host, options) { queueMicrotask(() => options.callback("stand-in-captcha-" + crypto.randomUUID())); return "stub"; }, remove() {} };',
+          });
+        });
+
+        const language = languages[1];
+        const dialog = await emailForm(page, isMobile, language, "captcha-follow-up@example.test");
+        const send = dialog.getByRole("button", { name: language.send });
+        const error = dialog.getByRole("alert");
+        try {
+          await send.click();
+          await expect(send).toHaveAttribute("aria-busy", "true");
+          await expect(dialog.getByText("Sending code…")).toBeVisible();
+          await expect(error).toHaveCount(0);
+          if (outcome === "reopen") {
+            await page.keyboard.press("Escape");
+            await expect(dialog).toBeHidden();
+            await openSheet(page, isMobile, language);
+            await expect(send).toBeEnabled();
+            await send.click();
+          }
+          if (outcome === "timeout") {
+            await page.clock.fastForward(31_000);
+            await expect(error).toHaveText(
+              "The security check didn’t finish. Try again or reload the page.",
+            );
+          }
+        } finally {
+          release();
+        }
+        if (outcome === "ready" || outcome === "reopen") {
+          await expect(dialog.getByRole("textbox", { name: language.code })).toBeVisible();
+          await expect(error).toHaveCount(0);
+        } else if (outcome === "error") {
+          await expect(error).toHaveText(
+            "The security check didn’t finish. Try again or reload the page.",
+          );
+          await expect(send).toBeEnabled();
+        } else {
+          await expect(error).toHaveCount(0);
+          await expect(send).toBeEnabled();
+          await expect(dialog.getByRole("textbox", { name: language.code })).toHaveCount(0);
+        }
+      },
+    );
+  }
+
+  for (const language of languages) {
+    test(
+      "localizes the compact CAPTCHA and provider throttle in " + language.locale,
+      async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 844 });
+        const dialog = await emailForm(
+          page,
+          true,
+          language,
+          "provider-limited-follow-up@example.test",
+        );
+        const captcha = dialog.locator("[data-test-challenge]");
+        await expect(captcha).toHaveAttribute("data-test-size", "compact");
+        await expect(captcha).toHaveAttribute("data-test-language", language.locale);
+        await dialog.getByRole("button", { name: language.send }).click();
+        await dialog.getByRole("textbox", { name: language.code }).fill("123456");
+        await dialog.getByRole("button", { name: language.signIn, exact: true }).click();
+        await expect(dialog.getByRole("alert")).toHaveText(
+          language.locale === "ar"
+            ? "جرّبت أكثر من اللازم. جرّب بعد شوي."
+            : "Too many attempts. Try again shortly.",
+        );
+      },
+    );
+  }
+});
+
 test("Google sends the browser back to the exact page and explains a cancelled sign-in", async ({
   page,
   isMobile,
@@ -345,8 +477,13 @@ test("Google sends the browser back to the exact page and explains a cancelled s
   expect(back.searchParams.get("day")).toBe("1");
   expect(back.searchParams.get("name")).toBe("ر");
   expect(back.searchParams.has("sign_in")).toBe(false);
+  const dialog = page.getByRole("dialog", { name: "Welcome back." });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("button", { name: isMobile ? "My account" : "Sign in" }),
+  ).toBeFocused();
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Welcome back." })).toBeHidden();
+  await expect(dialog).toBeHidden();
 });
 
 test("a cancelled staff sign-in shows the staff error and consumes the marker", async ({

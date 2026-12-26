@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-const resendDelay = 200;
+export type CodeMethod = "email" | "whatsapp";
 
-export function useResendCountdown() {
+export function useResendCountdown(method: CodeMethod) {
+  const resendDelay = method === "email" ? 60 : 200;
   const [until, setUntil] = useState(0);
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
