@@ -12,7 +12,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
   let admin: Driver;
   let gate: Driver;
   let desks: { connection: Driver; pid: number }[] = [];
-  let link: string | null = null;
+  let links: { id: string; device: string | null; active: boolean }[] = [];
 
   const clean = () =>
     admin.query(`${cleanSlate} delete from public.gg_bookings; delete from public.sync_conflicts;`);
@@ -29,13 +29,14 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     );
     await admin.query("insert into auth.users (id) values ($1), ($2)", staff);
     await admin.query("update public.profiles set role = 'staff' where id in ($1, $2)", staff);
-    const { rows } = await admin.query<{ device: string | null }>(
-      "select ggleap_device_uuid::text as device from public.stations where id = 'pc-01'",
-    );
-    link = rows[0]?.device ?? null;
+    links = (
+      await admin.query<(typeof links)[number]>(
+        "select id, ggleap_device_uuid::text as device, active from public.stations",
+      )
+    ).rows;
   }, 60_000);
 
-  /** The clean slate takes the device from every station, so each round links pc-01 again. */
+  /** The clean slate gives every station another device, so each round links pc-01 again. */
   async function freshStart() {
     await clean();
     await admin.query(
@@ -50,10 +51,12 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     await gate?.close();
     if (!admin) return;
     await clean();
-    await admin.query(
-      "update public.stations set ggleap_device_uuid = $1::uuid where id = 'pc-01'",
-      [link],
-    );
+    for (const { id, device: before, active } of links) {
+      await admin.query(
+        "update public.stations set ggleap_device_uuid = $2::uuid, active = $3 where id = $1",
+        [id, before, active],
+      );
+    }
     await admin.query("delete from auth.users where id in ($1, $2)", staff);
     await admin.close();
   });
@@ -138,6 +141,8 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     const { rows } = await admin.query<Record<string, unknown>>(
       `select b.status::text, b.confirmed_in_ggleap as there,
          (select count(*)::int from public.audit_log a where a.entity_id = b.id::text) as audits,
+         exists (select from public.audit_log a where a.entity_id = b.id::text
+            and a.action = 'booking_expired') as ran_out,
          (select count(*)::int from public.ggleap_outbox o where o.booking_id = b.id
             and o.status in ('queued', 'sending')) as to_send,
          (select count(*)::int from public.ggleap_outbox o where o.booking_id = b.id) as orders,
@@ -152,8 +157,11 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     // order is closed, so nothing is sent twice.
     const there = status === "confirmed" && rows[0]?.there === true;
     const orders = to_send === 1 || (status === "confirmed" && !there) ? 1 : 0;
-    expect(rows[0]).toMatchObject({ audits: 1, seats, to_send, orders, there });
-    return status;
+    // It ran out first, and then ggLeap had it: two audit rows, and it is confirmed.
+    const cameBack = there && rows[0]?.ran_out === true;
+    const audits = cameBack ? 2 : 1;
+    expect(rows[0]).toMatchObject({ audits, seats, to_send, orders, there });
+    return cameBack ? "came back" : status;
   }
 
   it("six decisions of two staff: one wins, the others hear that it is decided", async () => {
@@ -200,6 +208,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
         refused: ["refused"],
         expired: ["expired"],
         confirmed: decision === "confirm" ? ["confirmed", "approved"] : ["in_ggleap"],
+        "came back": ["expired", decision === "confirm" ? "confirmed" : "in_ggleap"],
       }[String(status)];
       expect(expected).toContain(answer);
       // Whoever lost the seat, it belongs to one booking.
