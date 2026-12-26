@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { CSSProperties } from "react";
+import type { Clock } from "@/lib/time";
 import { cameraFor, isInView, roomyWidth, type MapView, type Size } from "./camera";
 import { defaultMaxStations } from "./choices";
 import { world, zones, type StationId, type Zone } from "./geometry";
@@ -11,6 +12,8 @@ import type { StationStates } from "./stationState";
 
 export interface FloorMapProps {
   states: StationStates;
+  /** The center's clock, for the times on the rooms' tags. Without it, the zone data's. */
+  clock?: Clock;
   /** The customer's own selection. */
   picked: readonly StationId[];
   filter: MapFilter;

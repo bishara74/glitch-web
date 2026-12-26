@@ -1,50 +1,47 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { clockTime } from "@/lib/time";
+import type { Ref } from "react";
+import { clockTime, type Clock } from "@/lib/time";
 import { Chip } from "@/ui/Chip";
 import { Stepper } from "@/ui/Stepper";
-import { rulesFor } from "./rules";
 import type { BookingWindow } from "./slots";
-import { lengthAt, longestFree, startChoices, type Question } from "./times";
+import type { TimeChoices } from "./times";
 import { useDuration } from "./useDuration";
 
 interface AsideTimeProps {
-  question: Question;
+  times: TimeChoices;
   window: BookingWindow;
+  /** The center's clock, as the owner may have set it. */
+  clock: Clock;
+  /** The start times, for whoever sends the keyboard to them. */
+  startsRef?: Ref<HTMLFieldSetElement>;
   onTime: (at: string, minutes: number) => void;
 }
 
 /** When the booking starts and how long it lasts. */
-export function AsideTime({ question, window, onTime }: AsideTimeProps) {
+export function AsideTime({ times, window, clock, startsRef, onTime }: AsideTimeProps) {
   const t = useTranslations("details");
   const duration = useDuration();
-  const { snapshot, device, stations } = question;
-  const { schedule } = snapshot;
-  const rules = rulesFor(snapshot.rules, device);
-
-  const length = (window.end.getTime() - window.start.getTime()) / 60_000;
-  const choices = startChoices(question, length);
-  const clock = (moment: Date) => clockTime(moment, schedule);
-  const longest = longestFree(question, window.start);
-  const isAllTaken = stations.need === "every" && choices.every(({ isOff }) => isOff);
+  const { length, starts, isAllTaken } = times;
+  const time = (moment: Date) => clockTime(moment, clock);
 
   return (
     <>
-      <fieldset className="min-w-0">
+      <fieldset ref={startsRef} className="min-w-0">
         <legend className="type-text-strong mb-2.5">{t("startsAt")}</legend>
         {/* Four to a row, fewer when larger text no longer fits. */}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(max(3.5rem,calc((100%-24px)/4)),1fr))] gap-2">
-          {choices.map(({ start, isOff }) => (
+          {starts.map(({ start, isOff, minutes }) => (
             <Chip
               // By the clock's words: focus stays on 21:00 when the page moves to the next day.
-              key={clock(start)}
+              key={time(start)}
               pressed={!isOff && start.getTime() === window.start.getTime()}
               taken={isOff}
-              aria-label={isOff ? t("timeTaken", { time: clock(start) }) : undefined}
-              onClick={() => onTime(clock(start), lengthAt(question, start, length))}
+              aria-label={isOff ? t("timeTaken", { time: time(start) }) : undefined}
+              onClick={() => onTime(time(start), minutes)}
             >
-              {clock(start)}
+              {time(start)}
             </Chip>
           ))}
         </div>
@@ -55,20 +52,20 @@ export function AsideTime({ question, window, onTime }: AsideTimeProps) {
         <div>
           <p className="type-text-strong">{t("howLong")}</p>
           <p className="type-detail whitespace-nowrap text-ink-muted">
-            {t("fromTo", { start: clock(window.start), end: clock(window.end) })}
+            {t("fromTo", { start: time(window.start), end: time(window.end) })}
           </p>
         </div>
         <Stepper
           label={t("howLong")}
           value={length}
           valueText={duration(length)}
-          min={rules.minMinutes}
-          max={Math.max(longest, rules.minMinutes)}
-          step={rules.stepMinutes}
+          min={times.min}
+          max={times.max}
+          step={times.step}
           lessLabel={t("less")}
           moreLabel={t("more")}
           plainAtMin
-          onChange={(minutes) => onTime(clock(window.start), minutes)}
+          onChange={(minutes) => onTime(time(window.start), minutes)}
         />
       </div>
     </>

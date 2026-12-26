@@ -3,10 +3,11 @@
 import { useLocale, useTranslations } from "next-intl";
 import type { MapSnapshot } from "@/features/map/snapshot";
 import { stations, type StationId } from "@/features/map/geometry";
-import { isLit, zoneOf, type MapFilter } from "@/features/map/looks";
+import { zoneOf, type MapFilter } from "@/features/map/looks";
 import type { StationStates } from "@/features/map/stationState";
 import { countOf, formatDayName, formatMoney, formatTimeRange } from "@/i18n/format";
 import { businessDay, utcNoon } from "@/lib/time";
+import { isNothingFree } from "./availability";
 import type { BookingWindow } from "./slots";
 
 interface SummaryInput {
@@ -61,12 +62,7 @@ export function useSummary(input: SummaryInput): { title: string; line: string }
 
   const title = isFiltered ? t("nonePicked") : t("whatToPlay");
   if (!window) return { title, line: t("noTimes") };
-  const isFull =
-    isFiltered &&
-    !stations.some(
-      (station) => isLit(zoneOf(station), filter) && states[station.id].kind === "free",
-    );
-  if (isFull) return { title, line: t("nothingFree") };
+  if (isNothingFree(states, filter)) return { title, line: t("nothingFree") };
 
   const line = isFiltered ? t("tapFree") : t("chooseType");
   if (!isCustom) return { title, line };

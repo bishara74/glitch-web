@@ -4,6 +4,110 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      bookings: {
+        Row: {
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: Database["public"]["Enums"]["booking_canceller"] | null;
+          cancelled_by_id: string | null;
+          checked_in_at: string | null;
+          code: string;
+          controllers: number | null;
+          created_at: string;
+          customer_name: string | null;
+          customer_phone: string | null;
+          device: Database["public"]["Enums"]["device_kind"];
+          ends_at: string;
+          estimated_total_ils: number | null;
+          ggleap_booking_uuid: string | null;
+          id: string;
+          idempotency_key: string | null;
+          profile_id: string | null;
+          request_hash: string | null;
+          source: Database["public"]["Enums"]["booking_source"];
+          starts_at: string;
+          station_ids: string[];
+          status: Database["public"]["Enums"]["booking_status"];
+          updated_at: string;
+          whole_room_zone_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: Database["public"]["Enums"]["booking_canceller"] | null;
+          cancelled_by_id?: string | null;
+          checked_in_at?: string | null;
+          code: string;
+          controllers?: number | null;
+          created_at?: string;
+          customer_name?: string | null;
+          customer_phone?: string | null;
+          device: Database["public"]["Enums"]["device_kind"];
+          ends_at: string;
+          estimated_total_ils?: number | null;
+          ggleap_booking_uuid?: string | null;
+          id?: string;
+          idempotency_key?: string | null;
+          profile_id?: string | null;
+          request_hash?: string | null;
+          source?: Database["public"]["Enums"]["booking_source"];
+          starts_at: string;
+          station_ids: string[];
+          status?: Database["public"]["Enums"]["booking_status"];
+          updated_at?: string;
+          whole_room_zone_id?: string | null;
+        };
+        Update: {
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: Database["public"]["Enums"]["booking_canceller"] | null;
+          cancelled_by_id?: string | null;
+          checked_in_at?: string | null;
+          code?: string;
+          controllers?: number | null;
+          created_at?: string;
+          customer_name?: string | null;
+          customer_phone?: string | null;
+          device?: Database["public"]["Enums"]["device_kind"];
+          ends_at?: string;
+          estimated_total_ils?: number | null;
+          ggleap_booking_uuid?: string | null;
+          id?: string;
+          idempotency_key?: string | null;
+          profile_id?: string | null;
+          request_hash?: string | null;
+          source?: Database["public"]["Enums"]["booking_source"];
+          starts_at?: string;
+          station_ids?: string[];
+          status?: Database["public"]["Enums"]["booking_status"];
+          updated_at?: string;
+          whole_room_zone_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bookings_cancelled_by_id_fkey";
+            columns: ["cancelled_by_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_whole_room_zone_id_fkey";
+            columns: ["whole_room_zone_id"];
+            isOneToOne: false;
+            referencedRelation: "zones";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       closures: {
         Row: {
           created_at: string;
@@ -461,6 +565,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "station_occupancy_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "station_occupancy_station_id_fkey";
             columns: ["station_id"];
             isOneToOne: false;
@@ -620,6 +731,25 @@ export type Database = {
           started_at: string;
         }[];
       };
+      book_stations: {
+        Args: {
+          p_controllers?: number;
+          p_customer_name: string;
+          p_customer_phone: string;
+          p_ends_at: string;
+          p_hold_key?: string;
+          p_idempotency_key: string;
+          p_profile_id?: string;
+          p_starts_at: string;
+          p_station_ids: string[];
+        };
+        Returns: Json;
+      };
+      cancel_booking: {
+        Args: { p_actor?: string; p_booking_id: string; p_by: string; p_reason?: string };
+        Returns: Json;
+      };
+      delete_expired_holds: { Args: Record<PropertyKey, never>; Returns: number };
       finish_tick: {
         Args: { p_at?: string; p_release: boolean; p_results: Json; p_tick: string };
         Returns: boolean;
@@ -651,6 +781,15 @@ export type Database = {
         Args: { p_key: string; p_limit: number; p_window: string };
         Returns: boolean;
       };
+      hold_stations: {
+        Args: {
+          p_ends_at: string;
+          p_hold_key: string;
+          p_starts_at: string;
+          p_station_ids: string[];
+        };
+        Returns: Json;
+      };
       live_sync_context: {
         Args: { p_at: string };
         Returns: {
@@ -673,6 +812,16 @@ export type Database = {
     };
     Enums: {
       app_locale: "ar" | "en";
+      booking_canceller: "customer" | "staff" | "ggleap";
+      booking_source: "web" | "admin" | "ggleap";
+      booking_status:
+        | "pending_sync"
+        | "confirmed"
+        | "checked_in"
+        | "completed"
+        | "cancelled"
+        | "no_show"
+        | "failed";
       busy_kind: "booked" | "held" | "blocked";
       device_kind: "pc" | "ps5" | "race";
       occupancy_kind: "booking" | "hold" | "block";
@@ -791,6 +940,17 @@ export const Constants = {
   public: {
     Enums: {
       app_locale: ["ar", "en"],
+      booking_canceller: ["customer", "staff", "ggleap"],
+      booking_source: ["web", "admin", "ggleap"],
+      booking_status: [
+        "pending_sync",
+        "confirmed",
+        "checked_in",
+        "completed",
+        "cancelled",
+        "no_show",
+        "failed",
+      ],
       busy_kind: ["booked", "held", "blocked"],
       device_kind: ["pc", "ps5", "race"],
       occupancy_kind: ["booking", "hold", "block"],

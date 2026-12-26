@@ -8,7 +8,7 @@ import { longestFrom, startTimes, type BookingWindow, type SlotContext } from ".
 
 /*
  * Which starts and lengths can be picked (docs/BUILD-PLAN.md 5.2). Pure, for the desktop panel
- * and the phone's booking sheet.
+ * and the phone's booking sheet: both show what `timeChoices` says.
  */
 
 const minute = 60_000;
@@ -16,6 +16,7 @@ const minute = 60_000;
 /**
  * The stations a time is judged by. With a selection, every one of them must be free. With none
  * yet, one free station of the lit zones is enough: the time is only "full" when all are taken.
+ * The racing seat has its own starts and lengths, so it speaks only for the Racing filter.
  */
 export interface Judged {
   ids: readonly StationId[];
@@ -25,7 +26,11 @@ export interface Judged {
 export function judged(picks: readonly StationId[], filter: MapFilter): Judged {
   if (picks.length > 0) return { ids: picks, need: "every" };
   const isFiltered = filter.device !== null || filter.tier !== null;
-  const lit = stations.filter((station) => !isFiltered || isLit(zoneOf(station), filter));
+  const isRacing = filter.device === "race";
+  const lit = stations.filter((station) => {
+    const zone = zoneOf(station);
+    return (zone.device === "race") === isRacing && (!isFiltered || isLit(zone, filter));
+  });
   return { ids: lit.map(({ id }) => id), need: "one" };
 }
 
@@ -92,4 +97,36 @@ export function longestFree(question: Question, start: Date): number {
     longest = length;
   }
   return longest;
+}
+
+export interface TimeChoices {
+  /** The window's length, in minutes. */
+  length: number;
+  /** `minutes` is the length that picking the start gives. */
+  starts: (StartChoice & { minutes: number })[];
+  /** The shortest booking and the step between two lengths, for this device. */
+  min: number;
+  step: number;
+  /** Where "+" stops. Never under `min`, so that a taken start greys both buttons. */
+  max: number;
+  /** Every start is struck for the picked stations. */
+  isAllTaken: boolean;
+}
+
+/** Everything the time controls show for this window. */
+export function timeChoices(question: Question, window: BookingWindow): TimeChoices {
+  const { minMinutes, stepMinutes } = contextOf(question).rules;
+  const length = (window.end.getTime() - window.start.getTime()) / minute;
+  const starts = startChoices(question, length).map((choice) => ({
+    ...choice,
+    minutes: lengthAt(question, choice.start, length),
+  }));
+  return {
+    length,
+    starts,
+    min: minMinutes,
+    step: stepMinutes,
+    max: Math.max(longestFree(question, window.start), minMinutes),
+    isAllTaken: question.stations.need === "every" && starts.every(({ isOff }) => isOff),
+  };
 }

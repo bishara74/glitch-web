@@ -89,6 +89,7 @@ export function BookView(props: BookViewProps) {
           >
             <BookMap
               states={states}
+              clock={snapshot.schedule}
               picked={picks}
               filter={map}
               floor={map.floor}
@@ -111,6 +112,7 @@ export function BookView(props: BookViewProps) {
           picks={picks}
           day={day}
           window={shown.window}
+          states={states}
           notice={notice}
           onRemove={map.pressStation}
           onTime={pickTime}

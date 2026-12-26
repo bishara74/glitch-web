@@ -1,9 +1,11 @@
 // @vitest-environment node
 // 0005_busy.sql: the lock, its public copy and the snapshot. Who reads what is in access.db.test.ts.
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { stationStates } from "@/features/booking/availability";
 import { mapSnapshot } from "@/features/map/snapshot";
 import { setUpTestDatabase } from "@/server/db/testing/database";
+import { bookingRow } from "@/server/booking/testing/fixtures";
 import { prices } from "./prices";
 
 const db = setUpTestDatabase();
@@ -121,10 +123,12 @@ describe("the lock", () => {
 
 describe("the public copy", () => {
   it("gets a row for a booking, a hold and a block, under the same id", async () => {
+    const booking = randomUUID();
+    await db.admin(bookingRow(booking));
     const { rows } = await db.admin<{ id: string }>(
       `insert into public.station_occupancy
          (station_id, during, kind, booking_id, hold_key, expires_at)
-       values ('pc-01', '${hours(20, 21)}', 'booking', gen_random_uuid(), null, null),
+       values ('pc-01', '${hours(20, 21)}', 'booking', '${booking}', null, null),
               ('pc-02', '${hours(20, 21)}', 'hold', null, gen_random_uuid(), now()),
               ('pc-03', '${hours(20, 21)}', 'block', null, null, null)
        returning id`,
@@ -145,9 +149,11 @@ describe("the public copy", () => {
     expect(await lines()).toEqual(["pc-05 blocked 20 22"]);
     await change(id, "kind = 'hold', hold_key = gen_random_uuid(), expires_at = now()");
     expect(await lines()).toEqual(["pc-05 held 20 22"]);
+    const booking = randomUUID();
+    await db.admin(bookingRow(booking));
     await change(
       id,
-      "kind = 'booking', booking_id = gen_random_uuid(), hold_key = null, expires_at = null",
+      `kind = 'booking', booking_id = '${booking}', hold_key = null, expires_at = null`,
     );
     expect(await lines()).toEqual(["pc-05 booked 20 22"]);
   });

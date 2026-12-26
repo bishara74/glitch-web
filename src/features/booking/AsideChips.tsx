@@ -1,19 +1,19 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type FocusEvent, useEffect, useRef } from "react";
+import { type FocusEvent, type ReactNode, useEffect, useRef } from "react";
 import { stations, type StationId } from "@/features/map/geometry";
 import { RemovableStationChip } from "@/ui/Chip";
 
 interface AsideChipsProps {
   picks: readonly StationId[];
-  /** Said in place of the chips when there are none. */
-  emptyText: string;
+  /** Said in place of the chips when there are none, and read out when it changes. */
+  empty: ReactNode;
   onRemove: (id: StationId) => void;
 }
 
 /** The picked stations, by number. Pressing one takes it off. */
-export function AsideChips({ picks, emptyText, onRemove }: AsideChipsProps) {
+export function AsideChips({ picks, empty, onRemove }: AsideChipsProps) {
   const t = useTranslations("book");
   const list = useRef<HTMLDivElement>(null);
   const chosen = stations
@@ -55,9 +55,12 @@ export function AsideChips({ picks, emptyText, onRemove }: AsideChipsProps) {
         </span>
       ))}
       {chosen.length === 0 && (
-        <p className="type-empty w-full p-4 text-ink-muted inset-ring inset-ring-metal">
-          {emptyText}
-        </p>
+        <div
+          aria-live="polite"
+          className="type-empty w-full p-4 text-ink-muted inset-ring inset-ring-metal"
+        >
+          {empty}
+        </div>
       )}
     </div>
   );

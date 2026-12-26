@@ -1,3 +1,4 @@
+import { deleteExpiredHolds } from "@/server/booking/store";
 import { getConsoles, getMachines } from "@/server/ggleap";
 import { realTime } from "@/server/ggleap/deps";
 import { databaseLiveStore } from "./live-store";
@@ -13,5 +14,12 @@ const live = createLiveSync({
   startTimer: realTime.startTimer,
 });
 
+/** An expired hold blocks no booking, but until its row is gone the map shows the seat as booked. */
+const holds: Job = {
+  name: "holds",
+  everySeconds: 30,
+  run: ({ signal }) => deleteExpiredHolds(signal),
+};
+
 /** Every job the tick runs. They run at the same time, so none may count on another's result. */
-export const jobs: readonly Job[] = [clock, live];
+export const jobs: readonly Job[] = [clock, live, holds];
