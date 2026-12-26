@@ -10,6 +10,9 @@ const stations = [
 ];
 const [first, second] = stations as [(typeof stations)[number], (typeof stations)[number]];
 
+/* A project that skips these tests still runs their clean-up, and would undo the phones' data. */
+const onPhone = () => test.info().project.use.isMobile === true;
+
 /* Linked as the live job would want them, so that a tick in another test changes nothing. */
 async function link(linked: boolean) {
   for (const { id, device } of stations) {
@@ -59,14 +62,18 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
   test.skip(({ isMobile }) => !isMobile, "One run is enough: it brings its own phones");
 
   test.beforeAll(async () => {
+    if (!onPhone()) return;
     await release();
     await link(true);
   });
   test.afterAll(async () => {
+    if (!onPhone()) return;
     await release();
     await link(false);
   });
-  test.afterEach(async () => void (await release()));
+  test.afterEach(async () => {
+    if (onPhone()) await release();
+  });
 
   test("shows a change in a second browser within 2 seconds", async ({ browser }) => {
     const [one, two] = [await visit(browser), await visit(browser)];

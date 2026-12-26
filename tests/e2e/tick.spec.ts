@@ -36,6 +36,8 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
     await new Promise<void>((resolve) => ggleap.listen(Number(port), hostname, resolve));
   });
   test.afterEach(async () => {
+    // A skipped test still runs this, and would remove what the watching run has set up.
+    if (test.info().project.use.isMobile) return;
     ggleap.close();
     await removeSecrets();
   });
