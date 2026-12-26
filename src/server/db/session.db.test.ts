@@ -5,7 +5,7 @@ import { testEnv } from "../../../tests/e2e/test-env";
 import { promoteListedOwner } from "./owners";
 import { currentUser, userClient } from "./server";
 import { adminClient } from "./admin";
-import { onRealStack } from "./testing/database";
+import { linkGoogle, onRealStack } from "./testing/database";
 import { openLocalStack } from "./testing/drivers";
 import { parseLocalApiUrl } from "./testing/local-address";
 
@@ -107,7 +107,7 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
     expect(await currentUser()).toBeNull();
   });
 
-  it("gives staff rights to a Google session only, and keeps them when the token is renewed", async () => {
+  it("gives staff rights to a session of their own Google account only, and keeps them when the token is renewed", async () => {
     const { id, email } = accounts[1] ?? { id: "", email: "" };
     await adminClient().from("profiles").update({ role: "staff" }).eq("id", id);
     /** What the database shows this session, and how Supabase says it began. */
@@ -121,6 +121,7 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
       return {
         settings: settings.data?.length,
         own: own.data?.length,
+        inTheApp: (await currentUser())?.role,
         methods: claims.data?.claims.amr?.map((e) => (typeof e === "string" ? e : e.method)),
       };
     }
@@ -133,11 +134,16 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
     const token = link.properties.email_otp;
     const byCode = await (await userClient()).auth.verifyOtp({ email, token, type: "email" });
     expect(byCode.error).toBeNull();
-    expect(await session()).toEqual({ settings: 0, own: 1, methods: ["otp"] });
+    expect(await session()).toEqual({ settings: 0, own: 1, inTheApp: undefined, methods: ["otp"] });
 
     jar.clear();
     await signIn(1);
-    expect(await session()).toEqual({ settings: 0, own: 1, methods: ["password"] });
+    expect(await session()).toEqual({
+      settings: 0,
+      own: 1,
+      inTheApp: undefined,
+      methods: ["password"],
+    });
 
     // Stands in for Google: Supabase's own record of how this session began.
     const { data: current } = await (await userClient()).auth.getClaims();
@@ -149,12 +155,23 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
         [current?.claims.session_id],
       );
       expect(count).toBe(1);
+      const refused = { settings: 0, own: 1, inTheApp: undefined, methods: ["oauth"] };
+      const allowed = { ...refused, settings: 1, inTheApp: "staff" };
+      const renew = async () => (await (await userClient()).auth.refreshSession()).error;
+
+      // No Google account is linked yet.
+      expect(await renew()).toBeNull();
+      expect(await session()).toEqual(refused);
+      await linkGoogle(stack.query, id, email);
+      for (let renewal = 1; renewal <= 2; renewal++) {
+        expect(await renew()).toBeNull();
+        expect(await session()).toEqual(allowed);
+      }
+      // A second one, with another address, ends the rights at once.
+      await linkGoogle(stack.query, id, `${randomUUID()}@example.test`);
+      expect(await session()).toEqual(refused);
     } finally {
       await stack.close();
-    }
-    for (let renewal = 1; renewal <= 2; renewal++) {
-      expect((await (await userClient()).auth.refreshSession()).error).toBeNull();
-      expect(await session()).toEqual({ settings: 1, own: 1, methods: ["oauth"] });
     }
     await adminClient().from("profiles").update({ role: "customer" }).eq("id", id);
   });

@@ -1,9 +1,15 @@
 // @vitest-environment node
-// Staff and owner rights need the role and a session that began with Google.
+// Staff and owner rights need the role and a session that began with the account's own Google sign-in.
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bookingRow } from "@/server/booking/testing/fixtures";
-import { googleAmr, setUpTestDatabase, type Actor, type Person } from "./testing/database";
+import {
+  googleAmr,
+  linkGoogle,
+  setUpTestDatabase,
+  type Actor,
+  type Person,
+} from "./testing/database";
 
 const db = setUpTestDatabase();
 const refused = "refused";
@@ -115,44 +121,116 @@ async function roleOf({ id }: Person): Promise<string | undefined> {
   return (await db.admin<{ role: string }>(sql, [id])).rows[0]?.role;
 }
 
-describe.each(googleSessions)("a Google session, with amr as %s", (_name, amr) => {
-  it("keeps the rights of staff and owners", async () => {
-    for (const { id } of [staff, owner]) {
-      expect(await readsOf({ id, amr })).toEqual(inEach(1));
-      expect(await reach({ id, amr }, "select id from public.profiles")).toBeGreaterThanOrEqual(3);
-    }
-    expect(await writesOf({ id: owner.id, amr })).toEqual(ownerWrites.map(() => 1));
-    expect(await reach({ id: owner.id, amr }, changeRole, [customer.id])).toBe(1);
-    expect(await roleOf(customer)).toBe("staff");
-  });
+async function expectAllRights() {
+  for (const person of [staff, owner]) {
+    expect(await readsOf(person)).toEqual(inEach(1));
+    expect(await reach(person, "select id from public.profiles")).toBeGreaterThanOrEqual(3);
+  }
+  expect(await writesOf(owner)).toEqual(ownerWrites.map(() => 1));
+  expect(await reach(owner, changeRole, [customer.id])).toBe(1);
+  expect(await roleOf(customer)).toBe("staff");
+}
 
-  it("gives a customer no more than before", async () => {
-    expect(await readsOf({ id: customer.id, amr })).toEqual({ ...inEach(0), bookings: 1 });
-    expect(await reach({ id: customer.id, amr }, changeRole, [customer.id])).toBe(refused);
-  });
+async function expectNoRights() {
+  for (const person of [staff, owner]) {
+    expect(await readsOf(person)).toEqual(inEach(0));
+    // Their own profile, as every signed-in person.
+    expect((await db.as(person, "select id from public.profiles")).rows).toEqual([
+      { id: person.id },
+    ]);
+    expect(await writesOf(person)).toEqual([0, 0, 0, 0, 0, refused, 0]);
+    expect(await reach(person, changeRole, [customer.id])).toBe(refused);
+  }
+  expect(await roleOf(customer)).toBe("customer");
+}
+
+async function expectCustomerRights() {
+  expect(await readsOf(customer)).toEqual({ ...inEach(0), bookings: 1 });
+  expect((await db.as(customer, "select id from public.bookings")).rows).toEqual([
+    { id: ownBooking },
+  ]);
+  expect(await reach(customer, "select * from public.profiles")).toBe(1);
+  expect(await reach(customer, "update public.profiles set full_name = 'Lina'")).toBe(1);
+  expect(await reach(customer, changeRole, [customer.id])).toBe(refused);
+}
+
+const everybody = () => [customer, staff, owner];
+
+describe.each(googleSessions)("a Google session, with amr as %s", (_name, amr) => {
+  beforeEach(() => everybody().forEach((person) => (person.amr = amr)));
+
+  it("keeps the rights of staff and owners", expectAllRights);
+  it("gives a customer no more than before", expectCustomerRights);
 });
 
 describe.each(otherSessions)("a session with amr: %s", (_name, amr) => {
-  it("reads and changes nothing that is for staff or owners", async () => {
-    for (const { id } of [staff, owner]) {
-      const person = { id, amr };
-      expect(await readsOf(person)).toEqual(inEach(0));
-      // Their own profile, as every signed-in person.
-      expect((await db.as(person, "select id from public.profiles")).rows).toEqual([{ id }]);
-      expect(await writesOf(person)).toEqual([0, 0, 0, 0, 0, refused, 0]);
-      expect(await reach(person, changeRole, [customer.id])).toBe(refused);
-    }
-    expect(await roleOf(customer)).toBe("customer");
-  });
+  beforeEach(() => everybody().forEach((person) => (person.amr = amr)));
 
-  it("still shows a customer their own data", async () => {
-    const person = { id: customer.id, amr };
-    expect((await db.as(person, "select id from public.bookings")).rows).toEqual([
-      { id: ownBooking },
-    ]);
-    expect(await reach(person, "select * from public.profiles")).toBe(1);
-    expect(await reach(person, "update public.profiles set full_name = 'Lina'")).toBe(1);
-  });
+  it("reads and changes nothing that is for staff or owners", expectNoRights);
+  it("still shows a customer their own data", expectCustomerRights);
+});
+
+/** Every account starts with a confirmed address and one Google identity with that address. */
+type Change = (id: string, email: string) => Promise<unknown>;
+const unlink: Change = (id) => db.admin("delete from auth.identities where user_id = $1", [id]);
+const link: Change = (id, email) => linkGoogle(db.admin, id, email);
+const linkForeign: Change = (id) => link(id, `${randomUUID()}@example.test`);
+
+const ownAccounts: [string, Change][] = [
+  ["its own", async () => {}],
+  ["its own twice", link],
+  [
+    "upper case in the account's address",
+    (id) => db.admin("update auth.users set email = upper(email) where id = $1", [id]),
+  ],
+  [
+    "upper case in Google's address",
+    async (id, email) => {
+      await unlink(id, email);
+      await link(id, email.toUpperCase());
+    },
+  ],
+];
+const otherAccounts: [string, Change][] = [
+  ["none", unlink],
+  [
+    "none, only an email identity",
+    (id) => db.admin("update auth.identities set provider = 'email' where user_id = $1", [id]),
+  ],
+  ["its own and a foreign one", linkForeign],
+  [
+    "only a foreign one",
+    async (id, email) => {
+      await unlink(id, email);
+      await linkForeign(id, email);
+    },
+  ],
+  ["its own and one without an address", (id) => linkGoogle(db.admin, id)],
+  [
+    "its own, but the address is not confirmed",
+    (id) => db.admin("update auth.users set email_confirmed_at = null where id = $1", [id]),
+  ],
+  [
+    "one, but the account has no address",
+    (id) => db.admin("update auth.users set email = null where id = $1", [id]),
+  ],
+];
+const changeAll = (change: Change) => async () => {
+  for (const { id } of everybody()) await change(id, `${id}@example.test`);
+};
+
+describe.each(ownAccounts)("an account with this Google identity: %s", (_name, change) => {
+  beforeEach(changeAll(change));
+
+  it("keeps the rights of staff and owners", expectAllRights);
+  it("gives a customer no more than before", expectCustomerRights);
+});
+
+describe.each(otherAccounts)("an account with this Google identity: %s", (_name, change) => {
+  beforeEach(changeAll(change));
+
+  it("reads and changes nothing that is for staff or owners", expectNoRights);
+  it("still shows a customer their own data", expectCustomerRights);
 });
 
 it("our own server needs no such session", async () => {
@@ -162,6 +240,6 @@ it("our own server needs no such session", async () => {
 
 it("the part that reads the token is closed to everybody", async () => {
   for (const actor of ["anonymous", "server", owner] as const) {
-    expect(await reach(actor, "select private.is_google_session()")).toBe(refused);
+    expect(await reach(actor, "select private.is_own_google_session()")).toBe(refused);
   }
 });

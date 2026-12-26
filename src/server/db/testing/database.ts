@@ -23,6 +23,29 @@ export interface TestDatabase {
 /** What Supabase writes into the token of a session that began with Google. */
 export const googleAmr = [{ method: "oauth", timestamp: 1_798_000_000 }];
 
+type Run = (sql: string, params: unknown[]) => Promise<unknown>;
+
+/** Links a Google account to a sign-in account. Without an address, Google gave none. */
+export async function linkGoogle(run: Run, userId: string, email?: string): Promise<void> {
+  const sub = randomUUID();
+  await run(
+    `insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+     values ($1, $2, $3::jsonb, 'google', now(), now())`,
+    [sub, userId, JSON.stringify({ sub, email })],
+  );
+}
+
+/** A sign-in account as Google makes one: a confirmed address, and a Google identity with it. */
+export async function insertGoogleAccount(run: Run, id: string, userMetadata: object = {}) {
+  const email = `${id}@example.test`;
+  await run(
+    `insert into auth.users (id, aud, role, email, email_confirmed_at, raw_user_meta_data)
+     values ($1, 'authenticated', 'authenticated', $2, now(), $3::jsonb)`,
+    [id, email, JSON.stringify(userMetadata)],
+  );
+  await linkGoogle(run, id, email);
+}
+
 function sessionFor(actor: Actor): { role: string; claims: string } {
   if (actor === "anonymous") return { role: "anon", claims: '{"role":"anon"}' };
   if (actor === "server") return { role: "service_role", claims: '{"role":"service_role"}' };
@@ -74,11 +97,7 @@ export function setUpTestDatabase(): TestDatabase {
 
   async function createPerson(role: Role = "customer", userMetadata: object = {}) {
     const id = randomUUID();
-    await admin(
-      `insert into auth.users (id, aud, role, email, raw_user_meta_data)
-       values ($1, 'authenticated', 'authenticated', $2, $3::jsonb)`,
-      [id, `${id}@example.test`, JSON.stringify(userMetadata)],
-    );
+    await insertGoogleAccount(admin, id, userMetadata);
     if (role !== "customer") {
       await admin("update public.profiles set role = $2::public.user_role where id = $1", [
         id,

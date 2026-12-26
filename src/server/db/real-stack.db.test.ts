@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { googleAmr, onRealStack } from "./testing/database";
+import { googleAmr, insertGoogleAccount, onRealStack } from "./testing/database";
 import { openLocalStack, type Driver } from "./testing/drivers";
 import { parseLocalApiUrl } from "./testing/local-address";
 
@@ -78,7 +78,7 @@ describe.skipIf(!onRealStack)("on a real Supabase stack", () => {
     }
 
     try {
-      await admin.query("insert into auth.users (id) values ($1), ($2)", [first, second]);
+      for (const id of [first, second]) await insertGoogleAccount(admin.query, id);
       await admin.query("update public.profiles set role = 'owner' where id in ($1, $2)", [
         first,
         second,
