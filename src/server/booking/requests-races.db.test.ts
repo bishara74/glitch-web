@@ -35,13 +35,15 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     link = rows[0]?.device ?? null;
   }, 60_000);
 
-  beforeEach(async () => {
+  /** The clean slate takes the device from every station, so each round links pc-01 again. */
+  async function freshStart() {
     await clean();
     await admin.query(
       "update public.stations set ggleap_device_uuid = $1::uuid where id = 'pc-01'",
       [device],
     );
-  });
+  }
+  beforeEach(freshStart);
 
   afterAll(async () => {
     await Promise.all(desks.map(({ connection }) => connection.close()));
@@ -150,7 +152,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
 
   it("six decisions of two staff: one wins, the others hear that it is decided", async () => {
     for (let round = 0; round < 6; round++) {
-      await clean();
+      await freshStart();
       const id = await request();
       const answers = await together(
         [0, 1, 2, 3, 4, 5].map((n) =>
@@ -164,7 +166,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
 
   it("a decision and the end of its time", async () => {
     for (const decision of ["confirm", "refuse", "confirm", "refuse"]) {
-      await clean();
+      await freshStart();
       const id = await request();
       const [answer, ended] = await together([decide(0, id, decision), expire]);
       const status = await result(id);
@@ -178,7 +180,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
 
   it("a decision, the end of its time and ggLeap", async () => {
     for (let round = 0; round < 8; round++) {
-      await clean();
+      await freshStart();
       const id = await request();
       const decision = round % 2 ? "confirm" : "refuse";
       const [answer] = await together([
@@ -202,7 +204,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
 
   it("a Yes and a No of two staff: one wins", async () => {
     for (let round = 0; round < 6; round++) {
-      await clean();
+      await freshStart();
       const id = await request();
       const uuid = randomUUID();
       const { sql, params } = sync([], uuid);
@@ -224,7 +226,7 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
 
   it("a Yes and the end of its time", async () => {
     for (let round = 0; round < 6; round++) {
-      await clean();
+      await freshStart();
       const id = await request();
       const uuid = randomUUID();
       const { sql, params } = sync([], uuid);
