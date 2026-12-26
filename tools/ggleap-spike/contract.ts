@@ -28,7 +28,12 @@ export async function runContract(world: World, customer?: string): Promise<bool
     () => read("users/summaries", {}),
     () => read("transactions/history", { Limit: 50 }),
     () => read("transactions/search", { TimeFrameType: "Last7Days" as const, Limit: 50 }),
-    () => read("activity-logs/search", { "Actions[]": ["AdjustCoins" as const], Limit: 50 }),
+    () =>
+      read("activity-logs/search", {
+        "Actions[]": ["AdjustCoins" as const],
+        TimeFrameType: "Last7Days" as const,
+        Limit: 50,
+      }),
     () => read("leaderboards/coins", { PageSize: 10 }),
     () => read("sessions/get-user-sessions", { UserUuid: uuid }),
     () => read("coins/all-balances", {}),

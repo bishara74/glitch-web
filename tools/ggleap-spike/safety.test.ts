@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeIds } from "../fake-ggleap/seed";
+import { explain } from "./calls";
 import { runContract } from "./contract";
 import { Cleaner } from "./clean";
 import { BlockedWrite, Gate } from "./gate";
@@ -287,6 +288,13 @@ describe("what goes into git", () => {
     } finally {
       test.remove();
     }
+  });
+
+  it("names the fields that ggLeap complained about", () => {
+    const error = { kind: "validation" as const, message: "ggLeap answered 400", status: 400 };
+    expect(explain({ ...error, fields: ["TimeFrameType"] })).toBe(
+      "ggLeap answered 400. TimeFrameType",
+    );
   });
 
   it("the contract check only reads, and is happy with the fake", async () => {
