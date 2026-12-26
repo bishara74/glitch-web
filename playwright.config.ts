@@ -29,6 +29,9 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] } },
     {
       name: "desktop",
+      // Phones only. Skipping inside the file is not enough: Playwright still runs the beforeAll and
+      // afterAll of skipped tests, which would change the phones' stations under them.
+      testIgnore: "**/book-live.spec.ts",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

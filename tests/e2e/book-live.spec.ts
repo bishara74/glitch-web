@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
 import { queryStack, siteAddress } from "./helpers/sign-in";
 
@@ -9,9 +10,6 @@ const stations = [
   { id: "pc-06", label: "06", device: fakeIds.machine(6) },
 ];
 const [first, second] = stations as [(typeof stations)[number], (typeof stations)[number]];
-
-/* A project that skips these tests still runs their clean-up, and would undo the phones' data. */
-const onPhone = () => test.info().project.use.isMobile === true;
 
 /* Linked as the live job would want them, so that a tick in another test changes nothing. */
 async function link(linked: boolean) {
@@ -61,19 +59,28 @@ test.describe("the live booking page", { tag: "@supabase" }, () => {
   test.skip(process.env.SUPABASE_LOCAL !== "1", "Needs a local Supabase stack");
   test.skip(({ isMobile }) => !isMobile, "One run is enough: it brings its own phones");
 
-  test.beforeAll(async () => {
-    if (!onPhone()) return;
+  test.beforeAll(async ({ request }) => {
     await release();
     await link(true);
+    // An earlier browser test can leave a shared snapshot from before these stations were linked.
+    // Wait for the fixture to reach the Data API before measuring delivery over Realtime.
+    await expect
+      .poll(
+        async () => {
+          const response = await request.get(new URL("/api/map/state", siteAddress()).href);
+          if (!response.ok()) return null;
+          const { closedStations } = mapSnapshot.parse(await response.json());
+          return closedStations.filter((id) => stations.some((station) => station.id === id));
+        },
+        { message: "The map snapshot exposes both linked test stations", timeout: 10_000 },
+      )
+      .toEqual([]);
   });
   test.afterAll(async () => {
-    if (!onPhone()) return;
     await release();
     await link(false);
   });
-  test.afterEach(async () => {
-    if (onPhone()) await release();
-  });
+  test.afterEach(async () => void (await release()));
 
   test("shows a change in a second browser within 2 seconds", async ({ browser }) => {
     const [one, two] = [await visit(browser), await visit(browser)];
