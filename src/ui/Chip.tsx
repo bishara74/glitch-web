@@ -61,3 +61,18 @@ export function RemovableStationChip({ number, removeLabel, onRemove }: Removabl
     </button>
   );
 }
+
+const takenStation =
+  "type-number-chip edge press flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1.5 px-2 text-ink-muted inset-ring inset-ring-metal bg-[repeating-linear-gradient(135deg,var(--color-line-quiet)_0_2px,transparent_2px_7px)]";
+
+/** A picked station that somebody else has taken: hatched, and a press takes it off the list. */
+export function TakenStationChip({ number, removeLabel, onRemove }: RemovableStationProps) {
+  return (
+    <button type="button" aria-label={removeLabel} onClick={onRemove} className={takenStation}>
+      <span className="line-through">{number}</span>
+      <span aria-hidden="true" className="type-legend text-ink">
+        ×
+      </span>
+    </button>
+  );
+}

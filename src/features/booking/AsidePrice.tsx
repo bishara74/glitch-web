@@ -48,14 +48,14 @@ export function AsidePrice({ prices, minutes }: { prices: ZonePrice[]; minutes: 
       : hourly(prices);
 
   return (
-    <div className="pt-3.5 shadow-[0_-1px_0_var(--color-line-quiet)]">
+    <div className="lg:pt-3.5 lg:shadow-[0_-1px_0_var(--color-line-quiet)]">
       {/* As wide as its words, so that the panel widens for them as in the design. */}
       <div className="flex w-max max-w-full min-w-full flex-wrap items-end justify-between gap-3">
         <div>
           <p className="type-text-strong">{t("label")}</p>
-          <p className="type-detail text-ink-muted">{calculation}</p>
+          <p className="type-helper text-ink-muted lg:type-detail">{calculation}</p>
         </div>
-        <p aria-live="polite" className="type-price-lg">
+        <p aria-live="polite" className="type-price lg:type-price-lg">
           {isSeat ? total : t("perPerson", { price: total })}
         </p>
       </div>

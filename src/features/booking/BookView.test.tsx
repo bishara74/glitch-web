@@ -3,9 +3,9 @@ import { NextIntlClientProvider } from "next-intl";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MapSnapshot } from "@/features/map/snapshot";
-import { prices } from "@/server/map/prices";
 import messages from "../../../messages/en.json";
 import { BookView } from "./BookView";
+import { night, snapshot } from "./testing";
 
 /* The page's address is the window's, and the page draws again when it changes. */
 vi.mock("next/navigation", () => ({
@@ -31,43 +31,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   replace(null, "", "/");
 });
-
-function snapshot(busy: MapSnapshot["busy"]): MapSnapshot {
-  return {
-    readAt: "2026-11-19T20:00:00.000Z",
-    liveAt: null,
-    live: {},
-    busy,
-    closedStations: [],
-    prices,
-    rules: {
-      minMinutes: 60,
-      maxMinutes: 360,
-      stepMinutes: 60,
-      raceMinMinutes: 30,
-      raceMaxMinutes: 180,
-      raceStepMinutes: 30,
-      horizonDays: 7,
-      leadMinutes: 10,
-      walkinBufferMinutes: 60,
-      maxStations: 10,
-      bookingEnabled: true,
-    },
-    schedule: {
-      hours: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-        weekday,
-        opens: "12:00",
-        closes: "02:00",
-        closed: false,
-      })),
-      closures: [],
-      utcOffsetMinutes: null,
-    },
-  };
-}
-
-/** A clock time of the night of Thursday 19 November in Bethlehem. */
-const night = (time: string, day = 19) => new Date(`2026-11-${day}T${time}:00+02:00`);
 
 const view = (now: Date, busy: MapSnapshot["busy"] = [], shown = snapshot(busy)) => (
   <NextIntlClientProvider locale="en" messages={messages}>
