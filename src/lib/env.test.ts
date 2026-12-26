@@ -30,7 +30,15 @@ function failure(source: Record<string, string | undefined>): Error {
 
 describe("parseServerEnv", () => {
   it("returns the values, with defaults for the optional ones", () => {
-    expect(parseServerEnv(valid)).toEqual({ ...valid, OWNER_EMAILS: [], FAKE_GGLEAP: "0" });
+    expect(parseServerEnv(valid)).toEqual({
+      ...valid,
+      OWNER_EMAILS: [],
+      FAKE_GGLEAP: "0",
+      WHATSAPP_OTP_ENABLED: "0",
+      TURNSTILE_SITE_KEY: "",
+      TURNSTILE_SECRET_KEY: "",
+      VERCEL_ENV: undefined,
+    });
   });
 
   it("returns only the variables it knows", () => {
@@ -47,7 +55,7 @@ describe("parseServerEnv", () => {
 
   it("uses the defaults when optional variables are empty", () => {
     const env = parseServerEnv({ ...valid, OWNER_EMAILS: "", FAKE_GGLEAP: "", VERCEL_ENV: "" });
-    expect(env).toMatchObject({ OWNER_EMAILS: [], FAKE_GGLEAP: "0" });
+    expect(env).toMatchObject({ OWNER_EMAILS: [], FAKE_GGLEAP: "0", WHATSAPP_OTP_ENABLED: "0" });
     expect(env.VERCEL_ENV).toBeUndefined();
   });
 
@@ -69,6 +77,7 @@ describe("parseServerEnv", () => {
     ["JOB_SECRET", "j".repeat(31)],
     ["OWNER_EMAILS", "owner@example.test,not-an-email"],
     ["FAKE_GGLEAP", "true"],
+    ["WHATSAPP_OTP_ENABLED", "true"],
     ["VERCEL_ENV", "Production"],
   ])("rejects a malformed %s (%s)", (name, value) => {
     const { message } = failure({ ...valid, [name]: value });

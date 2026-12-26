@@ -2,6 +2,7 @@
 
 import { type ReactNode, type RefObject, useId } from "react";
 import { Button } from "./Button";
+import { cut } from "./cut";
 import { useKeyboardRoom } from "./useKeyboardRoom";
 import { useModal } from "./useModal";
 
@@ -17,6 +18,8 @@ interface SheetProps {
   title: string;
   /** The word in the corner that closes it: "Change stations". It gets the focus first. */
   closeLabel: string;
+  /** Short account forms sit in the centre on wide screens. */
+  centerOnDesktop?: boolean;
   /** Stays in view under the content: the price and the main action. */
   footer?: ReactNode;
   children: ReactNode;
@@ -32,6 +35,7 @@ export function Sheet({
   returnTo,
   title,
   closeLabel,
+  centerOnDesktop = false,
   footer,
   children,
 }: SheetProps) {
@@ -39,9 +43,19 @@ export function Sheet({
   const modal = useModal(open, onClose, returnTo);
   useKeyboardRoom(modal.ref, open);
   return (
-    <dialog {...modal} aria-labelledby={titleId} data-surface="" className="sheet">
-      <div className="flex max-h-[inherit] flex-col overflow-y-auto bg-surface text-ink">
-        <span aria-hidden="true" className="mt-2.5 mb-1.5 h-1 w-10 flex-none self-center bg-line" />
+    <dialog
+      {...modal}
+      aria-labelledby={titleId}
+      data-surface=""
+      className={`sheet ${centerOnDesktop ? "sheet-centered" : ""}`}
+    >
+      <div
+        className={`flex max-h-[inherit] flex-col overflow-y-auto bg-surface text-ink ${centerOnDesktop ? cut("lg") : ""}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`mt-2.5 mb-1.5 h-1 w-10 flex-none self-center bg-line ${centerOnDesktop ? "lg:hidden" : ""}`}
+        />
         <header className="flex flex-none flex-wrap items-center justify-between gap-x-3 px-4 pt-1">
           <h2 id={titleId} className="type-sheet-title">
             {title}

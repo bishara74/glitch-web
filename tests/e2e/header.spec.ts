@@ -39,14 +39,14 @@ for (const { locale, home, links, account, switchTo, phone, desktop } of languag
       expect(Math.abs((box?.x ?? 0) - phone.switch)).toBeLessThan(2);
       expect(box).toMatchObject({ y: 12, height: 44 });
 
-      const button = page.getByRole("link", { name: account });
+      const button = page.getByRole("button", { name: account });
       expect(await button.boundingBox()).toEqual({
         x: phone.account,
         y: 12,
         width: 44,
         height: 44,
       });
-      await expect(button).toHaveAttribute("href", `/${locale}/account`);
+      await expect(button).toHaveAttribute("aria-haspopup", "dialog");
       await expect(page.getByRole("link", { name: links["/rewards"] })).toBeHidden();
     });
 
@@ -58,11 +58,12 @@ for (const { locale, home, links, account, switchTo, phone, desktop } of languag
       expect(wordmark?.width).toBeCloseTo(desktop.wordmarkWidth, 0);
       expect(wordmark).toMatchObject({ y: 26, height: 28 });
 
-      const signIn = await page.getByRole("link", { name: links["/account"] }).boundingBox();
+      const signIn = await page.getByRole("button", { name: links["/account"] }).boundingBox();
       expect(Math.abs((signIn?.x ?? 0) - desktop.signIn)).toBeLessThan(2);
       expect(signIn).toMatchObject({ y: 18, height: 44 });
 
       for (const [path, name] of Object.entries(links)) {
+        if (path === "/account") continue;
         const link = page.getByRole("banner").getByRole("link", { name, exact: true });
         await expect(link).toHaveAttribute("href", `/${locale}${path}`);
       }
@@ -102,7 +103,7 @@ for (const { locale, home, links, account, switchTo, phone, desktop } of languag
       for (const width of [320, 390, 1024, 1440]) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(`/${locale}`);
-        const small = await page.locator("header a:visible").evaluateAll((targets) =>
+        const small = await page.locator("header :is(a, button):visible").evaluateAll((targets) =>
           targets
             .map((target) => ({ text: target.textContent, box: target.getBoundingClientRect() }))
             .filter(({ box }) => box.width < 43.9 || box.height < 43.9)
