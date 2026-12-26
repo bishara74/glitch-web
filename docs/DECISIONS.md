@@ -204,3 +204,4 @@ One or two lines each, newest last.
 
 - 2026-12-26 · T-029 open question: how should a customer join a WhatsApp-only account to a Google or email sign-in?
 - 2026-12-26 · T-026: the owner decided that Book sends a request which staff confirm, so the busy button says "Sending your request…", not "Booking…".
+- 2026-12-26 · T-026: in phone-*-24 the app also strikes 18:00, because 90 minutes would run into the booked 18:30. The owner accepted this difference.
