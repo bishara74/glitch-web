@@ -1,14 +1,13 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState } from "react";
-import { deviceOf } from "@/features/map/choices";
+import { useRef } from "react";
 import type { StationId } from "@/features/map/geometry";
 import type { MapFilter } from "@/features/map/looks";
 import type { MapSnapshot } from "@/features/map/snapshot";
 import type { StationStates } from "@/features/map/stationState";
 import { formatDate } from "@/i18n/format";
-import { businessDay, type Day } from "@/lib/time";
+import type { Day } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { CutCard } from "@/ui/CutCard";
 import { AsideChips } from "./AsideChips";
@@ -16,9 +15,9 @@ import { AsideControllers } from "./AsideControllers";
 import { AsidePrice, useHourly } from "./AsidePrice";
 import { AsideTime } from "./AsideTime";
 import { isNothingFree } from "./availability";
-import { pricesFor, zoneName } from "./panel";
+import { bookingDetails } from "./details";
+import { zoneName } from "./panel";
 import type { BookingWindow } from "./slots";
-import { judged, timeChoices } from "./times";
 import { useBookLabel } from "./useBookLabel";
 
 interface BookAsideProps {
@@ -34,6 +33,9 @@ interface BookAsideProps {
   states: StationStates;
   /** Something that just happened, read out when it appears. */
   notice: string | null;
+  /** Controllers for each PS5, shared with the phone's booking sheet. */
+  controllers: number;
+  onControllers: (value: number) => void;
   onRemove: (id: StationId) => void;
   onTime: (at: string, minutes: number) => void;
   onBook: () => void;
@@ -47,14 +49,7 @@ export function BookAside(props: BookAsideProps) {
   const locale = useLocale();
   const label = useBookLabel(picks);
   const hourly = useHourly();
-  /* Saved with the booking once there is one. The design starts at two. */
-  const [controllers, setControllers] = useState(2);
-
-  const day = window ? businessDay(window.start, snapshot.schedule) : props.day;
-  const stations = judged(picks, filter);
-  const prices = pricesFor(snapshot.prices, picks, filter);
-  const device = (picks[0] ? deviceOf(picks[0]) : filter.device) ?? "pc";
-  const times = window && timeChoices({ snapshot, now, day, device, stations }, window);
+  const { day, device, prices, times } = bookingDetails({ ...props, snapshot, now });
   const starts = useRef<HTMLFieldSetElement>(null);
   const toStarts = () =>
     starts.current?.querySelector<HTMLElement>("button:not([aria-disabled])")?.focus();
@@ -101,7 +96,7 @@ export function BookAside(props: BookAsideProps) {
       )}
       {window && device === "race" && <p className="type-empty">{tDetails("onePlayer")}</p>}
       {window && device === "ps5" && (
-        <AsideControllers value={controllers} onChange={setControllers} />
+        <AsideControllers value={props.controllers} onChange={props.onControllers} />
       )}
       {picks.length > 0 && window && <AsidePrice prices={prices} minutes={times?.length ?? 0} />}
       <p className="type-note-strong text-ink-muted">{tDetails("note")}</p>

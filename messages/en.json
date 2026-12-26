@@ -144,7 +144,17 @@
     "bookOneConsole": "Book 1 console",
     "bookWheel": "Book the steering wheel",
     "onePlayer": "One player at a time.",
-    "noFreeTime": "No free time on this day for your stations. Try another day or change your stations."
+    "noFreeTime": "No free time on this day for your stations. Try another day or change your stations.",
+    "sheetNote": "Pay at the counter. We'll send a confirmation and a reminder on WhatsApp, and you can cancel up to 45 minutes before.",
+    "yourStations": "Your stations",
+    "removeTaken": "Remove station {number}, taken",
+    "justTaken": "Someone just took {stations}. Remove it from your picks, or choose another time.",
+    "removeTakenFirst": "Remove the taken station first",
+    "submitting": "Booking…",
+    "loadingTimes": "Loading the times",
+    "noTimes": "Nothing left to book on this day. Try another day.",
+    "noTimeToBook": "No time to book",
+    "needInternet": "Connect to the internet to book"
   },
   "checkout": {
     "title": "One last step.",

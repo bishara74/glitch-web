@@ -51,7 +51,7 @@ export function AsideTime({ times, window, clock, startsRef, onTime }: AsideTime
       <div className="flex w-max max-w-full min-w-full flex-wrap items-center justify-between gap-3">
         <div>
           <p className="type-text-strong">{t("howLong")}</p>
-          <p className="type-detail whitespace-nowrap text-ink-muted">
+          <p className="type-helper whitespace-nowrap text-ink-muted lg:type-detail">
             {t("fromTo", { start: time(window.start), end: time(window.end) })}
           </p>
         </div>
