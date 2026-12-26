@@ -13,7 +13,8 @@ import {
 test.describe("the sign-in callback", () => {
   test("without a code it says the sign-in failed", async ({ page, baseURL }) => {
     await page.goto("/auth/callback?error=access_denied&next=%2Fen%3Fday%3D1");
-    expect(page.url()).toBe(`${baseURL}/en?day=1&sign_in=failed`);
+    await expect(page.getByRole("dialog", { name: "Welcome back." })).toBeVisible();
+    await expect(page).toHaveURL(`${baseURL}/en?day=1`);
   });
 
   for (const next of [
@@ -34,10 +35,12 @@ test.describe("the sign-in callback", () => {
     baseURL,
   }) => {
     await page.goto("/auth/callback?error=access_denied");
-    expect(page.url()).toBe(`${baseURL}/ar?sign_in=failed`);
+    await expect(page.getByRole("dialog", { name: "أهلاً من جديد" })).toBeVisible();
+    await expect(page).toHaveURL(`${baseURL}/ar`);
     await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: siteAddress() }]);
     await page.goto("/auth/callback?error=access_denied");
-    expect(page.url()).toBe(`${baseURL}/en?sign_in=failed`);
+    await expect(page.getByRole("dialog", { name: "Welcome back." })).toBeVisible();
+    await expect(page).toHaveURL(`${baseURL}/en`);
   });
 });
 
@@ -133,7 +136,8 @@ test.describe("signing in", { tag: "@supabase" }, () => {
     const stranger = await browser.newContext();
     const strangerPage = await stranger.newPage();
     await strangerPage.goto(`${siteAddress()}/auth/callback?code=${code}`);
-    expect(strangerPage.url()).toBe(`${siteAddress()}/ar?sign_in=failed`);
+    await expect(strangerPage.getByRole("dialog", { name: "أهلاً من جديد" })).toBeVisible();
+    await expect(strangerPage).toHaveURL(`${siteAddress()}/ar`);
     expect(await savedSession(stranger)).toBeUndefined();
     await stranger.close();
   });

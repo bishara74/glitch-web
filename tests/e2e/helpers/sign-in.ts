@@ -75,6 +75,14 @@ export async function codeFromGoogle(context: BrowserContext, user: TestUser): P
     throw new Error(`Supabase did not send the browser to Google (${toGoogle.status})`);
   }
 
+  // Record the confirmed Google identity that the provider callback would have supplied.
+  await queryStack(
+    `insert into auth.identities (id, user_id, provider_id, provider, identity_data, created_at, updated_at, last_sign_in_at)
+     values (gen_random_uuid(), $1::uuid, $1::uuid::text, 'google', jsonb_build_object('sub', $1::uuid::text, 'email', $2::text, 'email_verified', true), now(), now(), now())
+     on conflict (provider_id, provider) do nothing`,
+    [user.id, user.email],
+  );
+
   const challenge = new URL(data.url).searchParams.get("code_challenge");
   const [flow] = await queryStack<{ auth_code: string }>(
     `update auth.flow_state

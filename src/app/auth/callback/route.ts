@@ -1,9 +1,10 @@
-import type { User } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { defaultLocale } from "@/i18n/locales";
 import { serverEnv } from "@/lib/env";
 import { safePath } from "@/lib/safe-path";
 import { withDeadline } from "@/server/db/deadline";
+import { isGoogleSession } from "@/server/db/google-session";
 import { promoteListedOwner } from "@/server/db/owners";
 import { currentUser, userClient } from "@/server/db/server";
 
@@ -25,14 +26,14 @@ function failed(next: string | undefined): NextResponse {
 }
 
 /** The person the code belongs to, or undefined when it can't be used. Sets the session cookies. */
-async function exchange(code: string): Promise<User | undefined> {
+async function exchange(code: string): Promise<{ user: User; session: Session } | undefined> {
   try {
-    const { data, error } = await withDeadline(5000, async (signal) => {
+    return await withDeadline(5000, async (signal) => {
       const client = await userClient(signal);
       // Works only in the browser that began the sign-in: its cookie holds the code's other half.
-      return client.auth.exchangeCodeForSession(code);
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      if (!error && data.user && data.session) return data;
     });
-    return error ? undefined : data.user;
   } catch {
     return undefined;
   }
@@ -46,9 +47,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // No code when the person pressed Cancel at Google.
   if (!code) return failed(next);
 
-  const user = await exchange(code);
-  if (!user) return failed(next);
-  await promoteListedOwner(user);
+  const exchanged = await exchange(code);
+  if (!exchanged) return failed(next);
+  const { user, session } = exchanged;
+  if (serverEnv().OWNER_EMAILS.includes(user.email?.toLowerCase() ?? "")) {
+    const google = await withDeadline(3000, async (signal) =>
+      isGoogleSession(await userClient(signal), user, session.access_token),
+    ).catch(() => false);
+    if (google) await promoteListedOwner(user);
+  }
 
   // The code is spent and the person is signed in, so nothing after this may fail the request.
   const locale = next ? undefined : (await currentUser().catch(() => null))?.locale;

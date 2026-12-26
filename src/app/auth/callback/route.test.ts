@@ -5,22 +5,34 @@ import { testEnv } from "../../../../tests/e2e/test-env";
 import { AuthUnavailableError } from "@/server/db/deadline";
 import { GET } from "./route";
 
-const { exchange, promote, person } = vi.hoisted(() => ({
+const { exchange, claims, promote, person } = vi.hoisted(() => ({
   exchange: vi.fn(),
+  claims: vi.fn(),
   promote: vi.fn(),
   person: vi.fn(),
 }));
 vi.mock("@/server/db/server", () => ({
-  userClient: async () => ({ auth: { exchangeCodeForSession: exchange } }),
+  userClient: async () => ({ auth: { exchangeCodeForSession: exchange, getClaims: claims } }),
   currentUser: person,
 }));
 vi.mock("@/server/db/owners", () => ({ promoteListedOwner: promote }));
 
-const user = { id: "someone" };
+const user = {
+  id: "someone",
+  email: "owner@example.test",
+  email_confirmed_at: "2026-12-26T00:00:00Z",
+  identities: [{ provider: "google", identity_data: { email: "owner@example.test" } }],
+};
 
 beforeEach(() => {
   for (const [name, value] of Object.entries(testEnv)) vi.stubEnv(name, value);
-  exchange.mockReset().mockResolvedValue({ data: { user }, error: null });
+  vi.stubEnv("OWNER_EMAILS", user.email);
+  exchange
+    .mockReset()
+    .mockResolvedValue({ data: { user, session: { access_token: "fake" } }, error: null });
+  claims
+    .mockReset()
+    .mockResolvedValue({ data: { claims: { sub: user.id, amr: [{ method: "oauth" }] } } });
   promote.mockReset();
   person.mockReset().mockResolvedValue({ locale: "en" });
 });
@@ -43,6 +55,12 @@ it("trades the code for a session, then goes to the page asked for", async () =>
   );
   expect(exchange).toHaveBeenCalledWith("abc");
   expect(promote).toHaveBeenCalledWith(user);
+});
+
+it("does not promote an existing Google identity from an email OTP session", async () => {
+  claims.mockResolvedValue({ data: { claims: { sub: user.id, amr: [{ method: "otp" }] } } });
+  await visit({ code: "abc" });
+  expect(promote).not.toHaveBeenCalled();
 });
 
 it("goes to the person's own language when no page was asked for", async () => {

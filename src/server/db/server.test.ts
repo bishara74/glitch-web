@@ -28,7 +28,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-const profile = { id: person.id, role: "staff", locale: "en", full_name: "Lina" };
+const profile = { id: person.id, role: "customer", locale: "en", full_name: "Lina" };
 const fetchMock = vi.fn<typeof fetch>();
 
 /** Supabase's answers: one for the session, one for the profile. */
@@ -57,6 +57,34 @@ describe("currentUser", () => {
     answer(() => Response.json(person));
     expect(await currentUser()).toEqual(profile);
   });
+
+  it.each(["otp", "password", "oauth"])(
+    "requires Google OAuth for an existing staff role (%s)",
+    async (method) => {
+      const user = {
+        ...person,
+        email: "staff@example.test",
+        email_confirmed_at: "2026-12-26T00:00:00Z",
+        identities: [{ provider: "google", identity_data: { email: "staff@example.test" } }],
+      };
+      const staff = { ...profile, role: "staff" };
+      const session = sessionEnding(3600);
+      const [header, payload, signature] = session.access_token.split(".");
+      const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as object;
+      const signed = Buffer.from(JSON.stringify({ ...claims, amr: [{ method }] })).toString(
+        "base64url",
+      );
+      jar.set(
+        sessionCookieName,
+        cookieValue({ ...session, access_token: [header, signed, signature].join(".") }),
+      );
+      answer(
+        () => Response.json(user),
+        () => Response.json([staff]),
+      );
+      expect(await currentUser()).toEqual(method === "oauth" ? staff : null);
+    },
+  );
 
   it("is nobody without a cookie, and asks nothing", async () => {
     jar.clear();
