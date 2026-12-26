@@ -140,13 +140,13 @@ describe.skipIf(!onRealStack)("the session clients on a real Supabase stack", ()
     expect(await session()).toEqual({ settings: 0, own: 1, methods: ["password"] });
 
     // Stands in for Google: Supabase's own record of how this session began.
+    const { data: current } = await (await userClient()).auth.getClaims();
     const stack = await openLocalStack();
     try {
       const { count } = await stack.query(
         `update auth.mfa_amr_claims set authentication_method = 'oauth'
-         where authentication_method = 'password'
-           and session_id in (select s.id from auth.sessions s where s.user_id = $1)`,
-        [id],
+         where session_id = $1`,
+        [current?.claims.session_id],
       );
       expect(count).toBe(1);
     } finally {
