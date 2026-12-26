@@ -16,6 +16,7 @@ beforeEach(async () => {
 });
 afterEach(() => logged.mockRestore());
 
+type World = ReturnType<typeof createSyncWorld>;
 const landed = { status: "confirmed" };
 const waiting = { status: "pending_sync" };
 
@@ -417,6 +418,42 @@ describe("a console, which ggLeap itself does not protect", () => {
     await world.control("fail", { status: 500, count: 1, endpoint: "coins/all-balances" });
     await world.nextTick();
     expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+  });
+
+  const ps5 = fakeIds.console(1);
+  const oddly = (world: World, change: object) =>
+    world.edit("bookings/get-bookings", ({ Bookings }: { Bookings: object[] }) => ({
+      Bookings: Bookings.map((booking) => ({ ...booking, ...change })),
+    }));
+  describe.each([
+    ["a device id in braces", { Consoles: [`{${ps5}}`] }],
+    ["a device id without dashes", { Consoles: [ps5.replaceAll("-", "")] }],
+    ["an id that is no UUID", { BookingUuid: "booking-77" }],
+    ["no duration", { Duration: 0 }],
+  ])("a booking of staff with %s may be in the way", (_what, change) => {
+    it.each(["at once", "by the tick"])("nothing is created %s", async (how) => {
+      const world = createSyncWorld(db);
+      await world.staffBook({ ConsoleUuids: [ps5] });
+      oddly(world, change);
+      const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+      if (how === "at once") expect(await world.outbox.sendNow(id)).toEqual(waiting);
+      else {
+        world.clock.time += 30 * SECOND;
+        await world.tick(world.outbox.job);
+        expect(await world.row(id)).toMatchObject({ status: "pending_sync" });
+      }
+      expect(world.count("bookings/get-bookings")).toBe(1);
+      expect(world.count("bookings/create")).toBe(0);
+      expect(await world.inGgleap()).toHaveLength(1);
+    });
+
+    it("but not when it is deleted", async () => {
+      const world = createSyncWorld(db);
+      await world.staffChange(await world.staffBook({ ConsoleUuids: [ps5] }), { deleted: true });
+      oddly(world, change);
+      const { id } = await world.book({ stations: ["ps-1"], controllers: 1 });
+      expect(await world.outbox.sendNow(id)).toEqual(landed);
+    });
   });
 
   it("a PC needs no look: ggLeap refuses it by itself", async () => {

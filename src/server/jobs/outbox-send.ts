@@ -10,7 +10,7 @@ import {
   type Priority,
 } from "@/server/ggleap";
 import type { createApi } from "@/server/ggleap/api";
-import { bookingCodesIn } from "./gg-booking";
+import { bookingCodesIn, bookingRow } from "./gg-booking";
 import type { OutboxTask, TaskResult } from "./outbox-store";
 
 export type OutboxApi = Pick<
@@ -128,8 +128,13 @@ async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
     // It may be the one that could not be read.
     if (answer.leftOut) return unreadable;
     if (task.lookOnly) return { kind: "absent", error: "ggLeap did not get it in time" };
-    const clashes = onConsole ? clashesWith(task, answer.data) : [];
-    if (clashes.length > 0) return { kind: "refused", clashes, error: "A console is taken" };
+    if (onConsole) {
+      const clashes = clashesWith(task, answer.data);
+      if (clashes.length > 0) return { kind: "refused", clashes, error: "A console is taken" };
+      // With an odd id or duration, nobody can tell whether it is on our console.
+      const isOdd = (other: GgLeapBooking) => !other.Deleted && !bookingRow(other, task.at);
+      if (answer.data.some(isOdd)) return unreadable;
+    }
   }
 
   const Booking = newGgleapBooking(task);
