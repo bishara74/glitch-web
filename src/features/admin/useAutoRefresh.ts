@@ -22,10 +22,15 @@ async function reachable(): Promise<boolean> {
 }
 
 /**
- * Asks for fresh data every 15 seconds while the page is visible, and at once when it comes back.
+ * Asks for fresh data every 15 seconds, or `everyMs`, while the page is visible, and at once when it
+ * comes back. Without `refresh` it asks for nothing.
  * `stale` turns true when an attempt brought nothing: the data is still the one it asked about.
  */
-export function useAutoRefresh(asOf: string | null, refresh: (() => void) | undefined) {
+export function useAutoRefresh(
+  asOf: string | null,
+  refresh: (() => void) | undefined,
+  everyMs = refreshEveryMs,
+) {
   const [staleAsOf, setStaleAsOf] = useState<string | null>();
   const latest = useRef(asOf);
   const asked = useRef<{ asOf: string | null; at: number }>(null);
@@ -49,15 +54,19 @@ export function useAutoRefresh(asOf: string | null, refresh: (() => void) | unde
 
   useEffect(() => {
     const now = () => void attempt();
-    const timer = window.setInterval(now, refreshEveryMs);
+    const timer = window.setInterval(now, everyMs);
     document.addEventListener("visibilitychange", now);
     window.addEventListener("online", now);
+    // Out of the browser's back cache: as old as when it was left.
+    const restored = (event: PageTransitionEvent) => void (event.persisted && now());
+    window.addEventListener("pageshow", restored);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", now);
       window.removeEventListener("online", now);
+      window.removeEventListener("pageshow", restored);
     };
-  }, [attempt]);
+  }, [attempt, everyMs]);
 
   return { stale: staleAsOf === asOf, attempt };
 }

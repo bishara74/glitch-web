@@ -38,6 +38,17 @@ export function useMapView({ maxStations = defaultMaxStations } = {}) {
     [maxStations],
   );
 
+  /**
+   * Takes the selection out of the address for whoever comes back to it, and leaves the page as it
+   * is: handing Next.js its own history state keeps the router out of it.
+   */
+  const forget = useCallback(() => {
+    const { pathname, search, hash } = window.location;
+    const now = readMapState(new URLSearchParams(search), maxStations);
+    const next = writeMapState(search, dropStations(now, now.picked));
+    window.history.replaceState(window.history.state, "", `${pathname}${next}${hash}`);
+  }, [maxStations]);
+
   const actions = useMemo(
     () => ({
       pressDevice: (device: MapFilter["device"]) => change((now) => pressDevice(now, device)),
@@ -50,5 +61,5 @@ export function useMapView({ maxStations = defaultMaxStations } = {}) {
     [change, maxStations],
   );
 
-  return { ...state, maxStations, ...actions };
+  return { ...state, maxStations, ...actions, forget };
 }

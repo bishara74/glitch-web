@@ -20,7 +20,7 @@ export function otpClientAddress(headers: Pick<Headers, "get">): string | undefi
 export type OtpMethod = "email" | "whatsapp";
 
 /** Keep the actual IP for Auth forwarding, while IPv6 clients share a local /64 budget. */
-function addressForLimit(ip: string) {
+export function addressForLimit(ip: string) {
   if (isIP(ip) !== 6) return ip;
   const canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
   const [head, tail] = canonical.split("::");

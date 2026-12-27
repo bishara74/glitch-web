@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusalReasons } from "@/server/booking/answers";
 import { stations } from "@/features/map/geometry";
 import { sampleStates, sampleToday } from "@/features/map/sampleStates";
 import type { MapSnapshot } from "@/features/map/snapshot";
@@ -41,6 +42,21 @@ export const sampleOptions = z.object({
   stale: z.coerce.number().int().min(0).catch(0),
   /** Labels of stations to show as booked too, separated by commas. */
   booked: z.string().catch(""),
+  /** What pressing Book gets back: signed out, unless said otherwise. */
+  answer: z
+    .enum([
+      "sent",
+      "found",
+      "sign_in_needed",
+      "too_many_requests",
+      "unavailable",
+      ...refusalReasons,
+    ])
+    .catch("sign_in_needed"),
+  named: z
+    .string()
+    .catch("")
+    .transform((text) => text.split(",").filter(Boolean)),
   /** The desktop pictures' data. */
   desk: z.enum(["1", "race"]).optional().catch(undefined),
 });

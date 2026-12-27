@@ -8,6 +8,7 @@ import type { FeedState } from "@/features/map/feedStore";
 import type { StationId } from "@/features/map/geometry";
 import { useMapView } from "@/features/map/useMapView";
 import { countOf, leftToRight } from "@/i18n/format";
+import { clockTime } from "@/lib/time";
 import { cut } from "@/ui/cut";
 import { OfflineBar } from "@/ui/OfflineBar";
 import { BookAside } from "./BookAside";
@@ -16,7 +17,10 @@ import { BookMap } from "./BookMap";
 import { BookingSheet } from "./BookingSheet";
 import { DayButton } from "./DayButton";
 import { Legend } from "./Legend";
+import { useLeaveForRequest } from "./useLeaveForRequest";
+import { type Book, type Find, useBookingRequest } from "./useBookingRequest";
 import { useBookingSheet } from "./useBookingSheet";
+import { useRefusalLine } from "./useRefusalLine";
 import { useSummary } from "./useSummary";
 import { useTakenPicks } from "./useTakenPicks";
 import { useWindowStates } from "./useWindowStates";
@@ -25,6 +29,12 @@ export interface BookViewProps extends FeedState {
   isOffline: boolean;
   /** The title and the line under it, from the server. */
   heading: ReactNode;
+  /** `createBooking`, or a stand-in where there is no database. */
+  book: Book;
+  /** Looks up a request that got no answer. */
+  find: Find;
+  /** Staff have the request: go to the page that says how it stands. */
+  onSent: (id: string, isEarlier: boolean, byLoad: boolean) => void;
 }
 
 /**
@@ -42,24 +52,63 @@ export function BookView(props: BookViewProps) {
     map.device === "race" ? "race" : "other",
   );
   const sheet = useBookingSheet();
-  const { picks, taken } = useTakenPicks(map.picked, states, map.drop, sheet.isOpen);
+  /* Saved with a console booking. The design starts at two. */
+  const [controllers, setControllers] = useState(2);
   const [first] = map.picked;
   const device = first === undefined ? map.device : deviceOf(first);
   const shown = device === "race" ? race : main;
+  const leaving = useLeaveForRequest({ go: props.onSent, reset: sheet.close });
+  const request = useBookingRequest({
+    choice:
+      shown.window && map.picked.length > 0
+        ? {
+            stationIds: [...map.picked],
+            startsAt: shown.window.start.toISOString(),
+            endsAt: shown.window.end.toISOString(),
+            controllers: device === "ps5" ? controllers : null,
+          }
+        : null,
+    book: props.book,
+    find: props.find,
+    onSent: (id, isEarlier) => {
+      // Booked over now: coming back to them, the map would say somebody else took them.
+      map.forget();
+      leaving.leave(id, isEarlier);
+    },
+  });
+  const { picks, taken } = useTakenPicks(
+    map.picked,
+    states,
+    map.drop,
+    sheet.isOpen || request.isHeld || leaving.isLeaving,
+  );
   const summary = useSummary({ snapshot, now, filter: map, picks, states, ...shown });
 
-  /* Booking online comes later. The line stays until the selection changes, by hand or not. */
-  const selection = `${picks.join()}|${taken?.join() ?? ""}`;
-  const [askedFor, setAskedFor] = useState<string | null>(null);
-  if (askedFor !== null && askedFor !== selection) setAskedFor(null);
-  const soon = askedFor === selection && map.picked.length > 0 ? t("opensSoon") : null;
-  const askToBook = () => setAskedFor(selection);
+  /* Picked stations to show as taken. A request on its way may itself be what holds them. */
+  const lost =
+    shown.window && !request.isSending && !request.isUnsure && !leaving.isLeaving
+      ? map.picked.filter(
+          (id) => states[id].kind !== "free" || request.refusedStations.includes(id),
+        )
+      : [];
+  /* On its way, or arrived and the request's page not yet shown. */
+  const isSending = request.isSending || leaving.isLeaving;
+  const isHeld = request.isHeld || leaving.isLeaving;
+  const line = useRefusalLine(request.refused);
   const gone =
     taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") });
-  /* Saved with the booking once there is one. The design starts at two. */
-  const [controllers, setControllers] = useState(2);
+  const send = () => {
+    // Written to the address, so that the clock moving on does not change what was asked for.
+    if (shown.window) {
+      const { start, end } = shown.window;
+      const minutes = (end.getTime() - start.getTime()) / 60_000;
+      pickTime(clockTime(start, snapshot.schedule), minutes);
+    }
+    void request.send();
+  };
   const closeSheet = () => {
-    setAskedFor(null);
+    if (leaving.isLeaving) return;
+    request.forget();
     sheet.close();
   };
   const remove = (id: StationId) => {
@@ -77,7 +126,10 @@ export function BookView(props: BookViewProps) {
       <div className="-mx-(--margin)">
         <OfflineBar offline={isOffline}>{t("offline")}</OfflineBar>
       </div>
-      <div className="contents lg:flex lg:flex-wrap lg:items-start lg:gap-8 lg:pb-12">
+      <div
+        inert={leaving.isLeaving}
+        className="contents lg:flex lg:flex-wrap lg:items-start lg:gap-8 lg:pb-12"
+      >
         <div className="contents lg:flex lg:min-w-0 lg:flex-[999_1_560px] lg:flex-col lg:gap-4">
           <div className="contents lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-5">
             {heading}
@@ -122,33 +174,38 @@ export function BookView(props: BookViewProps) {
           snapshot={snapshot}
           now={now}
           filter={map}
-          picks={picks}
+          picks={isHeld ? map.picked : picks}
           day={day}
           window={shown.window}
           states={states}
-          notice={soon ?? gone}
+          notice={line ?? gone}
+          taken={isHeld ? lost : []}
+          isSending={isSending}
+          isOffline={isOffline}
           controllers={controllers}
           onControllers={setControllers}
           onRemove={map.pressStation}
           onTime={pickTime}
-          onBook={askToBook}
+          onBook={send}
         />
       </div>
-      <BookBar
-        {...summary}
-        stale={stale}
-        canContinue={picks.length > 0}
-        bookingEnabled={snapshot.rules.bookingEnabled}
-        onContinue={sheet.open}
-        continueRef={sheet.continueRef}
-        notice={gone}
-      />
+      <div inert={leaving.isLeaving} className="contents">
+        <BookBar
+          {...summary}
+          stale={stale}
+          canContinue={picks.length > 0}
+          bookingEnabled={snapshot.rules.bookingEnabled}
+          onContinue={sheet.open}
+          continueRef={sheet.continueRef}
+          notice={gone}
+        />
+      </div>
       {sheet.isUsed && (
         <BookingSheet
           open={sheet.isOpen}
           onClose={closeSheet}
           onChangeDay={() => {
-            setAskedFor(null);
+            request.forget();
             sheet.changeDay();
           }}
           returnTo={sheet.continueRef}
@@ -158,13 +215,16 @@ export function BookView(props: BookViewProps) {
           picks={map.picked}
           day={day}
           window={shown.window}
-          taken={map.picked.filter((id) => states[id].kind !== "free")}
+          taken={lost}
           onRemove={remove}
           onTime={pickTime}
           controllers={controllers}
           onControllers={setControllers}
-          onBook={askToBook}
-          message={soon}
+          onBook={send}
+          status={isSending ? "submitting" : "idle"}
+          isFrozen={leaving.isLeaving}
+          isUnsure={request.isUnsure}
+          message={line}
           isOffline={isOffline}
         />
       )}

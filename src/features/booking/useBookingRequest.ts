@@ -1,0 +1,135 @@
+"use client";
+
+import { useRef, useState } from "react";
+import type {
+  CreateBookingInput,
+  CreateBookingResult,
+  FindRequestResult,
+} from "./createBookingTypes";
+import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } from "./unanswered";
+
+export type { BookingChoice };
+type Failed = Extract<CreateBookingResult, { ok: false }>;
+/** `checking`: nothing was sent, because an earlier request may have arrived. */
+export type Refused = Failed | { ok: false; reason: "checking"; stations: Failed["stations"] };
+export type Book = (input: CreateBookingInput) => Promise<CreateBookingResult>;
+export type Find = (idempotencyKey: string) => Promise<FindRequestResult>;
+
+/** A call that far back is no longer on its way in, so "there is none" can be believed. */
+const settledAfter = 10_000;
+
+/** The refusals that are about particular stations: those then show as taken. */
+const aboutStations: Refused["reason"][] = [
+  "station_taken",
+  "station_in_use",
+  "station_unavailable",
+];
+
+const signatureOf = ({ stationIds, startsAt, endsAt, controllers }: BookingChoice) =>
+  [[...stationIds].sort().join(), startsAt, endsAt, controllers].join("|");
+
+interface Options {
+  /** What a press would ask for now; null while there is nothing to ask for. */
+  choice: BookingChoice | null;
+  book: Book;
+  find: Find;
+  /** Staff have a request. `isEarlier`: an earlier one, and this press sent nothing. */
+  onSent: (id: string, isEarlier: boolean) => void;
+}
+
+/**
+ * Sends the choice to staff. One choice has one key, so that a second press after a lost answer
+ * finds the first request instead of making another, and an unanswered request is settled before
+ * a different one is sent. A refusal lasts until the choice changes.
+ */
+export function useBookingRequest({ choice, book, find, onSent }: Options) {
+  const signature = choice ? signatureOf(choice) : "";
+  const [isSending, setSending] = useState(false);
+  const [answer, setAnswer] = useState<(Refused & { signature: string }) | null>(null);
+  if (answer && answer.signature !== signature) setAnswer(null);
+  const keys = useRef(new Map<string, string>());
+  /* Also in memory, for a browser that keeps nothing. */
+  const unanswered = useRef<Unanswered>(null);
+  const busy = useRef(false);
+
+  function keep(request: Unanswered | null) {
+    unanswered.current = request;
+    keepUnanswered(request);
+  }
+
+  /** What became of an unanswered request for something else. */
+  async function settle(key: string) {
+    try {
+      return await find(key);
+    } catch {
+      return { status: "unavailable" } as const;
+    }
+  }
+
+  async function ask(wanted: BookingChoice): Promise<Refused | null> {
+    const held = unanswered.current ?? readUnanswered();
+    const isRetry = held !== null && signatureOf(held.choice) === signature;
+    if (held && !isRetry) {
+      const earlier = await settle(held.key);
+      // The first call can still be on its way in, before the server knows of its key.
+      const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
+      if (earlier.status === "unavailable" || isTooSoon) {
+        return { ok: false, reason: "checking", stations: [] };
+      }
+      keep(null);
+      if (earlier.status === "found") {
+        keys.current.clear();
+        onSent(earlier.id, true);
+        return null;
+      }
+    }
+    const key = (isRetry ? held.key : keys.current.get(signature)) ?? crypto.randomUUID();
+    keys.current.set(signature, key);
+    keep({ key, at: Date.now(), choice: wanted });
+    let result: CreateBookingResult;
+    try {
+      result = await book({ ...wanted, idempotencyKey: key });
+    } catch {
+      // The connection was lost, maybe after the request had arrived.
+      result = { ok: false, reason: "unavailable", stations: [] };
+    }
+    if (result.ok) {
+      keep(null);
+      keys.current.clear();
+      onSent(result.id, false);
+      return null;
+    }
+    // Signed out, a second try says nothing about whether the first one arrived.
+    const stillOpen =
+      result.reason === "unavailable" || (isRetry && result.reason === "sign_in_needed");
+    if (!stillOpen) keep(null);
+    if (result.reason === "key_reused") keys.current.delete(signature);
+    return result;
+  }
+
+  async function send() {
+    if (!choice || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setAnswer(null);
+    const refusal = await ask(choice);
+    busy.current = false;
+    setSending(false);
+    if (refusal) setAnswer({ ...refusal, signature });
+  }
+
+  const refused = answer?.signature === signature ? answer : null;
+  /* A request may be there, holding these very stations: they must not count against it. */
+  const isUnsure = refused?.reason === "unavailable" || refused?.reason === "checking";
+  return {
+    send,
+    isSending,
+    refused,
+    isUnsure,
+    /** The selection stays as it is, whatever the map now says about it. */
+    isHeld: isSending || refused !== null,
+    refusedStations: refused && aboutStations.includes(refused.reason) ? refused.stations : [],
+    /** Forgets a refusal when the sheet closes. That nobody answered stays said. */
+    forget: () => setAnswer((now) => (now?.reason === "unavailable" ? now : null)),
+  };
+}

@@ -1,0 +1,197 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sampleAnswer, type SampleState } from "@/app/[locale]/dev/book/done/sample";
+import type { CustomerRequestAnswer } from "@/server/booking/customer-request";
+import messages from "../../../messages/en.json";
+import { paymentFor } from "./payment";
+import { RequestScreen } from "./RequestScreen";
+import { snapshot } from "./testing";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, ...rest }: { href: string }) => <a href={href} {...rest} />,
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async () => new Response(null));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  refresh.mockClear();
+});
+
+const t = messages.requestPage;
+type Shown = Exclude<SampleState, "loading">;
+
+const view = (answer: CustomerRequestAnswer, isEarlier = false) => (
+  <NextIntlClientProvider locale="en" messages={messages}>
+    <RequestScreen
+      answer={answer}
+      payment={answer.status === "ready" ? paymentFor(answer.request, snapshot([]).prices) : null}
+      utcOffsetMinutes={null}
+      header={<header>site header</header>}
+      isEarlier={isEarlier}
+    />
+  </NextIntlClientProvider>
+);
+
+const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+const chips = () => [...document.querySelectorAll("li[data-state]")];
+const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+
+const titles: Record<Shown, string> = {
+  waiting: t.waitingTitle,
+  notime: t.waitingTitle,
+  checking: t.waitingTitle,
+  confirmed: t.confirmedTitle,
+  racing: t.confirmedTitle,
+  refused: t.refusedTitle,
+  expired: t.expiredTitle,
+  failed: t.failedTitle,
+  cancelled: t.cancelledTitle,
+  over: t.overTitle,
+  notfound: t.notFoundTitle,
+  signedout: t.signedOutTitle,
+  unavailable: t.unavailableTitle,
+};
+
+describe("how a request stands", () => {
+  it.each(Object.entries(titles))("%s", (state, expected) => {
+    render(view(sampleAnswer(state as Shown)));
+    expect(title()).toBe(expected);
+    const isAmber = chips().some((chip) => chip.className.includes("bg-amber"));
+    expect(isAmber).toBe(state === "confirmed" || state === "racing");
+  });
+
+  it("waiting: says it is not booked, with the code and until when the seats are kept", () => {
+    render(view(sampleAnswer("waiting")));
+    const page = document.querySelector("main")?.textContent ?? "";
+    expect(page).toContain("Thursday 19 November, 20:00 to 22:00");
+    expect(page).toContain("VIP room 1, ground floor");
+    expect(page).toContain("K7M2PQ");
+    expect(page).toContain("until \u206616:05\u2069");
+    expect(page).toContain(t.waitingLead);
+    expect(chips()).toHaveLength(3);
+    expect(chips()[0]?.className).toContain("cut-edge");
+  });
+
+  it("waiting without a time, and after it, promises none", () => {
+    const { rerender } = render(view(sampleAnswer("notime")));
+    expect(screen.getByText(t.held)).toBeDefined();
+    rerender(view(sampleAnswer("checking")));
+    expect(screen.getByText(t.checking)).toBeDefined();
+  });
+
+  it("confirmed: says what to pay, and nothing about WhatsApp or cancelling", () => {
+    render(view(sampleAnswer("confirmed")));
+    const page = document.querySelector("main")?.textContent ?? "";
+    expect(page).toMatch(/Pay ₪24 per person/);
+    expect(page).not.toMatch(/WhatsApp|cancel|My bookings/i);
+  });
+
+  it("refused: gives the reason and a way to book again", () => {
+    render(view(sampleAnswer("refused")));
+    expect(document.querySelector("main")?.textContent).toContain(t.reasons.center_closed);
+    expect(screen.getByRole("link", { name: t.bookAgain }).getAttribute("href")).toBe("/book");
+  });
+
+  it("shows the site's header only where there is no request to show", () => {
+    const { rerender } = render(view(sampleAnswer("waiting")));
+    expect(screen.getByRole("banner").parentElement?.className).toContain("max-lg:hidden");
+    rerender(view(sampleAnswer("signedout")));
+    expect(screen.getByRole("banner").parentElement?.className).toBe("");
+  });
+});
+
+describe("keeping it true", () => {
+  const comeBack = (event: Event, on: Window | Document = window) =>
+    act(async () => void on.dispatchEvent(event));
+
+  it.each([
+    ["seen again", new Event("visibilitychange"), true],
+    ["online again", new Event("online"), false],
+    ["out of the back cache", new PageTransitionEvent("pageshow", { persisted: true }), false],
+  ])("booked, %s: asks at once", async (_name, event, onDocument) => {
+    render(view(sampleAnswer("confirmed")));
+    await comeBack(event, onDocument ? document : window);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("booked: stops asking once the booking has ended", async () => {
+    const answer = sampleAnswer("confirmed");
+    if (answer.status !== "ready") throw new Error("No sample request");
+    const ended = { ...answer.request, asOf: answer.request.endsAt };
+    render(view({ status: "ready", request: ended }));
+    await pass(300);
+    await comeBack(new Event("online"));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("booked, back without a line to the server: says that it may be old", async () => {
+    render(view(sampleAnswer("confirmed")));
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await comeBack(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(screen.getByText(t.stale)).toBeDefined();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says that the earlier request arrived, when the press was for something else", () => {
+    render(view(sampleAnswer("waiting"), true));
+    expect(screen.getByText(t.earlier)).toBeDefined();
+  });
+
+  it.each([
+    ["waiting", 10, true],
+    ["expired", 10, false],
+    ["expired", 60, true],
+    ["confirmed", 60, true],
+    ["refused", 120, false],
+    ["notfound", 120, false],
+    ["signedout", 120, false],
+  ] as const)("%s, after %i seconds: asks again %s", async (state, seconds, asks) => {
+    render(view(sampleAnswer(state)));
+    await pass(seconds);
+    expect(refresh.mock.calls.length > 0).toBe(asks);
+  });
+
+  it("stops asking about an expired request after half an hour", async () => {
+    render(view(sampleAnswer("expired")));
+    await pass(31 * 60);
+    refresh.mockClear();
+    await pass(5 * 60);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks at once when the page comes back", async () => {
+    render(view(sampleAnswer("waiting")));
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a change aloud, keeps the focus, and shows an expired request confirmed later", () => {
+    const { rerender } = render(view(sampleAnswer("waiting")));
+    const said = () => document.querySelector("main p[role=status]")?.textContent;
+    const link = screen.getByRole("link", { name: t.map });
+    link.focus();
+    expect(said()).toBe("");
+    rerender(view(sampleAnswer("expired")));
+    expect(said()).toBe(t.expiredTitle);
+    rerender(view(sampleAnswer("confirmed")));
+    expect(said()).toBe(t.confirmedTitle);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: t.newBooking }));
+  });
+
+  it("keeps what it showed when a later reading fails, and says it may be old", () => {
+    const { rerender } = render(view(sampleAnswer("waiting")));
+    rerender(view(sampleAnswer("unavailable")));
+    expect(title()).toBe(t.waitingTitle);
+    expect(screen.getByText(t.stale)).toBeDefined();
+  });
+});

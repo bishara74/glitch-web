@@ -39,11 +39,24 @@ interface BookAsideProps {
   onRemove: (id: StationId) => void;
   onTime: (at: string, minutes: number) => void;
   onBook: () => void;
+  /** Picked stations that somebody else has taken. */
+  taken?: readonly StationId[];
+  /** The request is on its way to staff. */
+  isSending?: boolean;
+  isOffline?: boolean;
 }
 
 /** "Your booking", beside the map of a wide screen (docs/design/Desktop.dc.html). */
 export function BookAside(props: BookAsideProps) {
-  const { snapshot, now, filter, picks, window, notice } = props;
+  const { snapshot, now, filter, picks, window, notice, taken = [], isSending = false } = props;
+  const blocked =
+    picks.length === 0
+      ? "pickFirst"
+      : props.isOffline
+        ? "needInternet"
+        : taken.length > 0
+          ? "removeTakenFirst"
+          : null;
   const t = useTranslations("book");
   const tDetails = useTranslations("details");
   const locale = useLocale();
@@ -84,7 +97,7 @@ export function BookAside(props: BookAsideProps) {
         <p className="type-date-line mt-0.5">{formatDate(day, locale)}</p>
       </div>
       {/* A day with no start left says so here, and offers nothing that would do nothing. */}
-      <AsideChips picks={picks} empty={empty} onRemove={props.onRemove} />
+      <AsideChips picks={picks} taken={taken} empty={empty} onRemove={props.onRemove} />
       {window && times && (
         <AsideTime
           times={times}
@@ -104,14 +117,21 @@ export function BookAside(props: BookAsideProps) {
         {!snapshot.rules.bookingEnabled && <p className="type-note-strong">{t("off")}</p>}
         {snapshot.rules.bookingEnabled && window && (
           <Button
-            unavailable={picks.length > 0 ? undefined : tDetails("pickFirst")}
+            busy={isSending}
+            unavailable={blocked ? tDetails(blocked) : undefined}
             onClick={props.onBook}
             className="w-full"
           >
-            {label}
+            {isSending ? tDetails("submitting") : label}
           </Button>
         )}
-        <div role="status">{notice && <p className="type-note-strong pt-2">{notice}</p>}</div>
+        <div role="status">
+          {notice ? (
+            <p className="type-note-strong pt-2">{notice}</p>
+          ) : (
+            isSending && <p className="sr-only">{tDetails("submitting")}</p>
+          )}
+        </div>
       </div>
     </CutCard>
   );

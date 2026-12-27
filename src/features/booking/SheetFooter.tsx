@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { stations, type StationId } from "@/features/map/geometry";
 import type { ZonePrice } from "@/features/map/snapshot";
-import { leftToRight } from "@/i18n/format";
+import { countOf, leftToRight } from "@/i18n/format";
 import { Button } from "@/ui/Button";
 import { AsidePrice } from "./AsidePrice";
 import { useBookLabel } from "./useBookLabel";
@@ -38,7 +38,8 @@ export function SheetFooter(props: SheetFooterProps) {
     .filter(({ id }) => taken.includes(id))
     .map(({ label }) => leftToRight(label))
     .join(locale === "ar" ? "، " : ", ");
-  const takenLine = names && !isAllTaken ? t("justTaken", { stations: names }) : null;
+  const takenLine =
+    names && !isAllTaken ? t("justTaken", { stations: names, ...countOf(taken.length) }) : null;
   const line = isOffline ? tBook("offline") : (props.message ?? takenLine);
 
   const unavailable = isOffline
@@ -56,7 +57,12 @@ export function SheetFooter(props: SheetFooterProps) {
       {minutes !== null && !isLoading && <AsidePrice prices={prices} minutes={minutes} />}
       {/* Out of the flow while empty, so that it takes no room. It stays, so that it is heard. */}
       <div role="status" className={line ? undefined : "sr-only"}>
-        {line && <p className="type-note-strong">{line}</p>}
+        {line ? (
+          <p className="type-note-strong">{line}</p>
+        ) : (
+          // The button says it to the eye; this says it to a screen reader, once.
+          status === "submitting" && <p>{t("submitting")}</p>
+        )}
       </div>
       {props.bookingEnabled ? (
         <Button

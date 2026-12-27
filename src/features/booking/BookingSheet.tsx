@@ -37,6 +37,10 @@ export interface BookingSheetProps extends DetailsInput {
   /** The start times are still coming. */
   isLoading?: boolean;
   isOffline?: boolean;
+  /** Nobody knows whether the last press arrived: pressing again must stay possible. */
+  isUnsure?: boolean;
+  /** The request has arrived and its page is coming: the sheet stays as it is. */
+  isFrozen?: boolean;
 }
 
 /** "Booking details" on a phone (docs/design/Main-phone.dc.html). */
@@ -55,6 +59,7 @@ export function BookingSheet(props: BookingSheetProps) {
       returnTo={props.returnTo}
       title={t("title")}
       closeLabel={t("changeStations")}
+      isFrozen={props.isFrozen}
       footer={
         <SheetFooter
           picks={picks}
@@ -66,7 +71,7 @@ export function BookingSheet(props: BookingSheetProps) {
           status={status}
           isLoading={isLoading}
           message={props.message ?? null}
-          isAllTaken={times?.isAllTaken ?? false}
+          isAllTaken={status === "idle" && !props.isUnsure && (times?.isAllTaken ?? false)}
           onBook={props.onBook}
         />
       }
