@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { stations, type StationId } from "@/features/map/geometry";
 import type { ZonePrice } from "@/features/map/snapshot";
-import { leftToRight } from "@/i18n/format";
+import { countOf, leftToRight } from "@/i18n/format";
 import { Button } from "@/ui/Button";
 import { AsidePrice } from "./AsidePrice";
 import { useBookLabel } from "./useBookLabel";
@@ -38,7 +38,8 @@ export function SheetFooter(props: SheetFooterProps) {
     .filter(({ id }) => taken.includes(id))
     .map(({ label }) => leftToRight(label))
     .join(locale === "ar" ? "، " : ", ");
-  const takenLine = names && !isAllTaken ? t("justTaken", { stations: names }) : null;
+  const takenLine =
+    names && !isAllTaken ? t("justTaken", { stations: names, ...countOf(taken.length) }) : null;
   const line = isOffline ? tBook("offline") : (props.message ?? takenLine);
 
   const unavailable = isOffline

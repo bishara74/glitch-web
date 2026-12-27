@@ -3,18 +3,21 @@
 import { useTranslations } from "next-intl";
 import { type FocusEvent, type ReactNode, useEffect, useRef } from "react";
 import { stations, type StationId } from "@/features/map/geometry";
-import { RemovableStationChip } from "@/ui/Chip";
+import { RemovableStationChip, TakenStationChip } from "@/ui/Chip";
 
 interface AsideChipsProps {
   picks: readonly StationId[];
   /** Said in place of the chips when there are none, and read out when it changes. */
   empty: ReactNode;
+  /** Picked, but somebody else has them: hatched. */
+  taken?: readonly StationId[];
   onRemove: (id: StationId) => void;
 }
 
 /** The picked stations, by number. Pressing one takes it off. */
-export function AsideChips({ picks, empty, onRemove }: AsideChipsProps) {
+export function AsideChips({ picks, empty, taken = [], onRemove }: AsideChipsProps) {
   const t = useTranslations("book");
+  const tDetails = useTranslations("details");
   const list = useRef<HTMLDivElement>(null);
   const chosen = stations
     .filter(({ id }) => picks.includes(id))
@@ -47,11 +50,19 @@ export function AsideChips({ picks, empty, onRemove }: AsideChipsProps) {
     <div ref={list} tabIndex={-1} onBlur={leave} className="flex flex-wrap gap-2 empty:hidden">
       {chosen.map(({ id, label }) => (
         <span key={id} className="contents" onFocus={() => (held.current = id)}>
-          <RemovableStationChip
-            number={label}
-            removeLabel={t("removeStation", { number: label })}
-            onRemove={() => onRemove(id)}
-          />
+          {taken.includes(id) ? (
+            <TakenStationChip
+              number={label}
+              removeLabel={tDetails("removeTaken", { number: label })}
+              onRemove={() => onRemove(id)}
+            />
+          ) : (
+            <RemovableStationChip
+              number={label}
+              removeLabel={t("removeStation", { number: label })}
+              onRemove={() => onRemove(id)}
+            />
+          )}
         </span>
       ))}
       {chosen.length === 0 && (

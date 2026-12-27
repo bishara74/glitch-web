@@ -233,3 +233,7 @@ One or two lines each, newest last.
 - 2026-12-27 · T-028: without Vercel's address header, on Vercel, a request is refused as `unavailable`; anywhere else all requests share one address budget of 20 in 10 minutes.
 - 2026-12-27 · T-028: `customerRequest` shows only bookings made while signed in, to staff too. Matching a guest's booking by a verified phone comes with T-030.
 - 2026-12-27 · T-028: `expiresAt` is null once staff said yes, although it still reads `waiting` until ggLeap has it. With seats in two zones the names are joined with " + " and `floor` is null when they are on both floors.
+- 2026-12-27 · T-028: the Book press writes its start and length to the address. While a request is on its way or unanswered, its stations are not called taken, as it may be what holds them.
+- 2026-12-27 · T-028: after `ok` the selection is cleared and the request's page opens. A refusal stays until the choice changes or the sheet closes; an unanswered one survives closing it.
+- 2026-12-27 · T-028: the request page refreshes every 10 seconds while waiting, every minute for half an hour after `expired`, and not at all once settled. It keeps the last reading when a later one fails.
+- 2026-12-27 · T-028: the confirmed page shows only the payment line of the design, at today's price from the map's data; the WhatsApp, no-show and cancel lines and "My bookings" wait until they are true. Other states, which the canvas does not draw, show the site header on desktops only, except where there is no request to show.

@@ -53,6 +53,8 @@ const view = (shown: MapSnapshot, isOffline = false) => (
       staleMinutes={0}
       isOffline={isOffline}
       heading={null}
+      book={async () => ({ ok: false, reason: "sign_in_needed", stations: [] })}
+      onSent={() => {}}
     />
   </NextIntlClientProvider>
 );
@@ -149,7 +151,9 @@ describe("the booking sheet", () => {
 
   it("says that online booking opens soon, until it is closed", async () => {
     await openSheet("?d=pc&t=vip&s=20");
-    fireEvent.click(inSheet().getByRole("button", { name: t.bookStation }));
+    await act(
+      async () => void fireEvent.click(inSheet().getByRole("button", { name: t.bookStation })),
+    );
     expect(inSheet().getByRole("status").textContent).toBe(messages.book.opensSoon);
     fireEvent.click(inSheet().getByRole("button", { name: t.changeStations }));
     await act(async () => fireEvent.click(button(messages.book.continue)));

@@ -41,6 +41,8 @@ const view = (now: Date, busy: MapSnapshot["busy"] = [], shown = snapshot(busy))
       staleMinutes={0}
       isOffline={false}
       heading={null}
+      book={async () => ({ ok: false, reason: "sign_in_needed", stations: [] })}
+      onSent={() => {}}
     />
   </NextIntlClientProvider>
 );
