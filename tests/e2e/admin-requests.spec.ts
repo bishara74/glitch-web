@@ -84,13 +84,20 @@ for (const [locale, messages] of [
       const yes = page.getByRole("button", { name });
       await expect(yes).toBeVisible();
       await yes.evaluate((element) => element.scrollIntoView({ block: "end" }));
-      const where = () =>
-        page.evaluate(() => [
+      const where = async () => {
+        // A released button is still scaling back, which moves its top edge by part of a pixel.
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll("main li button")].every(
+            (button) => button.getAnimations().length === 0,
+          ),
+        );
+        return page.evaluate(() => [
           window.scrollY,
           ...[...document.querySelectorAll("main li button")].map(
             (button) => button.getBoundingClientRect().top,
           ),
         ]);
+      };
       // A finger lands on the button and slides off: it has the focus, and nothing was sent.
       const tap = async () => {
         const box = await yes.boundingBox();
