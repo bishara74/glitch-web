@@ -17,7 +17,7 @@ import type {
   CreateBookingResult,
   FindRequestResult,
 } from "./createBookingTypes";
-import { checkDetails } from "./detailsRules";
+import { checkDetails, cleanName } from "./detailsRules";
 import type { DetailsInput, DetailsResult, HoldResult } from "./detailsTypes";
 
 /** A moment Postgres can read. Whether it can be booked is for `book_stations`. */
@@ -117,7 +117,7 @@ export async function bookWithDetails(input: DetailsInput): Promise<DetailsResul
       const fields = checkDetails({ name, phone, login }, needsLogin);
       if (fields.length > 0) return { ok: false, reason: "invalid_details", fields, stations: [] };
       const details = {
-        name: name.trim(),
+        name: cleanName(name),
         phone: normalizeCodePhone(phone),
         locale,
         whatsapp,
