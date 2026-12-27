@@ -21,6 +21,9 @@ interface SignInBlockProps extends SignInWays {
   onNotYou?: () => void;
 }
 
+/** Where "Sign in" above Confirm takes the reader. */
+export const firstWayId = "details-google";
+
 const choice =
   "press edge min-h-12 cursor-pointer px-2 py-2 text-center text-ink inset-ring inset-ring-line hover:bg-line-quiet";
 
@@ -70,6 +73,7 @@ export function SignInBlock(props: SignInBlockProps) {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))] gap-2">
         <button
+          id={firstWayId}
           ref={opener}
           type="button"
           aria-busy={google.busy || undefined}

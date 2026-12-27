@@ -10,7 +10,7 @@ import { ContactFields, PcLogin } from "./DetailsFields";
 import type { DetailsInput, DetailsResult, DetailsStart } from "./detailsTypes";
 import { draftKeys, dropDraft } from "./draft";
 import { keepHold, leaveForBack, released } from "./ownHold";
-import { SignInBlock, type SignInWays } from "./SignInBlock";
+import { firstWayId, SignInBlock, type SignInWays } from "./SignInBlock";
 import { type Find, useBookingRequest } from "./useBookingRequest";
 import { type HoldActions, useDetailsHold } from "./useDetailsHold";
 import { useDetailsForm } from "./useDetailsForm";
@@ -140,6 +140,15 @@ export function DetailsForm(props: DetailsFormProps) {
             <p className="type-note-strong">{line}</p>
           ) : (
             isSending && <p>{t("submitting")}</p>
+          )}
+          {line && refused?.reason === "address_full" && !start.signedIn && (
+            <Button
+              kind="quiet"
+              // Focus brings the block into view.
+              onClick={() => document.getElementById(firstWayId)?.focus()}
+            >
+              {tSignup("signInTitle")}
+            </Button>
           )}
           {line && waitingId && (
             <ButtonLink kind="quiet" href={`/book/done/${waitingId}`}>

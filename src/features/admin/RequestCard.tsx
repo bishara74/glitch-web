@@ -12,6 +12,7 @@ import { RequestResult } from "./RequestResult";
 import { RequestMeter, RequestTimeLeft } from "./RequestTimeLeft";
 import { isFinal, secondsLeft } from "./requestView";
 import type { BookingRequest, DecidedRequest } from "./requests";
+import { useSettled } from "./useSettled";
 import type { MessageWords } from "./whatsapp";
 
 type Props = AnswerProps & {
@@ -37,6 +38,7 @@ export function RequestCard(props: Props) {
   const item = useRef<HTMLLIElement>(null);
   const held = useRef(false);
   const tallest = useRef({ width: 0, height: 0 });
+  const isSteady = useSettled(String(gone && props.decided?.outcome));
   const seconds = secondsLeft(request.expiresAt, now);
   const settled = gone || isFinal(props.result);
   const asking = !settled && seconds > 0 && request.lookalike !== null;
@@ -98,14 +100,6 @@ export function RequestCard(props: Props) {
               {t("gone")} {outcome && t(`outcomes.${outcome}`)}
             </p>
           )}
-          <Button
-            kind="secondary"
-            aria-label={t("clearFor", { name: request.customerName })}
-            onClick={onClear}
-          >
-            {t("clear")}
-          </Button>
-          {/* Below Clear, so that its arriving moves nothing. */}
           {gone && props.decided && (
             <DecidedExtras
               one={props.decided}
@@ -113,6 +107,17 @@ export function RequestCard(props: Props) {
               utcOffsetMinutes={props.utcOffsetMinutes}
             />
           )}
+          <Button
+            kind="secondary"
+            aria-label={t("clearFor", { name: request.customerName })}
+            // What arrives above moves this button down, maybe from under a thumb.
+            onClick={(event) => {
+              const moved = gone && props.decided !== undefined;
+              if (!moved || event.detail === 0 || isSteady()) onClear();
+            }}
+          >
+            {t("clear")}
+          </Button>
         </CutCard>
       ) : (
         <CutCard

@@ -111,7 +111,9 @@ export function useBookingRequest(options: Options) {
       return null;
     }
     // Signed out, or with a field to fix, a second try says nothing about the first one.
-    const saysNothing = result.reason === "sign_in_needed" || result.reason === "invalid_details";
+    const saysNothing = ["sign_in_needed", "invalid_details", "cookies_needed"].includes(
+      result.reason,
+    );
     const stillOpen = result.reason === "unavailable" || (isRetry && saysNothing);
     if (!stillOpen) keep(null);
     if (result.reason === "key_reused") keys.delete(signature);

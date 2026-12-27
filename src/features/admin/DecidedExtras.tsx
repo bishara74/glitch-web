@@ -13,12 +13,15 @@ export function DecidedExtras({
   words,
   utcOffsetMinutes,
   place = "",
+  compact = false,
 }: {
   one: DecidedRequest;
   words: MessageWords;
   utcOffsetMinutes: number | null;
   /** Changes when the button may have moved under a thumb. */
   place?: string;
+  /** In a list: as wide as its words, at the start of the row. */
+  compact?: boolean;
 }) {
   const t = useTranslations("requestsPage");
   const settled = useSettled(place);
@@ -45,7 +48,11 @@ export function DecidedExtras({
             aria-label={t("whatsappFor", { name: one.customerName })}
             // Enter and a screen reader count no clicks, and are never dropped.
             onClick={(event) => event.detail > 0 && !settled() && event.preventDefault()}
-            className={`press type-text-strong grid min-h-13 place-items-center bg-surface-raised px-5 py-3 text-center inset-ring inset-ring-line hover:bg-line-quiet ${cut("sm")}`}
+            className={`press grid place-items-center bg-surface-raised text-center inset-ring inset-ring-line hover:bg-line-quiet ${
+              compact
+                ? "type-note-strong mt-1 min-h-11 justify-self-start px-4 py-2"
+                : "type-text-strong min-h-13 px-5 py-3"
+            } ${cut("sm")}`}
           >
             {t("whatsapp")}
           </a>

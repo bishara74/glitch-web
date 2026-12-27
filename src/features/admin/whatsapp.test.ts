@@ -32,11 +32,23 @@ describe("whatsappLink", () => {
     expect(link).toMatch(/^https:\/\/wa\.me\/970599123456\?text=/);
     expect(read(link)).toBe(
       "Hi Rami & co, this is GLITCH. Your booking on Thursday 19 November from 20:00 to 22:00" +
-        " is confirmed. Seats: 20, 21. Code: K7M2PQ. Pay at the counter.",
+        " is confirmed. Stations: 20, 21. Code: K7M2PQ. Pay at the counter.",
     );
     expect(read(whatsappLink({ ...one, customerLocale: "ar" }, words, 120))).toContain(
-      "من 20:00 لـ 22:00. المقاعد: 20، 21",
+      "من 20:00 لـ 22:00. المحطات: 20، 21",
     );
+  });
+
+  it("speaks of one station in the singular", () => {
+    const single = { ...one, stationLabels: ["07"] };
+    expect(read(whatsappLink(single, words, 120))).toContain("Station: 07.");
+    const refused = {
+      ...single,
+      customerLocale: "ar" as const,
+      outcome: "refused" as const,
+      refusalReason: "seats_not_available" as const,
+    };
+    expect(read(whatsappLink(refused, words, 120))).toContain("المحطة: 07. المحطة مش متاحة.");
   });
 
   it("gives a refusal its reason, and has one for a refusal without any", () => {

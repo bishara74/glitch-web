@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import type { CustomerRequest } from "@/server/booking/customer-request";
 import { dayOf, formatDate, formatMoney, formatTime, leftToRight } from "@/i18n/format";
 import { cut } from "@/ui/cut";
@@ -53,6 +54,16 @@ export function RequestWhen({ request, utcOffsetMinutes }: Omit<RequestSummaryPr
   );
 }
 
+/** A line of the list, after its short dash (docs/design/screens/phone-ar-20-booked.png). */
+function Line({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex items-start gap-2.5">
+      <span aria-hidden="true" className="mt-2.5 h-1 w-2.5 flex-none bg-white" />
+      <span className="min-w-0">{children}</span>
+    </li>
+  );
+}
+
 /** The stations, and what goes with the state. */
 export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSummaryProps) {
   const t = useTranslations("requestPage");
@@ -92,27 +103,28 @@ export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSu
           </p>
         </div>
       )}
-      {state === "confirmed" && request.login && (
-        <p className="type-body">
-          {request.login.state === "ready"
-            ? t.rich("loginReady", {
-                name: () => (
-                  <bdi dir="ltr" className="type-subheading wrap-anywhere">
-                    {request.login?.username}
-                  </bdi>
-                ),
-              })
-            : t(request.login.state === "preparing" ? "loginPreparing" : "loginCounter")}
-        </p>
-      )}
-      {state === "confirmed" && payment && (
-        <ul className="type-body">
-          <li className="flex items-start gap-2.5">
-            <span aria-hidden="true" className="mt-2.5 h-1 w-2.5 flex-none bg-white" />
-            {t(payment.perPerson ? "pay" : "paySeat", {
-              price: formatMoney(payment.ils, locale),
-            })}
-          </li>
+      {state === "confirmed" && (request.login || payment) && (
+        <ul className="type-body grid gap-3">
+          {request.login && (
+            <Line>
+              {request.login.state === "ready"
+                ? t.rich("loginReady", {
+                    name: () => (
+                      <bdi dir="ltr" className="font-semibold wrap-anywhere">
+                        {request.login?.username}
+                      </bdi>
+                    ),
+                  })
+                : t(request.login.state === "preparing" ? "loginPreparing" : "loginCounter")}
+            </Line>
+          )}
+          {payment && (
+            <Line>
+              {t(payment.perPerson ? "pay" : "paySeat", {
+                price: formatMoney(payment.ils, locale),
+              })}
+            </Line>
+          )}
         </ul>
       )}
     </>

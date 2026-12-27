@@ -173,7 +173,7 @@ describe("what Confirm is told", () => {
     const { onSent } = open({ answer: no(r) });
     fill();
     await confirm();
-    expect(said()).toBe(t.refused[r]);
+    expect(said()).toContain(t.refused[r]);
     expect(field(words.name).value).toBe("Rami Khoury");
     expect(onSent).not.toHaveBeenCalled();
   });
@@ -234,9 +234,10 @@ describe("the hold", () => {
   it("address_full on opening: says so, and keeps the form and the sign-in", async () => {
     open({ hold: { ok: false, reason: "address_full", stations: [] } });
     await act(async () => {});
-    expect(said()).toBe(t.refused.address_full);
+    expect(said()).toContain(t.refused.address_full);
     expect(field(words.name)).toBeTruthy();
-    expect(screen.getByText(words.signInTitle)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: words.signInTitle }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Google" }));
   });
 
   it("is asked for again after signing in, and what was typed stays", async () => {

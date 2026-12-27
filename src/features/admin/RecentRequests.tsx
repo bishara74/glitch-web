@@ -70,6 +70,7 @@ export function RecentRequests({
               words={words}
               utcOffsetMinutes={utcOffsetMinutes}
               place={order}
+              compact
             />
           </li>
         ))}

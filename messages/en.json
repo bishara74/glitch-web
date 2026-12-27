@@ -182,7 +182,8 @@
       "unavailable": "We don't know if your request arrived. Press again, it's safe.",
       "checking": "We're still checking your earlier request. Press again in a moment.",
       "request_waiting": "You already have a request waiting for an answer. You can send another once staff answer it.",
-      "address_full": "A lot is being booked from this internet connection right now. Sign in, or ask at the counter."
+      "address_full": "A lot is being booked from this internet connection right now. Sign in, or ask at the counter.",
+      "cookies_needed": "This browser blocks cookies, so we couldn't open your request again for you. Allow them and press again, or ask at the counter."
     },
     "signup": {
       "title": "One last step.",
@@ -486,11 +487,18 @@
     "loginCounter": "For your PC login, tell the counter."
   },
   "staffMessage": {
-    "confirmed": "Hi {name}, this is GLITCH. Your booking on {day} from {start} to {end} is confirmed. Seats: {seats}. Code: {code}. Pay at the counter.",
-    "refused": "Hi {name}, this is GLITCH. We can't take your booking on {day} from {start} to {end}, seats {seats}. {reason} You can choose another time on our site.",
+    "one": {
+      "confirmed": "Hi {name}, this is GLITCH. Your booking on {day} from {start} to {end} is confirmed. Station: {seats}. Code: {code}. Pay at the counter.",
+      "refused": "Hi {name}, this is GLITCH. We can't take your booking on {day} from {start} to {end}, station {seats}. {reason} You can choose another time on our site.",
+      "seatsNotAvailable": "The station isn't available."
+    },
+    "many": {
+      "confirmed": "Hi {name}, this is GLITCH. Your booking on {day} from {start} to {end} is confirmed. Stations: {seats}. Code: {code}. Pay at the counter.",
+      "refused": "Hi {name}, this is GLITCH. We can't take your booking on {day} from {start} to {end}, stations {seats}. {reason} You can choose another time on our site.",
+      "seatsNotAvailable": "The stations aren't available."
+    },
     "seatsBetween": ", ",
     "reasons": {
-      "seats_not_available": "The seats aren't available.",
       "center_closed": "The center is closed at that time.",
       "phone_unreachable": "We couldn't reach you on the phone.",
       "other": "We couldn't take the booking this time."

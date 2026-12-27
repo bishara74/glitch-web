@@ -21,6 +21,7 @@ export function whatsappLink(
   const digits = one.customerPhone.replace(/\D/g, "");
   if (!digits) return null;
   const own = words[one.customerLocale];
+  const counted = own[one.stationLabels.length === 1 ? "one" : "many"];
   const clock: Clock = { utcOffsetMinutes };
   const start = new Date(one.startsAt);
   const values: Record<string, string> = {
@@ -30,8 +31,11 @@ export function whatsappLink(
     end: formatTime(new Date(one.endsAt), clock),
     seats: one.stationLabels.join(own.seatsBetween),
     code: one.code,
-    reason: own.reasons[one.refusalReason ?? "other"],
+    reason:
+      one.refusalReason === "seats_not_available"
+        ? counted.seatsNotAvailable
+        : own.reasons[one.refusalReason ?? "other"],
   };
-  const text = own[outcome].replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
+  const text = counted[outcome].replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
