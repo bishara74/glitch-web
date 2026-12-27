@@ -10,14 +10,15 @@ export async function isGoogleSession(
   accessToken?: string,
 ): Promise<boolean> {
   const email = user.email?.toLowerCase();
+  // The token does not say which Google account it was, so every linked one must be the person's own.
+  const google = user.identities?.filter(({ provider }) => provider === "google") ?? [];
   if (
     !user.email_confirmed_at ||
     !email ||
-    !user.identities?.some(
-      ({ provider, identity_data }) =>
-        provider === "google" &&
-        typeof identity_data?.email === "string" &&
-        identity_data.email.toLowerCase() === email,
+    google.length === 0 ||
+    !google.every(
+      ({ identity_data }) =>
+        typeof identity_data?.email === "string" && identity_data.email.toLowerCase() === email,
     )
   ) {
     return false;

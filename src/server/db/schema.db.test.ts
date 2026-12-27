@@ -59,7 +59,15 @@ describe("every table and function", () => {
 
   it("grants signed-in people exactly these tables and columns", async () => {
     expect(await rightsOf("authenticated")).toEqual([
-      "bookings SELECT",
+      "audit_log SELECT",
+      // All but `decided_by` and `cancelled_by_id`: who of the staff it was.
+      `bookings SELECT (${[
+        "cancel_reason, cancelled_at, cancelled_by, checked_in_at, code, confirmed_at",
+        "confirmed_in_ggleap, controllers, created_at, customer_name, customer_phone, decided_at",
+        "device, ends_at, estimated_total_ils, ggleap_booking_uuid, ggleap_misses",
+        "ggleap_missing_since, id, idempotency_key, profile_id, refusal_reason, request_expires_at",
+        "request_hash, source, starts_at, station_ids, status, updated_at, whole_room_zone_id",
+      ].join(", ")})`,
       "closures DELETE",
       "closures INSERT (date, reason)",
       "closures SELECT",
@@ -100,6 +108,23 @@ describe("every table and function", () => {
     ]);
   });
 
+  // Such a function runs past Row Level Security, so it must ask who is calling. One that serves
+  // customers may be added to the list, once it is clear that it gives nothing to staff alone.
+  it("checks staff or owner rights in every security definer function open to people", async () => {
+    const open = await rowsOf<{ name: string; checked: boolean }>(
+      `select pronamespace::regnamespace::text || '.' || proname as name,
+              prosrc ~ 'private\\.is_(staff|owner)\\(\\)' as checked
+       from pg_proc
+       where prosecdef and pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+         and (has_function_privilege('anon', oid, 'execute')
+              or has_function_privilege('authenticated', oid, 'execute'))`,
+    );
+    const theChecks = ["private.is_owner", "private.is_staff"];
+    const unchecked = open.filter(({ checked }) => !checked).map(({ name }) => name);
+    expect(unchecked.sort()).toEqual(theChecks);
+    expect(open.length).toBeGreaterThan(theChecks.length);
+  });
+
   it("pins the search path of every security definer function to nothing", async () => {
     const definers = await rowsOf<{ name: string; safe: boolean }>(
       `select pronamespace::regnamespace::text || '.' || proname as name,
@@ -126,6 +151,8 @@ describe("every table and function", () => {
     expect(await callable("authenticated")).toEqual([
       "private.is_owner",
       "private.is_staff",
+      "public.decide_request",
+      "public.requests_page",
       "public.set_profile_role",
     ]);
   });
@@ -194,6 +221,7 @@ describe("the seed", () => {
       reminder_minutes_before: 60,
       push_starting_minutes_before: 10,
       hold_minutes: 10,
+      request_minutes: 30,
       max_stations_per_booking: 10,
       max_active_bookings: 2,
       walkin_buffer_minutes: 60,

@@ -24,12 +24,26 @@ create table auth.users (
   aud                 varchar(255),
   role                varchar(255),
   email               varchar(255),
+  email_confirmed_at  timestamptz,
   phone               text unique,
   phone_confirmed_at  timestamptz,
   raw_app_meta_data   jsonb,
   raw_user_meta_data  jsonb,
   created_at          timestamptz,
   updated_at          timestamptz
+);
+
+create table auth.identities (
+  id               uuid primary key default gen_random_uuid(),
+  provider_id      text not null,
+  user_id          uuid not null references auth.users (id) on delete cascade,
+  identity_data    jsonb not null,
+  provider         text not null,
+  last_sign_in_at  timestamptz,
+  created_at       timestamptz,
+  updated_at       timestamptz,
+  email            text generated always as (lower(identity_data ->> 'email')) stored,
+  unique (provider_id, provider)
 );
 
 create function auth.uid() returns uuid language sql stable as $$

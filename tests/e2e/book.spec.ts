@@ -10,7 +10,6 @@ const words = {
   ar: {
     pick: "اختار محطة أول",
     next: "متابعة",
-    soon: "الحجز أونلاين بيفتح قريباً. لحد ما يفتح، احجز على الكاونتر.",
     what: "شو بدك تلعب؟",
     two: "اخترت محطتين",
     station: (label: string) => new RegExp(`^محطة ${label}،`),
@@ -24,7 +23,6 @@ const words = {
   en: {
     pick: "Pick a station first",
     next: "Continue",
-    soon: "Online booking opens soon. Until then, book at the counter.",
     what: "What do you want to play?",
     two: "2 stations picked",
     station: (label: string) => new RegExp(`^Station ${label},`),
@@ -91,7 +89,7 @@ for (const { name, locale, size } of views) {
     test.use({ viewport: size });
     test.skip(({ isMobile }) => !isMobile, "These are a phone's sizes");
 
-    test("picks stations and says that online booking opens soon", async ({ page }) => {
+    test("picks stations and opens their booking sheet", async ({ page }) => {
       await open(page, locale);
       await expect(page.getByText(t.what).filter({ visible: true })).toBeVisible();
       await expect(main(page, t.pick)).toHaveAttribute("aria-disabled", "true");
@@ -104,7 +102,7 @@ for (const { name, locale, size } of views) {
       expect(address(page).get("s")).toBe("01,02");
 
       await main(page, t.next).click();
-      await expect(page.getByRole("status").filter({ hasText: t.soon })).toBeVisible();
+      await expect(page.getByRole("dialog")).toBeVisible();
       expect(address(page).get("s")).toBe("01,02");
     });
 
@@ -248,18 +246,16 @@ test.describe("after a pick was taken", () => {
   test("Continue answers, and the old line does not come back", async ({ page }) => {
     await open(page, "en", "d=pc&t=regular&s=01,02&booked=02");
     const gone = page.getByRole("status").filter({ hasText: "No longer free" });
-    const soon = page.getByRole("status").filter({ hasText: words.en.soon });
     await expect(gone).toBeVisible();
     await main(page, words.en.next).click();
-    await expect(soon).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
 
     const third = page.getByRole("button", { name: words.en.station("05") });
     await third.click();
-    await expect(soon).toHaveCount(0);
     await third.click();
     await expect(page.getByText("1 station picked")).toBeVisible();
     await expect(gone).toHaveCount(0);
-    await expect(soon).toHaveCount(0);
   });
 });
 

@@ -293,7 +293,7 @@ describe("rule 2: a booking that carries our code", () => {
     const world = createSyncWorld(db);
     const cancelled = await confirmed(world);
     await world.cancel(cancelled.id);
-    await world.staffBook({ Machines: [pc(2)] });
+    await world.staffBook({ Machines: [pc(2)], Duration: 90 });
     const failed = await world.book({ stations: ["pc-02"] });
     expect(await world.outbox.sendNow(failed.id)).toMatchObject({ status: "failed" });
     await world.staffBook({ Name: `${cancelled.code} Lina`, Machines: [pc(5)] });

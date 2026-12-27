@@ -36,7 +36,7 @@ export const cleanSlate = `
   delete from public.closures;
   update public.stations set ggleap_device_uuid = gen_random_uuid(), active = true;`;
 
-/** The three functions on a clock the test moves, as `private` has them. */
+/** The functions on a clock the test moves, as `private` has them. */
 export function bookingCalls(db: TestDatabase) {
   const clock = { now: morning };
 
@@ -105,6 +105,38 @@ export function bookingCalls(db: TestDatabase) {
     return bookingAnswer.parse(rows[0]?.answer);
   }
 
+  /** What a person answers to a request. Without an actor: nobody is signed in. */
+  async function decide(
+    actor: string | null,
+    booking: string,
+    decision: string,
+    reason: string | null = decision === "refuse" ? "other" : null,
+    from: { ip?: string; device?: string; ggleap?: string } = {},
+  ): Promise<string | undefined> {
+    const { rows } = await db.admin<{ answer: string }>(
+      `select private.decide_request($1::uuid, $2::uuid, $3, $4::public.request_refusal, $5, $6,
+         $7::timestamptz, $8::uuid) as answer`,
+      [
+        actor,
+        booking,
+        decision,
+        reason,
+        from.ip ?? null,
+        from.device ?? null,
+        clock.now.toISOString(),
+        from.ggleap ?? null,
+      ],
+    );
+    return rows[0]?.answer;
+  }
+
+  /** Some member of staff says yes. */
+  async function approve(booking: string) {
+    const { id } = await db.createPerson("staff");
+    const answer = await decide(id, booking, "confirm");
+    if (answer !== "approved") throw new Error(`Not approved: ${answer}`);
+  }
+
   /** "pc-01 booking", for everything in the lock. */
   async function occupied(): Promise<string[]> {
     const { rows } = await db.admin<{ line: string }>(
@@ -114,7 +146,7 @@ export function bookingCalls(db: TestDatabase) {
     return rows.map(({ line }) => line);
   }
 
-  return { clock, book, booked, hold, cancel, occupied };
+  return { clock, book, booked, hold, cancel, decide, approve, occupied };
 }
 
 export const refused = (reason: string, stations: string[] = []) => ({

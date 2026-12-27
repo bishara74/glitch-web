@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { Ref } from "react";
 import { Button } from "@/ui/Button";
 import { Legend } from "./Legend";
 
@@ -12,6 +13,8 @@ export interface BookBarProps {
   canContinue: boolean;
   bookingEnabled: boolean;
   onContinue: () => void;
+  /** Where focus goes back to when the booking sheet closes. */
+  continueRef?: Ref<HTMLButtonElement>;
   /** Something that just happened, read out when it appears. */
   notice: string | null;
 }
@@ -20,7 +23,8 @@ export interface BookBarProps {
 export function BookBar(props: BookBarProps) {
   const t = useTranslations("book");
   const tDetails = useTranslations("details");
-  const { title, line, stale, canContinue, bookingEnabled, onContinue, notice } = props;
+  const { title, line, stale, canContinue, bookingEnabled, onContinue, notice, continueRef } =
+    props;
   return (
     <div
       data-book-bar
@@ -42,6 +46,7 @@ export function BookBar(props: BookBarProps) {
           </div>
           {bookingEnabled ? (
             <Button
+              ref={continueRef}
               unavailable={canContinue ? undefined : tDetails("pickFirst")}
               onClick={onContinue}
               className="flex-none"
