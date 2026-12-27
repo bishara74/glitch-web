@@ -76,8 +76,9 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
       // It asks ggLeap at every tick while the center is open, and less often at night.
       const live = { name: "live", ok: true, ms, calls: expect.any(Number) as unknown };
       const holds = { name: "holds", ok: true, ms, calls: 0 };
-      const outbox = { name: "outbox", ok: true, ms, calls: 0 };
-      const logins = { name: "logins", ok: true, ms, calls: 0 };
+      // Tests running beside this one book, so there may be something to send to ggLeap.
+      const outbox = { name: "outbox", ok: true, ms, calls: expect.any(Number) as unknown };
+      const logins = { name: "logins", ok: true, ms, calls: expect.any(Number) as unknown };
       const answer = JSON.parse(content) as { status: string; jobs: { name: string }[] };
       expect(answer.status).toBe("done");
       // The bookings are due at every second tick.
