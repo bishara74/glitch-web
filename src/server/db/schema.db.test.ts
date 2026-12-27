@@ -108,6 +108,23 @@ describe("every table and function", () => {
     ]);
   });
 
+  // Such a function runs past Row Level Security, so it must ask who is calling. One that serves
+  // customers may be added to the list, once it is clear that it gives nothing to staff alone.
+  it("checks staff or owner rights in every security definer function open to people", async () => {
+    const open = await rowsOf<{ name: string; checked: boolean }>(
+      `select pronamespace::regnamespace::text || '.' || proname as name,
+              prosrc ~ 'private\\.is_(staff|owner)\\(\\)' as checked
+       from pg_proc
+       where prosecdef and pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+         and (has_function_privilege('anon', oid, 'execute')
+              or has_function_privilege('authenticated', oid, 'execute'))`,
+    );
+    const theChecks = ["private.is_owner", "private.is_staff"];
+    const unchecked = open.filter(({ checked }) => !checked).map(({ name }) => name);
+    expect(unchecked.sort()).toEqual(theChecks);
+    expect(open.length).toBeGreaterThan(theChecks.length);
+  });
+
   it("pins the search path of every security definer function to nothing", async () => {
     const definers = await rowsOf<{ name: string; safe: boolean }>(
       `select pronamespace::regnamespace::text || '.' || proname as name,
