@@ -411,7 +411,7 @@
     "pay": "Pay {price} per person at the counter when you arrive.",
     "paySeat": "Pay {price} at the counter when you arrive.",
     "refusedTitle": "We couldn't confirm it.",
-    "refusedLead": "The seats aren't yours.",
+    "refusedLead": "Your seats aren't booked.",
     "reasons": {
       "seats_not_available": "Those seats aren't available at that time.",
       "center_closed": "The center is closed at that time.",

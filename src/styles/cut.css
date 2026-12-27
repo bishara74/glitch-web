@@ -21,6 +21,38 @@
     --cut: var(--cut-lg);
   }
 
+  /* An outline on a cut box, its diagonal too: a border or a ring would stop at the cut. */
+  .cut-edge::before {
+    --edge: 2px;
+    /* Where the inner 45° line meets the two sides: cut + edge × (√2 − 1). */
+    --in-cut: calc(var(--cut) + var(--edge) * 0.414);
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--color-ink);
+    pointer-events: none;
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 0,
+      var(--edge) var(--edge),
+      calc(100% - var(--edge)) var(--edge),
+      calc(100% - var(--edge)) calc(100% - var(--edge)),
+      var(--in-cut) calc(100% - var(--edge)),
+      var(--edge) calc(100% - var(--in-cut)),
+      var(--edge) var(--edge)
+    );
+  }
+
+  .cut-edge-faint::before {
+    --edge: 1px;
+    background: var(--color-metal);
+  }
+
   .cut:not(.cut-ring-within):focus-visible,
   .cut-ring-within:has(:focus-visible) {
     /* Moving a 45° line out by d shifts its two ends by d × (√2 − 1). */
@@ -94,8 +126,13 @@
       clip-path: none;
     }
 
-    .cut::after {
+    .cut::after,
+    .cut-edge::before {
       display: none;
+    }
+
+    .cut-edge {
+      border: 2px solid;
     }
   }
 }

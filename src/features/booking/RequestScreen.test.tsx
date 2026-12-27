@@ -76,7 +76,7 @@ describe("how a request stands", () => {
     expect(page).toContain("until \u206616:05\u2069");
     expect(page).toContain(t.waitingLead);
     expect(chips()).toHaveLength(3);
-    expect(chips()[0]?.className).toContain("border-ink");
+    expect(chips()[0]?.className).toContain("cut-edge");
   });
 
   it("waiting without a time, and after it, promises none", () => {

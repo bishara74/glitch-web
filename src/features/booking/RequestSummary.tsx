@@ -23,8 +23,8 @@ const chip = "type-number-tile grid min-h-22 min-w-22 place-items-center px-2";
 /** Amber says the seats are yours. Outlined: asked for. Faint: not yours. */
 const chipLooks = {
   confirmed: `bg-amber text-on-amber ${cut("md")}`,
-  waiting: "text-ink border-2 border-ink",
-  other: "text-ink-muted border border-metal",
+  waiting: `text-ink cut-edge ${cut("md")}`,
+  other: `text-ink-muted cut-edge cut-edge-faint ${cut("md")}`,
 };
 
 /** The day and time, then the zone and its floor: the two lines under the title. */
