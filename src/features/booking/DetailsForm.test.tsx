@@ -8,7 +8,7 @@ import { type DetailsActions, DetailsForm, type DetailsFormProps } from "./Detai
 import type { DetailsResult, DetailsStart, HoldResult } from "./detailsTypes";
 import { readDraft } from "./draft";
 import { takeBack } from "./ownHold";
-import { keepUnanswered } from "./unanswered";
+import { keepUnanswered, readUnanswered } from "./unanswered";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/i18n/navigation", () => ({
@@ -300,6 +300,21 @@ describe("the hold", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
     expectEmpty();
     expect(screen.getByRole("button", { name: "Google" })).toBeTruthy();
+  });
+
+  it("Not you?: the next person is not held to an unanswered request", async () => {
+    const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
+    const signOut = vi.fn(async () => ({ ok: true }));
+    open({ start: { signedIn }, signOut, answer: no("unavailable") });
+    fill();
+    await confirm();
+    expect(readUnanswered()).not.toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: words.notYou }));
+    });
+    expect(readUnanswered()).toBeNull();
+    expect(readDraft().keys).toEqual({});
+    expect(said()).toBeFalsy();
   });
 
   it("is asked for again after signing in, and what was typed stays", async () => {

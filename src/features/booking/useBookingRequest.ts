@@ -153,11 +153,19 @@ export function useBookingRequest(options: Options) {
     if (refusal) setAnswer({ ...refusal, signature });
   }
 
+  /** Lets go of everything about earlier presses: they were somebody else's. */
+  function drop() {
+    keep(null);
+    (options.keys ?? memory.current).clear();
+    setAnswer(null);
+  }
+
   const refused = answer?.signature === signature ? answer : null;
   /* A request may be there, holding these very stations: they must not count against it. */
   const isUnsure = refused?.reason === "unavailable" || refused?.reason === "checking";
   return {
     send,
+    drop,
     isSending,
     refused,
     isUnsure,

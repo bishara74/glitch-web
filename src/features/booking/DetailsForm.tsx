@@ -89,7 +89,10 @@ export function DetailsForm(props: DetailsFormProps) {
   /* "Not you?": nothing of what is on the screen is for the next person. */
   async function notYou() {
     const answer = await actions.signOut?.().catch(() => null);
-    if (answer?.ok) form.clear();
+    if (!answer?.ok) return;
+    // The next person must not be asked to settle what this one sent. The keys go before the draft.
+    request.drop();
+    form.clear();
   }
 
   async function back(taken: string[] = []) {
