@@ -52,8 +52,9 @@ export function Field({
       />
       {hintFirst && helper}
       {/* Red words on charcoal are 4.49:1, too little: there the red edge says it and the words are
-          white. The region is always there, so a screen reader is already listening when an error arrives. */}
-      <div aria-live="polite" className="-mt-1.5 not-empty:mt-0">
+          white. The region is always there, so a screen reader is already listening when an error arrives.
+          Empty, it is out of the flow and takes no gap. */}
+      <div aria-live="polite" className="empty:absolute">
         {error && (
           <p id={`${id}-error`} className="type-error text-danger in-data-surface:text-ink">
             {error}

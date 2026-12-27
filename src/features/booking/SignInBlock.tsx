@@ -95,7 +95,7 @@ export function SignInBlock(props: SignInBlockProps) {
           <button
             type="button"
             aria-haspopup="dialog"
-            className={`type-option ${choice}`}
+            className={`type-option col-span-full ${choice}`}
             onClick={() => show("whatsapp")}
           >
             {t("waCode")}
