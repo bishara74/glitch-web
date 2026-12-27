@@ -703,3 +703,88 @@ it("a first try that lands after the refusal does not keep the seat", async () =
   expect(await uuids(world)).toEqual([]);
   expect(await world.occupied()).toEqual([]);
 });
+
+describe("a request that ggLeap had refused once", () => {
+  const seats = [
+    ["a PC", { stations: ["pc-01"] }, { Machines: [pc(1)] }],
+    ["a console", { stations: ["ps-1"], controllers: 1 }, { ConsoleUuids: [fakeIds.console(1)] }],
+  ] as const;
+  /** The jobs hear nothing from ggLeap while `silent` is on. */
+  function patchyWorld() {
+    const ggleap = { silent: false };
+    const none = { ok: false as const, error: { kind: "timeout" as const, message: "no answer" } };
+    const world = createSyncWorld(db, (api) => ({
+      getBookings: async (...input) => (ggleap.silent ? none : api.getBookings(...input)),
+      readBookings: async (...input) => (ggleap.silent ? none : api.readBookings(...input)),
+    }));
+    return { world, ggleap };
+  }
+
+  it.each(seats)("%s: what staff enter with its code stays", async (_what, ask, there) => {
+    const { world, ggleap } = patchyWorld();
+    const { id, code } = await world.request({ ...ask, stations: [...ask.stations] });
+    await world.decide(staff, id, "confirm");
+    const lookalike = await world.staffBook(there);
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "requested" });
+
+    ggleap.silent = true;
+    await world.staffChange(lookalike, { deleted: true });
+    const entered = await world.staffBook({ ...there, Name: `${code} Lina` });
+    for (let n = 0; n < 40; n++) await world.nextTick(MINUTE);
+    expect(await world.expire()).toBe(1);
+
+    ggleap.silent = false;
+    for (let n = 0; n < 6; n++) await world.nextTick();
+    expect(await uuids(world)).toEqual([entered]);
+    expect(await world.row(id)).toMatchObject({
+      status: "confirmed",
+      ggleap_booking_uuid: entered,
+    });
+  });
+
+  it("so does a PC's when the list could not be read as ggLeap refused it", async () => {
+    const { world, ggleap } = patchyWorld();
+    const { id, code } = await world.request();
+    await world.decide(staff, id, "confirm");
+    const lookalike = await world.staffBook(same);
+    ggleap.silent = true;
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "pending_sync" });
+    ggleap.silent = false;
+    await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "requested" });
+
+    ggleap.silent = true;
+    await world.staffChange(lookalike, { deleted: true });
+    const entered = await world.staffBook(coded(code));
+    for (let n = 0; n < 40; n++) await world.nextTick(MINUTE);
+    expect(await world.expire()).toBe(1);
+    ggleap.silent = false;
+    for (let n = 0; n < 6; n++) await world.nextTick();
+    expect(await uuids(world)).toEqual([entered]);
+    expect(await world.row(id)).toMatchObject({ status: "confirmed" });
+  });
+
+  it("a create without an answer is still looked for after a second yes", async () => {
+    const { world } = patchyWorld();
+    const { id, code } = await world.request();
+    await world.decide(staff, id, "confirm");
+    await db.admin(
+      "update public.ggleap_outbox set status = 'failed', attempts = 1, create_tried = true",
+    );
+    await db.admin(
+      `update public.bookings set status = 'requested', decided_at = null, decided_by = null
+       where id = $1`,
+      [id],
+    );
+    expect(await world.decide(staff, id, "confirm")).toBe("approved");
+    const lookalike = await world.staffBook(same);
+    await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "requested" });
+    await world.decide(staff, id, "different", undefined, lookalike);
+    expect(await world.decide(staff, id, "refuse")).toBe("refused");
+    // The one that got no answer lands now.
+    await world.staffBook(coded(code), true);
+    for (let n = 0; n < 4; n++) await world.nextTick();
+    expect(await uuids(world)).toEqual([lookalike]);
+  });
+});

@@ -208,7 +208,7 @@ One or two lines each, newest last.
 - 2026-12-26 · Booking approval: when ggLeap refuses a booking and its list can't be read, we try again for up to half an hour instead of telling the customer no at once.
 - 2026-12-26 · Booking approval: of two staff who both say Yes, the second hears `already_decided`; of two who say No, the second hears `changed`.
 - 2026-12-27 · Booking approval: withdrawing a request has no 45-minute limit, because staff have not said yes yet. An approved booking has the limit.
-- 2026-12-27 · Booking approval: a copy in ggLeap with our code that is deleted or over is taken for ours only when a create was tried after the yes (`ggleap_outbox.create_tried`) and its id was not in `gg_bookings` before. Else staff made it, and ours is still sent.
+- 2026-12-27 · Booking approval: a copy in ggLeap with our code that is deleted or over is taken for ours only when a create after the yes got no answer (`ggleap_outbox.create_tried`) and its id was not in `gg_bookings` before. Else staff made it, and ours is still sent.
 - 2026-12-27 · Booking approval: a request that ran out comes back as confirmed when a live booking in ggLeap has its code, and that booking's seats are ours and free or held by itself (`private.can_come_back`). A refused or withdrawn one never does.
 - 2026-12-27 · Booking approval: booking and deciding end overdue requests themselves, by the same rule as the tick, so seats do not stay reserved while the tick is down.
 - 2026-12-27 · Booking approval: an answer of ggLeap that is older than what is saved about a booking is ignored for that booking, its code included (`gg_bookings.synced_at`).

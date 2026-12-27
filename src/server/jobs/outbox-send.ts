@@ -175,11 +175,15 @@ async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
     // this names the stations. Without the list nobody can tell, so it is no refusal yet.
     const list = await lookAround(task, api, ask);
     const mayBeOurs = task.lookFirst || outcome === "unknown";
-    if (!list.ok) return retry(list.error);
+    // Without the list there is nothing to say yet, but a clear no has made nothing there.
+    const nothingThere = outcome !== "unknown" && { no_create: true as const };
+    if (!list.ok) return { ...retry(list.error), ...nothingThere };
     const found = withCode(list.data, task.code, task.at);
     if (found && isLive(found, task.at)) return foundAs(found, task.at);
     const clashes = clashesWith(task, list.data);
-    if (list.leftOut && (mayBeOurs || clashes.length === 0)) return unreadable;
+    if (list.leftOut && (mayBeOurs || clashes.length === 0)) {
+      return { ...unreadable, ...nothingThere };
+    }
     return { kind: "refused", clashes, error: message };
   }
   if (!outcome && (kind === "validation" || kind === "not_found")) {

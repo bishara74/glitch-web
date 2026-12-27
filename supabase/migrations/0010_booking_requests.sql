@@ -147,8 +147,8 @@ grant select (
   confirmed_in_ggleap
 ) on public.bookings to authenticated;
 
--- Whether a create went out since staff said yes, so that a copy in ggLeap may be ours. A look alone
--- does not count.
+-- Whether a create went out since staff said yes and got no answer, so that a copy in ggLeap may be
+-- ours. A look alone does not count, nor does a create that was refused.
 alter table public.ggleap_outbox add column create_tried boolean not null default false;
 update public.ggleap_outbox o set create_tried = true
 where o.op = 'create_booking' and (o.attempts > 0 or o.status = 'sending');
@@ -210,7 +210,9 @@ begin
     on conflict (op, idempotency_key) do update
     set status = 'queued', attempts = 1, create_tried = false, next_attempt_at = least(now_at, new.decided_at),
         first_attempt_at = null, give_up_at = null, finished_at = null, last_error = null,
-        payload = '{}';
+        -- One from before this yes that got no answer. If this ends, it must still be looked for.
+        payload = case when o.create_tried or o.payload ? 'tried_before'
+                  then '{"tried_before": true}' else '{}' end::jsonb;
     return null;
   end if;
 
@@ -504,7 +506,8 @@ begin
   -- It was sent before it went back to staff, and a try without an answer can still land.
   if p_booking.ggleap_booking_uuid is not null or exists (
     select from public.ggleap_outbox o
-    where o.booking_id = p_booking.id and o.op = 'create_booking' and o.attempts > 0
+    where o.booking_id = p_booking.id and o.op = 'create_booking'
+      and (o.create_tried or o.payload ? 'tried_before')
   ) then
     perform private.queue_delete(p_booking, null, 'Canceled', p_at);
   end if;
@@ -755,7 +758,9 @@ begin
 
   update public.ggleap_outbox o
   set status = next_status, attempts = tries, claim = null, claimed_until = null,
-      create_tried = o.create_tried or (o.op = 'create_booking' and not no_create),
+      -- Nobody knows whether it landed. After a refusal we know that it did not.
+      create_tried = o.create_tried
+        or (o.op = 'create_booking' and result = 'retry' and not no_create),
       next_attempt_at = coalesce(next_at, o.next_attempt_at),
       finished_at = case when next_status <> 'queued' then now_at end,
       last_error = left(p_result ->> 'error', 500),

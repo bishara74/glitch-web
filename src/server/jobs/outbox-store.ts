@@ -70,8 +70,8 @@ export type OutboxTask = z.output<typeof outboxTask>;
 type Clash = { uuid: string; codes: string[]; devices: string[]; row: BookingRow | null };
 
 /**
- * What `settle_outbox` takes. Its comment there says what each kind means. `no_create`: it ended
- * before anything was sent.
+ * What `settle_outbox` takes. Its comment there says what each kind means. `no_create`: this
+ * try made nothing in ggLeap, because it sent nothing or was clearly refused.
  */
 export type TaskResult = { error?: string; no_create?: true } & (
   | { kind: "landed" | "gone"; uuid: string }
