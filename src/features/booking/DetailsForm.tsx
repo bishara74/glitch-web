@@ -16,7 +16,7 @@ import { type Find, useBookingRequest } from "./useBookingRequest";
 import { type HoldActions, useDetailsHold } from "./useDetailsHold";
 import { useDetailsForm } from "./useDetailsForm";
 import { useLeaveForRequest } from "./useLeaveForRequest";
-import { useSignInSheet, type SignInWays } from "./useSignInSheet";
+import { confirmId, useSignInSheet, type SignInWays } from "./useSignInSheet";
 import type { BookingChoice } from "./unanswered";
 import { useRefusalLine } from "./useRefusalLine";
 
@@ -68,7 +68,7 @@ export function DetailsForm(props: DetailsFormProps) {
       form.clear();
     },
   });
-  const signInSheet = useSignInSheet(props.signIn);
+  const signInSheet = useSignInSheet(props.signIn, Boolean(start.signedIn));
   const { values } = form;
   const request = useBookingRequest({
     choice,
@@ -82,7 +82,7 @@ export function DetailsForm(props: DetailsFormProps) {
         whatsapp: values.whatsapp,
         login: start.needsLogin ? { username: values.username, password: values.password } : null,
         locale,
-        account: start.unsure ? undefined : (start.signedIn?.id ?? null),
+        account: form.account,
       });
       if (!result.ok && result.reason === "invalid_details") form.refuse(result.fields);
       if (!result.ok && result.reason === "account_changed") actions.refresh?.();
@@ -182,6 +182,7 @@ export function DetailsForm(props: DetailsFormProps) {
           </div>
           {bookingEnabled ? (
             <Button
+              id={confirmId}
               type="submit"
               busy={isSending}
               unavailable={isOffline ? t("needInternet") : undefined}

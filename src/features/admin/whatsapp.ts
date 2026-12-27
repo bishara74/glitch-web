@@ -20,6 +20,8 @@ function safeName(name: string): string {
   const hasNumber = (name.match(/\p{Nd}/gu)?.length ?? 0) > MOST_DIGITS;
   const plain = (hasNumber ? name.replace(/\p{Nd}/gu, " ") : name)
     .replace(/[^\p{L}\p{M}\p{Nd}\s.'‘’-]/gu, " ")
+    // Dots and hyphens left standing on their own, as between the parts of a number.
+    .replace(/(?<![\p{L}\p{M}\p{Nd}])[.-](?![\p{L}\p{M}\p{Nd}])/gu, " ")
     .replaceAll(".", ". ")
     .replace(/\s+/g, " ")
     .trim();

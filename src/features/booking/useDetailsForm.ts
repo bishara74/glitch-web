@@ -90,6 +90,8 @@ export function useDetailsForm({ signedIn, needsLogin, unsure }: DetailsStart) {
 
   return {
     values,
+    /** The last account that was known here: null for nobody, undefined when never known. */
+    account: seen,
     clear,
     spend,
     errors,

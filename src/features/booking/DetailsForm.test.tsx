@@ -112,7 +112,13 @@ function open({
 
 /* The real sheet's part that matters here: it has a form of its own. */
 vi.mock("@/features/account/SignInSheet", () => ({
-  SignInSheet: () => <form data-testid="sheet-form" onSubmit={(e) => e.preventDefault()} />,
+  SignInSheet: (props: { onSuccess: () => void }) => (
+    <form data-testid="sheet-form" onSubmit={(e) => e.preventDefault()}>
+      <button type="button" onClick={props.onSuccess}>
+        signed in
+      </button>
+    </form>
+  ),
 }));
 
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -611,5 +617,64 @@ describe("the account on the screen", () => {
     await confirm();
     const [first, second] = actions.book.mock.calls;
     expect(second?.[0].idempotencyKey).not.toBe(first?.[0].idempotencyKey);
+  });
+});
+
+describe("the last account that was known", () => {
+  const lina = { id: "lina-id", label: "l@example.test", name: "Lina", phone: "+970599111111" };
+  const omar = { id: "omar-id", label: "o@example.test", name: "Omar", phone: "+970599222222" };
+  const unsure = { signedIn: null, unsure: true } as const;
+
+  it.each([
+    ["an account", lina, "lina-id"],
+    ["nobody", null, null],
+  ])("is sent while unsure: %s", async (_, signedIn, account) => {
+    const { actions, again } = open({ start: { signedIn } });
+    again(unsure);
+    fill();
+    await confirm();
+    expect(actions.book.mock.calls[0]?.[0].account).toBe(account);
+  });
+
+  it("holds nobody: once it can be read the form empties and the next press books", async () => {
+    const changed = { ok: false, reason: "account_changed", stations: [] } as const;
+    const { actions, onSent, again } = open({
+      start: { signedIn: lina },
+      answer: [
+        { ...changed, stations: [] },
+        { ok: true, id: "abc" },
+      ],
+    });
+    fill();
+    await confirm();
+    again({ signedIn: omar, unsure: undefined });
+    expect(field(words.name).value).toBe("Omar");
+    fill();
+    await confirm();
+    expect(actions.book.mock.calls[1]?.[0].account).toBe("omar-id");
+    expect(onSent).toHaveBeenCalled();
+  });
+});
+
+describe("focus after signing in by code", () => {
+  const rami = { id: "rami-id", label: "r@example.test", name: "Rami", phone: "+970599000000" };
+
+  it.each([
+    ["Not you?", async () => ({ ok: true }), words.notYou],
+    ["Confirm, without that", undefined, words.confirm],
+  ])("goes to %s", async (_, signOut, name) => {
+    const { again } = open({ signOut });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: words.emailCode }));
+    });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "signed in" })));
+    again({ signedIn: rami });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name }));
+  });
+
+  it("is not moved by signing in elsewhere", () => {
+    const { again } = open({ signOut: async () => ({ ok: true }) });
+    again({ signedIn: rami });
+    expect(document.activeElement).toBe(document.body);
   });
 });

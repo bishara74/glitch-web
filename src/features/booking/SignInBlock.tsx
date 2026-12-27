@@ -6,7 +6,7 @@ import { FailedSignIn } from "@/features/account/FailedSignIn";
 import { useGoogleSignIn } from "@/features/account/useGoogleSignIn";
 import { Button } from "@/ui/Button";
 import type { DetailsStart } from "./detailsTypes";
-import type { ShowSignIn, SignInWays } from "./useSignInSheet";
+import { notYouId, type ShowSignIn, type SignInWays } from "./useSignInSheet";
 
 interface SignInBlockProps extends Pick<SignInWays, "copy" | "whatsappEnabled"> {
   onShow: ShowSignIn;
@@ -50,7 +50,7 @@ export function SignInBlock(props: SignInBlockProps) {
             <span aria-hidden="true" className="type-text text-ink-muted">
               ·
             </span>
-            <Button kind="quiet" busy={isLeaving} onClick={() => void notYou()}>
+            <Button id={notYouId} kind="quiet" busy={isLeaving} onClick={() => void notYou()}>
               {t("notYou")}
             </Button>
           </>
