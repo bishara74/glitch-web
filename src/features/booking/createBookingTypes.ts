@@ -20,8 +20,12 @@ export type FindRequestResult =
   | { status: "found"; id: string }
   /** None was made, and none is on its way. */
   | { status: "none" }
-  /** Not known: an earlier try may still land, it was sent signed in and nobody is now, or no answer. */
-  | { status: "unavailable" };
+  /** Not known: an earlier try may still land, nobody is signed in, or no answer. */
+  | {
+      status: "unavailable";
+      /** This browser sent it signed in, and nobody is signed in now: signing in tells. */
+      signIn?: true;
+    };
 
 export type CreateBookingResult =
   /**

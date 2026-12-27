@@ -38,6 +38,7 @@ type Scope =
   | "tries"
   | "lock"
   | "open"
+  | "open-account"
   | "counted";
 
 /** The table of limits never holds a phone or an address, only what our secret makes of them. */
@@ -66,6 +67,14 @@ async function hit(
 
 /** Forgets every hit of this key. */
 const clear = (signal: AbortSignal, key: string) => hit(signal, key, 0, "0 seconds");
+
+/** Whether a call left this mark while it could still land. */
+async function isMarked(signal: AbortSignal, key: string): Promise<boolean> {
+  if (!(await hit(signal, key, 1, CAN_LAND))) return true;
+  // Looking marked it.
+  await clear(signal, key);
+  return false;
+}
 
 /**
  * Counts one booking request, and says whether it is within the limits. Throws when they can't be
@@ -106,14 +115,16 @@ export async function countOpening(
  * request may be on its way hears that it was not sent. All of it is in the table of limits:
  *
  * - `tries`: how often the key was used.
- * - `lock`: one call at a time works with the key, so that the two below can be read and changed.
+ * - `lock`: one call at a time works with the key, so that those below can be read and changed.
  * - `open`: a call with this key went to `book_stations`, and no clear no came back. Only as long as it may still land.
+ * - `openAccount`: that call was for the account that was signed in, and this booker is its browser.
  * - `counted`: this key with this very choice is counted already.
  */
 export function requestKey(booker: Booker, idempotencyKey: string, choice = "") {
   const id = JSON.stringify([booker.by, booker.value, idempotencyKey.toLowerCase()]);
   const lock = limitKey("lock", id);
   const open = limitKey("open", id);
+  const openAccount = limitKey("open-account", id);
   const counted = limitKey("counted", JSON.stringify([id, choice]));
   let openedHere = false;
 
@@ -140,22 +151,20 @@ export function requestKey(booker: Booker, idempotencyKey: string, choice = "") 
     },
 
     /** Only with the lock: whether an earlier call may still land. */
-    async mayLand(signal: AbortSignal): Promise<boolean> {
-      if (!(await hit(signal, open, 1, CAN_LAND))) return true;
-      // Looking marked it.
-      await clear(signal, open);
-      return false;
-    },
+    mayLand: (signal: AbortSignal) => isMarked(signal, open),
+    /** Only with the lock: whether such a call was for an account. */
+    mayLandForAccount: (signal: AbortSignal) => isMarked(signal, openAccount),
 
-    /** Only with the lock: a call with this key goes out in another booker's name. */
+    /** Only with the lock: a call with this key goes out for the account signed in at this browser. */
     async markSent(signal: AbortSignal): Promise<void> {
       openedHere = await hit(signal, open, 1, CAN_LAND);
       if (!openedHere) await hit(signal, open, 1000, CAN_LAND);
+      await hit(signal, openAccount, 1000, CAN_LAND);
     },
 
     /** Only with the lock, after a clear no. An earlier call without an answer stays open. */
     async close(signal: AbortSignal): Promise<void> {
-      if (openedHere) await clear(signal, open);
+      if (openedHere) await Promise.all([clear(signal, open), clear(signal, openAccount)]);
     },
   };
 }

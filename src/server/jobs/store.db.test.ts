@@ -77,7 +77,10 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
     const answers = await Promise.all(ticks.map((tick) => store.begin(tick, jobs, signal)));
     const winner = answers.findIndex((answer) => answer !== null);
     expect(answers.filter(Boolean)).toEqual([
-      { at: expect.any(Date) as Date, due: ["bookings", "clock", "holds", "live", "outbox"] },
+      {
+        at: expect.any(Date) as Date,
+        due: ["bookings", "clock", "holds", "live", "logins", "outbox"],
+      },
     ]);
 
     const result = jobs.map(({ name }) => ({ name, ok: true, calls: 0, error: null }));
@@ -99,6 +102,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
       { name: "outbox", ok: true, ms: expect.any(Number) as number, calls: 0 },
       // One call for two days; how many days are due depends on the hour.
       { name: "bookings", ok: true, ms: expect.any(Number) as number, calls: expect.any(Number) },
+      { name: "logins", ok: true, ms: expect.any(Number) as number, calls: 0 },
     ]);
     const { rows } = await admin.query(
       `select last_ok_at >= last_run_at and now() - last_run_at < interval '1 minute' as recent,
@@ -155,6 +159,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
         { name: "holds", ok: true },
         { name: "outbox", ok: true },
         { name: "bookings", ok: true },
+        { name: "logins", ok: true },
       ],
     });
     logged.mockRestore();

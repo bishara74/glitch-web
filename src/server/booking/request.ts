@@ -189,11 +189,13 @@ export async function lookForRequest(
     ...(browser ? [{ by: "browser", value: browser.mark } as const] : []),
   ];
   let mayLand = false;
+  let isAccounts = false;
   for (const booker of bookers) {
     const key = requestKey(booker, idempotencyKey);
     if (!(await key.lock(signal))) return { status: "unavailable" };
     try {
       mayLand = (await key.mayLand(signal)) || mayLand;
+      if (!userId) isAccounts = await key.mayLandForAccount(signal);
     } finally {
       await key.unlock(AbortSignal.timeout(2000)).catch(() => {});
     }
@@ -201,7 +203,9 @@ export async function lookForRequest(
   // A call may have ended between the first look and the locks.
   const late = await readOwnBooking(viewer, { idempotencyKey }, signal);
   if (late) return { status: "found", id: late.id };
-  const isAccounts =
-    !userId && browser && (await wasSentSignedIn(browser.mark, idempotencyKey, signal));
-  return { status: mayLand || isAccounts ? "unavailable" : "none" };
+  if (!userId && browser && !isAccounts) {
+    isAccounts = await wasSentSignedIn(browser.mark, idempotencyKey, signal);
+  }
+  if (isAccounts) return { status: "unavailable", signIn: true };
+  return { status: mayLand ? "unavailable" : "none" };
 }

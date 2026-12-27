@@ -1,12 +1,19 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testEnv } from "../../../tests/e2e/test-env";
-import { person, sessionCookieName, sessionEnding } from "@/server/db/testing/fake-session";
+import {
+  cookieValue,
+  person,
+  neverAnswers,
+  sessionCookieName,
+  sessionEnding,
+} from "@/server/db/testing/fake-session";
 import { issueChallenge } from "./otpChallenge";
 import {
   requestEmailCode as beginEmail,
   requestWhatsAppCode as beginWhatsApp,
   signInWithGoogle,
+  signOut,
   verifyEmailCode,
   verifyWhatsAppCode,
 } from "./actions";
@@ -389,4 +396,58 @@ it("does not await or call the provider before the neutral response", async () =
   expect(result).toMatchObject({ ok: true });
   expect(dispatch).toHaveLength(1);
   expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+describe("signing out", () => {
+  const secret = { value: "A".repeat(43) };
+  const signedIn = () => {
+    jar.set(sessionCookieName, { value: cookieValue(sessionEnding(3600)) });
+    jar.set("glitch-browser", secret);
+  };
+
+  it("ends this browser's session only, and keeps the browser's booking secret", async () => {
+    signedIn();
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
+    expect(await signOut()).toEqual({ ok: true, data: { signedOut: true } });
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      `${testEnv.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/logout?scope=local`,
+    ]);
+    expect(jar.get(sessionCookieName)?.value).toBe("");
+    expect(jar.get("glitch-browser")).toBe(secret);
+  });
+
+  it("is fine without a session, and with one that Supabase no longer knows", async () => {
+    expect(await signOut()).toMatchObject({ ok: true });
+    signedIn();
+    fetchMock.mockImplementation(async () => refusal("session_not_found", 403));
+    expect(await signOut()).toMatchObject({ ok: true });
+    expect(jar.get(sessionCookieName)?.value).toBe("");
+  });
+
+  it("works without an answer from Supabase, because this browser forgets the session", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      for (const lost of [neverAnswers, () => Promise.reject(new TypeError("fetch failed"))]) {
+        signedIn();
+        fetchMock.mockImplementation(lost);
+        const answer = signOut();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(await answer).toMatchObject({ ok: true });
+        expect(jar.get(sessionCookieName)?.value).toBe("");
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never throws, and says when the session is still there", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // An old session that Supabase is too busy to renew keeps its cookie.
+    const old = { value: cookieValue(sessionEnding(-10)) };
+    jar.set(sessionCookieName, old);
+    fetchMock.mockImplementation(async () => refusal("over_request_rate_limit", 429));
+    expect(await signOut()).toEqual(unavailable);
+    expect(jar.get(sessionCookieName)).toBe(old);
+  });
 });
