@@ -8,7 +8,11 @@ import { countRequest, requestKey } from "@/server/booking/request-limits";
 import { bookStations } from "@/server/booking/store";
 import { withDeadline } from "@/server/db/deadline";
 import { currentUser, userClient } from "@/server/db/server";
-import type { CreateBookingInput, CreateBookingResult } from "./createBookingTypes";
+import type {
+  CreateBookingInput,
+  CreateBookingResult,
+  FindRequestResult,
+} from "./createBookingTypes";
 
 /** A moment Postgres can read. Whether it can be booked is for `book_stations`. */
 const moment = z.iso
@@ -172,5 +176,42 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
     // Never the message: Postgres can repeat a name or a phone in it.
     console.error("Request not made:", error instanceof Error ? error.name : "unknown");
     return refuse("unavailable");
+  }
+}
+
+async function find(
+  idempotencyKey: string,
+  userId: string,
+  signal: AbortSignal,
+): Promise<FindRequestResult> {
+  const client = await userClient(signal);
+  const earlier = await readEarlier(client, userId, idempotencyKey);
+  if (earlier) return { status: "found", id: earlier.id };
+  const key = requestKey({ by: "account", value: userId }, idempotencyKey);
+  if (!(await key.lock(signal))) return { status: "unavailable" };
+  try {
+    // A call may have ended between the look and the lock.
+    const late = await readEarlier(client, userId, idempotencyKey);
+    if (late) return { status: "found", id: late.id };
+    return { status: (await key.mayLand(signal)) ? "unavailable" : "none" };
+  } finally {
+    await key.unlock(AbortSignal.timeout(2000)).catch(() => {});
+  }
+}
+
+/**
+ * Whether the signed-in customer's request with this key arrived. It makes nothing and counts as no
+ * request. Somebody else's key looks like an unknown one.
+ */
+export async function findRequest(idempotencyKey: string): Promise<FindRequestResult> {
+  try {
+    const parsed = inputSchema.shape.idempotencyKey.safeParse(idempotencyKey);
+    if (!parsed.success) return { status: "none" };
+    const user = await currentUser();
+    if (!user) return { status: "unavailable" };
+    return await withDeadline(5000, (signal) => find(parsed.data, user.id, signal));
+  } catch (error) {
+    console.error("Request not looked up:", error instanceof Error ? error.name : "unknown");
+    return { status: "unavailable" };
   }
 }

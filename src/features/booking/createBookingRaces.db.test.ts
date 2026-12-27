@@ -119,6 +119,18 @@ describe.skipIf(!onRealStack)("createBooking on a real Supabase stack", { timeou
     expect(answers).toEqual(Array.from({ length: 5 }, () => ({ ok: true, id: rows[0]?.id })));
   });
 
+  // Supabase sets it, not our migrations. `CAN_LAND` in request-limits.ts is built on it.
+  it("the Data API stops a statement of our server after 8 seconds", async () => {
+    const { rows } = await admin.query<{ rolname: string; timeout: string | null }>(
+      `select rolname::text, (select c from unnest(rolconfig) c where c like 'statement_timeout=%') as timeout
+       from pg_roles where rolname in ('authenticator', 'service_role') order by rolname`,
+    );
+    expect(rows).toEqual([
+      { rolname: "authenticator", timeout: "statement_timeout=8s" },
+      { rolname: "service_role", timeout: null },
+    ]);
+  });
+
   it("the customer reads it; another one learns nothing from its id or its key", async () => {
     await signIn(0);
     const input = choice();

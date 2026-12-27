@@ -10,7 +10,7 @@ import { setUpTestDatabase } from "@/server/db/testing/database";
 import { cookieValue, sessionCookieName, sessionEnding } from "@/server/db/testing/fake-session";
 import { inTurns } from "@/server/jobs/testing/sync-world";
 import { testEnv } from "../../../tests/e2e/test-env";
-import { createBooking } from "./actions";
+import { createBooking, findRequest } from "./actions";
 import type { CreateBookingInput } from "./createBookingTypes";
 
 const { jar, visitor } = vi.hoisted(() => ({
@@ -381,6 +381,141 @@ describe("a request that may be on its way", () => {
     // Refused by the limit, so it was not counted and gets no free retry.
     expect(await createBooking(input)).toEqual(refused("too_many_requests"));
     expect(await bookings()).toEqual([]);
+  });
+});
+
+describe("whether a request arrived", () => {
+  const none = { status: "none" };
+  const unavailable = { status: "unavailable" };
+
+  it("finds the customer's own, whatever became of it, and nobody else's", async () => {
+    await signedIn();
+    const input = choice();
+    const id = await made(input);
+    expect(await findRequest(input.idempotencyKey)).toEqual({ status: "found", id });
+    await db.admin("update public.bookings set status = 'expired', decided_at = now()");
+    expect(await findRequest(input.idempotencyKey)).toEqual({ status: "found", id });
+
+    const omar = await signedIn("Omar");
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+    await db.admin("update public.profiles set role = 'staff' where id = $1", [omar.id]);
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+  });
+
+  it("asks without making or counting anything", async () => {
+    await signedIn();
+    const input = choice();
+    for (let n = 0; n < 12; n++) expect(await findRequest(input.idempotencyKey)).toEqual(none);
+    expect(await bookings()).toEqual([]);
+    const { rows } = await db.admin(
+      "select key from private.rate_limits where cardinality(hits) > 0",
+    );
+    expect(rows).toEqual([]);
+    await made(input);
+  });
+
+  it("is none after a clear no", async () => {
+    await signedIn();
+    const input = tooLong();
+    expect(await createBooking(input)).toEqual(refused("length_not_allowed"));
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+  });
+
+  it("is not known while a call runs, or when a try may still land", async () => {
+    await signedIn();
+    const input = choice();
+    let arrived = () => {};
+    let land = () => {};
+    const underWay = new Promise<void>((done) => (arrived = done));
+    beforeBooking = () => {
+      arrived();
+      return new Promise((done) => (land = done));
+    };
+    const first = createBooking(input);
+    await underWay;
+    expect(await findRequest(input.idempotencyKey)).toEqual(unavailable);
+    land();
+    const answer = await first;
+    expect(await findRequest(input.idempotencyKey)).toMatchObject({
+      status: "found",
+      id: answer.ok && answer.id,
+    });
+
+    beforeBooking = async () => {};
+    broken = "/book_stations";
+    const lost = choice({ stationIds: ["pc-02"] });
+    expect(await createBooking(lost)).toEqual(refused("unavailable"));
+    for (let n = 0; n < 2; n++) {
+      expect(await findRequest(lost.idempotencyKey)).toEqual(unavailable);
+    }
+    broken = "";
+    await made(lost);
+    expect(await findRequest(lost.idempotencyKey)).toMatchObject({ status: "found" });
+  });
+
+  /** As if this many seconds had passed since every try. */
+  const later = (seconds: number) =>
+    db.admin(`update private.rate_limits
+      set hits = array(select h - interval '${seconds} seconds' from unnest(hits) as h)
+      where key like 'booking:open:%'`);
+
+  it("is none once a lost try can't land any more", async () => {
+    await signedIn();
+    for (let n = 0; n < 4; n++) await createBooking(tooLong());
+    const lost = choice();
+    broken = "/book_stations";
+    expect(await createBooking(lost)).toEqual(refused("unavailable"));
+    await later(25);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(unavailable);
+    const other = { ...lost, stationIds: ["pc-02"] };
+    expect(await createBooking(other)).toEqual(refused("unavailable"));
+    await later(6);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(none);
+    expect(await createBooking(other)).toEqual(refused("too_many_requests"));
+  });
+
+  it("waits from the last try, not from the first", async () => {
+    await signedIn();
+    const lost = choice();
+    broken = "/book_stations";
+    await createBooking(lost);
+    await later(20);
+    await createBooking(lost);
+    await later(20);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(unavailable);
+    await later(11);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(none);
+  });
+
+  it("finds one that landed after its answer was lost, at any age", async () => {
+    const lina = await signedIn();
+    const lost = choice();
+    broken = "/book_stations";
+    expect(await createBooking(lost)).toEqual(refused("unavailable"));
+    await db.as("server", "select public.book_stations($1, '{pc-01}', $2, $3, $4, $5, $6)", [
+      lost.idempotencyKey,
+      lost.startsAt,
+      lost.endsAt,
+      lina.name,
+      lina.phone,
+      lina.id,
+    ]);
+    for (const seconds of [0, 25, 3600]) {
+      await later(seconds);
+      expect(await findRequest(lost.idempotencyKey)).toMatchObject({ status: "found" });
+    }
+  });
+
+  it("is not known without a session or a database, and bad input is none", async () => {
+    expect(await findRequest(randomUUID())).toEqual(unavailable);
+    await signedIn();
+    for (const path of ["/bookings", "/hit_rate_limit", "/user"]) {
+      broken = path;
+      expect(await findRequest(randomUUID())).toEqual(unavailable);
+    }
+    for (const input of ["1", "", undefined, { key: 1 }]) {
+      expect(await findRequest(input as string)).toEqual(none);
+    }
   });
 });
 
