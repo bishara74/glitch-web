@@ -15,7 +15,10 @@ export type CreateBookingInput = {
 };
 
 export type CreateBookingResult =
-  /** The request is with staff. It is not a confirmed booking yet. */
+  /**
+   * The request was made. It is not a confirmed booking, and when the key is used again it may have
+   * been refused, expired or cancelled since: its page, with `customerRequest`, tells how it stands.
+   */
   | { ok: true; id: string }
   | {
       ok: false;
@@ -25,6 +28,7 @@ export type CreateBookingResult =
         | "sign_in_needed"
         /** The profile has no name or no phone. */
         | "details_needed"
+        /** Surely not sent. When an earlier try may still land, it is `unavailable`. */
         | "too_many_requests"
         /** Not something our page sends. */
         | "invalid"
