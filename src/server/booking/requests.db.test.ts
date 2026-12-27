@@ -47,7 +47,7 @@ const syncOff = () => db.admin("update public.settings set sync_enabled = false"
 /** Every path works the same with an account and without one. */
 const customers = [
   ["with an account", async () => ({ profile: (await db.createPerson()).id, phone })],
-  ["of a guest", async () => ({ profile: null, phone })],
+  ["of a guest", async () => ({ profile: null, phone, browser: "guest", address: "wifi" })],
 ] as const;
 
 describe.each(customers)("a request %s", (_who, customer) => {
@@ -149,16 +149,18 @@ describe.each(customers)("a request %s", (_who, customer) => {
 
   it("counts as an open booking, and no longer once it ended", async () => {
     const who = await customer();
+    await db.admin("update public.settings set max_active_bookings = 1");
     const first = await booked({ ...who, stations: ["pc-01"] });
-    await booked({ ...who, stations: ["pc-02"] });
-    const third = { ...who, stations: ["pc-03"] };
-    expect(await book(third)).toEqual(refused("too_many_bookings"));
-    await decide(staff, first.id, "refuse");
-    expect(await book(third)).toMatchObject({ ok: true });
+    const next = { ...who, stations: ["pc-02"] };
+    expect(await book(next)).toEqual({ ...refused("request_waiting"), waitingId: first.id });
+    await decide(staff, first.id, "confirm");
+    expect(await book(next)).toEqual(refused("too_many_bookings"));
+    await cancel(first.id, "customer");
+    await booked(next);
     await syncOff();
     clock.now = after(30 * minute);
-    expect(await expire()).toBe(2);
-    expect(await book(third)).toMatchObject({ ok: true });
+    expect(await expire()).toBe(1);
+    expect(await book(next)).toMatchObject({ ok: true });
   });
 });
 
@@ -573,6 +575,9 @@ describe("the page of the requests", () => {
       customerName: "Lina",
       customerPhone: phone,
       phoneVerified: false,
+      pausedUntil: null,
+      customerLocale: "ar",
+      whatsappOptIn: null,
       device: "ps5",
       stations: [
         { id: "ps-1", label: "P1" },

@@ -88,7 +88,7 @@ async function bookable(cases: Case[], device: Device, call: string, now?: strin
           reason := ${call}(
             gen_random_uuid(), array['${station[device]}'], start::timestamptz,
             start::timestamptz + minutes * interval '1 minute', 'Lina', '+970591234567', null,
-            ${device === "ps5" ? "1" : "null"}, null${now ? `, '${now}'::timestamptz` : ""}
+            ${device === "ps5" ? "1" : "null"}, null, ${now ? `'${now}'::timestamptz` : "'browser', 'address'"}
           ) ->> 'reason';
           raise exception 'undo' using errcode = 'UNDO1';
         exception when sqlstate 'UNDO1' then null;

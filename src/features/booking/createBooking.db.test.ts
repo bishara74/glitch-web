@@ -25,6 +25,8 @@ vi.mock("next/headers", () => ({
   headers: async () => visitor.headers,
   cookies: async () => ({
     getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+    // Another browser each time, so that these tests are about accounts.
+    get: () => undefined,
     set: () => {},
   }),
 }));
@@ -267,9 +269,10 @@ describe("the same key", () => {
     await signedIn();
     const input = choice();
     const id = await made(input);
+    const waiting = { ...refused("request_waiting"), waitingId: id };
     for (let n = 0; n < 4; n++) {
       expect(await createBooking(input)).toEqual({ ok: true, id });
-      expect(await createBooking(tooLong())).toEqual(refused("length_not_allowed"));
+      expect(await createBooking(tooLong())).toEqual(waiting);
     }
     expect(await createBooking(tooLong())).toEqual(refused("too_many_requests"));
     expect(await createBooking(input)).toEqual({ ok: true, id });
@@ -442,6 +445,7 @@ describe("whether a request arrived", () => {
     });
 
     beforeBooking = async () => {};
+    await signedIn("Omar");
     broken = "/book_stations";
     const lost = choice({ stationIds: ["pc-02"] });
     expect(await createBooking(lost)).toEqual(refused("unavailable"));
@@ -509,7 +513,7 @@ describe("whether a request arrived", () => {
   it("is not known without a session or a database, and bad input is none", async () => {
     expect(await findRequest(randomUUID())).toEqual(unavailable);
     await signedIn();
-    for (const path of ["/bookings", "/hit_rate_limit", "/user"]) {
+    for (const path of ["/own_booking", "/hit_rate_limit", "/user"]) {
       broken = path;
       expect(await findRequest(randomUUID())).toEqual(unavailable);
     }
@@ -626,6 +630,7 @@ describe("how it stands", () => {
       startsAt: input.startsAt,
       endsAt: input.endsAt,
       controllers: 2,
+      login: null,
       expiresAt: expect.any(String),
       asOf: expect.any(String),
     });
@@ -636,10 +641,12 @@ describe("how it stands", () => {
   it("joins the names of two zones, and names no floor when they are on two", async () => {
     await signedIn();
     const id = await made(choice({ stationIds: ["ps-6", "ps-1"], controllers: 1 }));
+
     expect(await request(id)).toMatchObject({
       zone: { ar: "PS5 عادي + غرفة PS5 VIP 1", en: "PS5 + VIP PS5 room 1" },
       floor: null,
     });
+    await signedIn("Omar");
     const upstairs = await made(choice({ stationIds: ["ps-7"], controllers: 1 }));
     expect(await request(upstairs)).toMatchObject({ floor: 1 });
   });
@@ -705,13 +712,13 @@ describe("how it stands", () => {
       }
     }
     jar.clear();
-    expect(await customerRequest(id)).toEqual({ status: "signed_out" });
+    expect(await customerRequest(id)).toEqual({ status: "not_found" });
   });
 
   it("says so when the database can't be asked", async () => {
     await signedIn();
     const id = await made();
-    broken = "/bookings";
+    broken = "/own_booking";
     expect(await customerRequest(id)).toEqual({ status: "unavailable" });
     broken = "/user";
     expect(await customerRequest(id)).toEqual({ status: "unavailable" });

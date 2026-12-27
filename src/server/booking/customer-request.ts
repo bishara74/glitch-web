@@ -1,10 +1,12 @@
 import "server-only";
 import { connection } from "next/server";
 import { z } from "zod";
-import { requestRefusals, type RequestRefusal } from "@/features/admin/decision-result";
+import type { RequestRefusal } from "@/features/admin/decision-result";
 import { withDeadline } from "@/server/db/deadline";
 import { currentUser, userClient } from "@/server/db/server";
-import { bookingStatuses } from "./answers";
+import type { bookingStatuses } from "./answers";
+import { thisBrowser } from "./browser";
+import { readOwnBooking, type OwnBooking, type Viewer } from "./own-booking";
 
 /** How a request stands, in the customer's words. Only `confirmed` means that the seats are theirs. */
 export type CustomerRequestState =
@@ -41,6 +43,7 @@ export type CustomerRequestAnswer =
   | { status: "ready"; request: CustomerRequest }
   /** No such booking, or somebody else's: the caller can't tell which. */
   | { status: "not_found" }
+  /** No longer said. Kept until the pages stop asking for it. */
   | { status: "signed_out" }
   | { status: "unavailable" };
 
@@ -58,19 +61,14 @@ const states: Record<(typeof bookingStatuses)[number], CustomerRequestState> = {
   failed: "failed",
 };
 
-const time = z.iso.datetime({ offset: true }).transform((text) => new Date(text).toISOString());
-const bookingRow = z.object({
-  id: z.uuid(),
-  code: z.string(),
-  status: z.enum(bookingStatuses),
-  refusal_reason: z.enum(requestRefusals).nullable(),
-  device: z.enum(["pc", "ps5", "race"]),
-  station_ids: z.array(z.string()).min(1),
-  starts_at: time,
-  ends_at: time,
-  controllers: z.int().nullable(),
-  request_expires_at: time.nullable(),
-});
+/** The customer hears only what to do: wait, sign in, or ask at the counter. */
+function loginFor(login: OwnBooking["login"]): CustomerRequest["login"] {
+  if (!login || login.state === "waiting") return null;
+  const { username, state } = login;
+  const isKnown = state === "preparing" || state === "ready";
+  return { username, state: isKnown ? state : "at_counter" };
+}
+
 const stationRows = z.array(z.object({ id: z.string(), label: z.string(), zone_id: z.string() }));
 const zoneRows = z.array(
   z.object({ id: z.string(), name_ar: z.string(), name_en: z.string(), floor: z.int() }),
@@ -78,28 +76,18 @@ const zoneRows = z.array(
 
 async function read(
   id: string,
-  userId: string,
+  viewer: Viewer,
   signal: AbortSignal,
 ): Promise<CustomerRequest | null> {
   // Before the reading, so that nothing here is older than it says.
   const asOf = new Date().toISOString();
   const client = await userClient(signal);
-  const [found, stationsFound, zonesFound] = await Promise.all([
-    client
-      .from("bookings")
-      .select(
-        "id, code, status, refusal_reason, device, station_ids, starts_at, ends_at, controllers, request_expires_at",
-      )
-      .eq("id", id)
-      // Staff may read every booking, so the access rules alone are not enough.
-      .eq("profile_id", userId)
-      .maybeSingle()
-      .throwOnError(),
+  const [booking, stationsFound, zonesFound] = await Promise.all([
+    readOwnBooking(viewer, { id }, signal),
     client.from("stations").select("id, label, zone_id").throwOnError(),
     client.from("zones").select("id, name_ar, name_en, floor").throwOnError(),
   ]);
-  if (!found.data) return null;
-  const booking = bookingRow.parse(found.data);
+  if (!booking) return null;
   const zoneById = new Map(zoneRows.parse(zonesFound.data).map((zone) => [zone.id, zone]));
   const stations = stationRows
     .parse(stationsFound.data)
@@ -125,22 +113,25 @@ async function read(
     startsAt: booking.starts_at,
     endsAt: booking.ends_at,
     controllers: booking.controllers,
-    login: null,
+    login: loginFor(booking.login),
     expiresAt: booking.status === "requested" ? booking.request_expires_at : null,
     asOf,
   };
 }
 
-/** How the signed-in customer's own request stands. It never throws. */
+/**
+ * How a request stands, for the account it was made with, or the browser that made it without one. It
+ * never throws. Nobody else learns that there is one, so without a session this is `not_found` too.
+ */
 export async function customerRequest(id: string): Promise<CustomerRequestAnswer> {
   // A page being prerendered stops here: this is never part of the build.
   await connection();
   try {
-    const user = await currentUser();
-    if (!user) return { status: "signed_out" };
     const bookingId = z.uuid().safeParse(id);
     if (!bookingId.success) return { status: "not_found" };
-    const request = await withDeadline(5000, (signal) => read(bookingId.data, user.id, signal));
+    const [user, browser] = await Promise.all([currentUser(), thisBrowser()]);
+    const viewer = { userId: user?.id ?? null, browser: browser?.mark ?? null };
+    const request = await withDeadline(5000, (signal) => read(bookingId.data, viewer, signal));
     return request ? { status: "ready", request } : { status: "not_found" };
   } catch (error) {
     // Never the message: Postgres can repeat a name or a phone in it.

@@ -50,7 +50,13 @@ const refusal = z.object({
   reason: z.enum(refusalReasons),
   /** Every station with a problem; empty when the reason is about something else. */
   stations: z.array(z.string()),
+  /** With `request_waiting`: the one that waits, when this customer may open its page. */
+  waiting_id: z.uuid().optional(),
 });
+const refusalAnswer = refusal.transform(({ waiting_id, ...rest }) => ({
+  ...rest,
+  ...(waiting_id && { waitingId: waiting_id }),
+}));
 
 /** What `book_stations` and `cancel_booking` answer. */
 export const bookingAnswer = z.discriminatedUnion("ok", [
@@ -69,7 +75,7 @@ export const bookingAnswer = z.discriminatedUnion("ok", [
       startsAt: starts_at,
       endsAt: ends_at,
     })),
-  refusal,
+  refusalAnswer,
 ]);
 export type BookingAnswer = z.output<typeof bookingAnswer>;
 
@@ -78,6 +84,6 @@ export const holdAnswer = z.discriminatedUnion("ok", [
   z
     .object({ ok: z.literal(true), expires_at: time })
     .transform(({ ok, expires_at }) => ({ ok, expiresAt: expires_at })),
-  refusal,
+  refusalAnswer,
 ]);
 export type HoldAnswer = z.output<typeof holdAnswer>;

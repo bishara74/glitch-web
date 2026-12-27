@@ -8,6 +8,12 @@ const WINDOW = "10 minutes";
 const PER_CUSTOMER = 5;
 /** Higher, because everybody in the center has the same address. */
 const PER_ADDRESS = 20;
+/**
+ * How often the details screen may ask for a hold. More than a request, because looking around and
+ * coming back is normal, and `max_guests_per_address` limits what can be held.
+ */
+const OPENED_PER_CUSTOMER = 20;
+const OPENED_PER_ADDRESS = 120;
 /** With one idempotency key, whatever became of them. */
 const TRIES_PER_KEY = 10;
 /**
@@ -18,10 +24,10 @@ const TRIES_PER_KEY = 10;
  */
 const CAN_LAND = "30 seconds";
 
-/** Who the requests are counted for: an account, or the phone (E.164) of a guest. */
-export type Booker = { by: "account" | "phone"; value: string };
+/** Who the requests are counted for: an account, or the mark of a browser without one. */
+export type Booker = { by: "account" | "browser"; value: string };
 
-type Scope = Booker["by"] | "ip" | "tries" | "lock" | "open" | "counted";
+type Scope = Booker["by"] | "ip" | "opened" | "opened-ip" | "tries" | "lock" | "open" | "counted";
 
 /** The table of limits never holds a phone or an address, only what our secret makes of them. */
 function limitKey(scope: Scope, value: string): string {
@@ -62,6 +68,17 @@ export async function countRequest(
   return (
     (await hit(signal, limitKey(booker.by, booker.value), PER_CUSTOMER)) &&
     (await hit(signal, limitKey("ip", addressForLimit(ip)), PER_ADDRESS))
+  );
+}
+
+/** Counts one opening of the details screen, apart from the requests. */
+export async function countOpening(
+  { userId, browser, ip }: { userId: string | null; browser: { mark: string }; ip: string },
+  signal: AbortSignal,
+): Promise<boolean> {
+  return (
+    (await hit(signal, limitKey("opened", userId ?? browser.mark), OPENED_PER_CUSTOMER)) &&
+    (await hit(signal, limitKey("opened-ip", addressForLimit(ip)), OPENED_PER_ADDRESS))
   );
 }
 
