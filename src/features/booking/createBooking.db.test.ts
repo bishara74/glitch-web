@@ -573,7 +573,9 @@ describe("the limits", () => {
     await made();
     const { rows } = await db.admin<{ key: string }>("select key from private.rate_limits");
     for (const { key } of rows) {
-      expect(key).toMatch(/^booking:(account|ip|tries|lock|open|counted):[\da-f]{64}$/);
+      expect(key).toMatch(
+        /^booking:(account|ip|tries|lock|open|open-account|counted):[\da-f]{64}$/,
+      );
       expect(key).not.toContain(lina.id);
     }
   });

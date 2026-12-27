@@ -300,7 +300,7 @@ describe("a guest", () => {
 });
 
 describe("sent signed in, without an answer, and then the session ends", () => {
-  const unavailable = { status: "unavailable" };
+  const unavailable = { status: "unavailable", signIn: true };
   const none = { status: "none" };
   async function owner() {
     const id = await customer();
@@ -363,6 +363,17 @@ describe("sent signed in, without an answer, and then the session ends", () => {
     expect(await findRequest(input.idempotencyKey)).toEqual(none);
   });
 
+  it("does not ask a guest, or whoever is signed in, to sign in", async () => {
+    const input = details();
+    for (const signedIn of [false, true]) {
+      if (signedIn) await owner();
+      broken = "/book_stations";
+      await bookWithDetails(input);
+      broken = "";
+      expect(await findRequest(input.idempotencyKey)).toEqual({ status: "unavailable" });
+    }
+  });
+
   it("is `none` at once after a clear no", async () => {
     const { who } = await owner();
     const input = details({ endsAt: new Date(start.getTime() + 23 * hour).toISOString() });
@@ -373,7 +384,7 @@ describe("sent signed in, without an answer, and then the session ends", () => {
 
   it("without a cookie and a session the second question has an answer", async () => {
     here.jar.clear();
-    expect(await findRequest(randomUUID())).toEqual(unavailable);
+    expect(await findRequest(randomUUID())).toEqual({ status: "unavailable" });
     expect(await findRequest(randomUUID())).toEqual(none);
   });
 });
