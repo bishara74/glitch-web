@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { MapSnapshot } from "@/features/map/snapshot";
 import { refusalReasons } from "@/server/booking/answers";
 import messages from "../../../messages/en.json";
+import { openSignInEvent } from "@/features/account/openSignIn";
+import { keepUnanswered } from "./unanswered";
 import { BookView } from "./BookView";
 import type { CreateBookingResult } from "./createBookingTypes";
 import { night, snapshot } from "./testing";
@@ -184,10 +186,43 @@ describe("what Book is told", () => {
     expect(new URLSearchParams(location.search).get("s")).toBe("20,21");
   });
 
+  it("a request sent signed in: asks the header for the sign-in", async () => {
+    keepUnanswered({
+      key: crypto.randomUUID(),
+      at: Date.now(),
+      choice: { stationIds: ["pc-01"], startsAt: "a", endsAt: "b", controllers: null },
+    });
+    const signedOut = { status: "unavailable" as const, signIn: true };
+    const asked = vi.fn();
+    document.addEventListener(openSignInEvent, asked);
+    open(answers("unavailable"), { find: async () => signedOut });
+    await press();
+    expect(said()).toContain(t.refused.checking_signed_in);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(asked).toHaveBeenCalledTimes(1);
+    document.removeEventListener(openSignInEvent, asked);
+  });
+
+  it("request_waiting: opens the one that waits", async () => {
+    const { onSent } = open(async () => ({
+      ok: false,
+      reason: "request_waiting",
+      stations: [],
+      waitingId: "w1",
+    }));
+    await press();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open your request" }));
+    });
+    await vi.waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(onSent.mock.calls[0]?.[0]).toBe("w1");
+  });
+
   it("gives every refusal a different sentence, in both languages", async () => {
     const ar = (await import("../../../messages/ar.json")).default.details.refused;
     for (const words of [t.refused, ar]) {
-      expect(Object.keys(words).sort()).toEqual([...refusals, "checking"].sort());
+      const said = [...refusals, "checking", "checking_signed_in"];
+      expect(Object.keys(words).sort()).toEqual(said.sort());
     }
   });
 

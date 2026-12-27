@@ -51,8 +51,18 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
     if (first) refs.current[first]?.focus();
   }
 
+  /** Signed out: the account's name and phone go, unless they were changed. */
+  function leaveAccount(account: { name: string | null; phone: string | null }) {
+    setValues((now) => ({
+      ...now,
+      name: now.name === account.name ? "" : now.name,
+      phone: now.phone === account.phone ? "" : now.phone,
+    }));
+  }
+
   return {
     values,
+    leaveAccount,
     errors,
     /** For the field's `ref`, so that a mistake can take the keyboard there. */
     attach: (field: DetailsField) => (input: HTMLInputElement | null) => {

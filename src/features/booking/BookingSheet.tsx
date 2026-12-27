@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { StationId } from "@/features/map/geometry";
 import { formatDate } from "@/i18n/format";
 import { Button } from "@/ui/Button";
@@ -34,6 +34,8 @@ export interface BookingSheetProps extends DetailsInput {
   status?: "idle" | "submitting";
   /** A line above the Book button: a refused rule, a failed try. Read out when it appears. */
   message?: string | null;
+  /** What can be done about that line. */
+  offer?: ReactNode;
   /** The start times are still coming. */
   isLoading?: boolean;
   isOffline?: boolean;
@@ -71,6 +73,7 @@ export function BookingSheet(props: BookingSheetProps) {
           status={status}
           isLoading={isLoading}
           message={props.message ?? null}
+          offer={props.offer}
           isAllTaken={status === "idle" && !props.isUnsure && (times?.isAllTaken ?? false)}
           onBook={props.onBook}
         />

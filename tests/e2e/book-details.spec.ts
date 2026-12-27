@@ -143,3 +143,29 @@ test.describe("Google and back, with the local stand-in", { tag: "@auth-stand-in
     await expect(page.getByLabel(t.password)).toHaveValue("");
   });
 });
+
+test("a request sent signed in opens the header's sign-in from the booking sheet", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The sheet is the phone's");
+  await page.goto(`/en/dev/book?${picks}`);
+  await page.evaluate(() =>
+    sessionStorage.setItem(
+      "glitch.unanswered-booking",
+      JSON.stringify({
+        key: crypto.randomUUID(),
+        at: Date.now(),
+        choice: { stationIds: ["pc-01"], startsAt: "a", endsAt: "b", controllers: null },
+      }),
+    ),
+  );
+  await page.getByRole("button", { name: en.book.continue }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.locator("footer button").last().click();
+  const offer = sheet.getByRole("button", { name: en.details.signup.signInTitle });
+  await offer.click();
+  await expect(page.getByRole("dialog")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(offer).toBeFocused();
+});

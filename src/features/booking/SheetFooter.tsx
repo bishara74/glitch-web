@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { stations, type StationId } from "@/features/map/geometry";
 import type { ZonePrice } from "@/features/map/snapshot";
 import { countOf, leftToRight } from "@/i18n/format";
@@ -21,6 +22,8 @@ export interface SheetFooterProps {
   isLoading: boolean;
   /** Something the customer should know before pressing Book, such as a refusal. */
   message: string | null;
+  /** What can be done about it. */
+  offer?: ReactNode;
   /** No start of the day is free: the time controls already say so. */
   isAllTaken: boolean;
   onBook: () => void;
@@ -56,9 +59,12 @@ export function SheetFooter(props: SheetFooterProps) {
     <>
       {minutes !== null && !isLoading && <AsidePrice prices={prices} minutes={minutes} />}
       {/* Out of the flow while empty, so that it takes no room. It stays, so that it is heard. */}
-      <div role="status" className={line ? undefined : "sr-only"}>
+      <div role="status" className={line ? "grid justify-items-start gap-1" : "sr-only"}>
         {line ? (
-          <p className="type-note-strong">{line}</p>
+          <>
+            <p className="type-note-strong">{line}</p>
+            {!isOffline && props.offer}
+          </>
         ) : (
           // The button says it to the eye; this says it to a screen reader, once.
           status === "submitting" && <p>{t("submitting")}</p>

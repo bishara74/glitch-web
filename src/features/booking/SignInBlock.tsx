@@ -18,7 +18,7 @@ export interface SignInWays {
 interface SignInBlockProps extends SignInWays {
   signedIn: DetailsStart["signedIn"];
   /** Signs out; without it there is no "Not you?". */
-  onNotYou?: () => void;
+  onNotYou?: () => Promise<void> | void;
 }
 
 /** Where "Sign in" above Confirm takes the reader. */
@@ -40,6 +40,13 @@ export function SignInBlock(props: SignInBlockProps) {
   const close = () => setSheet((before) => before && { ...before, open: false });
   const google = useGoogleSignIn(() => show("browser"));
   const failed = useCallback(() => setCameBackFailed(true), []);
+  const [isLeaving, setLeaving] = useState(false);
+  async function notYou() {
+    if (isLeaving) return;
+    setLeaving(true);
+    await props.onNotYou?.();
+    setLeaving(false);
+  }
 
   if (signedIn) {
     return (
@@ -52,7 +59,7 @@ export function SignInBlock(props: SignInBlockProps) {
             <span aria-hidden="true" className="type-text text-ink-muted">
               ·
             </span>
-            <Button kind="quiet" onClick={props.onNotYou}>
+            <Button kind="quiet" busy={isLeaving} onClick={() => void notYou()}>
               {t("notYou")}
             </Button>
           </>

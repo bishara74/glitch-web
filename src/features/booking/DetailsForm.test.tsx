@@ -53,11 +53,13 @@ interface Given {
   answer?: DetailsResult | DetailsResult[];
   hold?: HoldResult;
   start?: Partial<DetailsStart>;
+  signOut?: DetailsActions["signOut"];
 }
 
-function open({ answer = { ok: true, id: "abc" }, hold = held, start }: Given = {}) {
+function open({ answer = { ok: true, id: "abc" }, hold = held, start, signOut }: Given = {}) {
   const answers = [answer].flat();
   const actions = {
+    signOut,
     open: vi.fn<DetailsActions["open"]>(async () => hold),
     close: vi.fn(async () => {}),
     find: vi.fn<DetailsActions["find"]>(async () => ({ status: "none" })),
@@ -85,7 +87,13 @@ function open({ answer = { ok: true, id: "abc" }, hold = held, start }: Given = 
     </NextIntlClientProvider>
   );
   const shown = render(view());
-  return { actions, onSent, onBack, unmount: shown.unmount, again: () => shown.rerender(view()) };
+  return {
+    actions,
+    onSent,
+    onBack,
+    unmount: shown.unmount,
+    again: (more?: Partial<DetailsStart>) => shown.rerender(view(more)),
+  };
 }
 
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -256,12 +264,30 @@ describe("the hold", () => {
       choice: { ...choice, stationIds: ["pc-01"] },
     });
     const { actions } = open();
-    actions.find.mockResolvedValue({ status: "unavailable" });
+    const signedOut = { status: "unavailable" as const, signIn: true };
+    actions.find.mockResolvedValue(signedOut);
     fill();
     await confirm();
-    expect(said()).toContain(t.refused.checking);
+    expect(said()).toContain(t.refused.checking_signed_in);
     expect(screen.getByRole("button", { name: words.signInTitle })).toBeTruthy();
     expect(actions.book).not.toHaveBeenCalled();
+  });
+
+  it("Not you?: signs out, keeps what was typed and drops what came from the account", async () => {
+    const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
+    const signOut = vi.fn(async () => ({ ok: true }));
+    const { again } = open({ start: { signedIn }, signOut });
+    await act(async () => {});
+    type(words.phone, "0599123456");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: words.notYou }));
+    });
+    again({ signedIn: null });
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(field(words.name).value).toBe("");
+    expect(field(words.phone).value).toBe("0599123456");
+    expect(screen.getByRole("button", { name: "Google" })).toBeTruthy();
+    expect(readDraft().name).toBe("");
   });
 
   it("is asked for again after signing in, and what was typed stays", async () => {

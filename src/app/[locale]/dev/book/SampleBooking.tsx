@@ -21,6 +21,8 @@ type SampleBookingProps = Omit<
 
 /** Nothing is held here, so there is nothing to let go. */
 const release = async () => {};
+/** An earlier request of this tab, sent signed in. */
+const signedOut = { status: "unavailable" as const, signIn: true };
 
 export function SampleBooking({ answer, named, ...view }: SampleBookingProps) {
   const router = useRouter();
@@ -33,11 +35,14 @@ export function SampleBooking({ answer, named, ...view }: SampleBookingProps) {
       book={async () =>
         answer === "sent" || answer === "found"
           ? { ok: true, id: "sample" }
-          : { ok: false, reason: answer, stations: named }
+          : {
+              ok: false,
+              reason: answer,
+              stations: named,
+              ...(answer === "request_waiting" && { waitingId: "sample" }),
+            }
       }
-      find={async () =>
-        answer === "found" ? { status: "found", id: "sample" } : { status: "unavailable" }
-      }
+      find={async () => (answer === "found" ? { status: "found", id: "sample" } : signedOut)}
       onNeedsDetails={(query, byLoad) => {
         const href = `/dev/book/signup?${query}`;
         if (byLoad) window.location.assign(getPathname({ href, locale }));

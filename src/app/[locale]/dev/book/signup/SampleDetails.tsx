@@ -13,6 +13,7 @@ type SampleDetailsProps = Omit<DetailsFormProps, "actions" | "onSent" | "onBack"
 };
 
 const nothing = () => new Promise<never>(() => {});
+const found = { status: "unavailable" as const, signIn: true };
 
 /** The details screen with no database: the address says what the server answers. */
 export function SampleDetails({ options, query, ...props }: SampleDetailsProps) {
@@ -26,7 +27,8 @@ export function SampleDetails({ options, query, ...props }: SampleDetailsProps) 
         ? { ok: false, reason: hold, stations: [], ...(hold === "request_waiting" && waiting) }
         : { ok: true, expiresAt: "2026-11-19T20:00:00Z" },
     close: async () => {},
-    find: async () => ({ status: "unavailable" }),
+    // An earlier request of this tab, sent signed in.
+    find: async () => found,
     book: async () => {
       if (answer === "slow") return nothing();
       if (answer === "sent") return { ok: true, id: "sample" };
@@ -40,7 +42,10 @@ export function SampleDetails({ options, query, ...props }: SampleDetailsProps) 
         ...(answer === "request_waiting" && waiting),
       };
     },
-    signOut: async () => router.replace(`/dev/book/signup?${query}`),
+    signOut: async () => {
+      router.replace(`/dev/book/signup?${query}`);
+      return { ok: true };
+    },
   };
   return (
     <DetailsScreen

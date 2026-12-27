@@ -8,7 +8,10 @@ import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } f
 export type { BookingChoice };
 type Failed = Extract<DetailsResult, { ok: false }>;
 /** `checking`: nothing was sent, because an earlier request may have arrived. */
-export type Refused = Failed | { ok: false; reason: "checking"; stations: Failed["stations"] };
+export type Refused =
+  | Failed
+  /** `signIn`: the earlier request was sent signed in, and only signing in finds it. */
+  | { ok: false; reason: "checking"; stations: Failed["stations"]; signIn?: true };
 export type Book = (input: CreateBookingInput) => Promise<DetailsResult>;
 export type Find = (idempotencyKey: string) => Promise<FindRequestResult>;
 
@@ -85,7 +88,8 @@ export function useBookingRequest(options: Options) {
       // The first call can still be on its way in, before the server knows of its key.
       const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
       if (earlier.status === "unavailable" || isTooSoon) {
-        return { ok: false, reason: "checking", stations: [] };
+        const signIn = "signIn" in earlier && earlier.signIn === true;
+        return { ok: false, reason: "checking", stations: [], ...(signIn && { signIn }) };
       }
       keep(null);
       if (earlier.status === "found") {

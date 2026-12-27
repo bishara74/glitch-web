@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import type { StationId } from "@/features/map/geometry";
 import type { MapFilter } from "@/features/map/looks";
 import type { MapSnapshot } from "@/features/map/snapshot";
@@ -33,6 +33,8 @@ interface BookAsideProps {
   states: StationStates;
   /** Something that just happened, read out when it appears. */
   notice: string | null;
+  /** What can be done about it. */
+  offer?: ReactNode;
   /** Controllers for each PS5, shared with the phone's booking sheet. */
   controllers: number;
   onControllers: (value: number) => void;
@@ -127,7 +129,10 @@ export function BookAside(props: BookAsideProps) {
         )}
         <div role="status">
           {notice ? (
-            <p className="type-note-strong pt-2">{notice}</p>
+            <div className="grid justify-items-start gap-1 pt-2">
+              <p className="type-note-strong">{notice}</p>
+              {props.offer}
+            </div>
           ) : (
             isSending && <p className="sr-only">{tDetails("submitting")}</p>
           )}

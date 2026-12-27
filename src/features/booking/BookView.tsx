@@ -18,6 +18,7 @@ import { BookMap } from "./BookMap";
 import { BookingSheet } from "./BookingSheet";
 import { DayButton } from "./DayButton";
 import { readControllers } from "./detailsAddress";
+import { RefusalOffer } from "./RefusalOffer";
 import { Legend } from "./Legend";
 import { useLeaveForRequest } from "./useLeaveForRequest";
 import { type Book, type Find, useBookingRequest } from "./useBookingRequest";
@@ -125,6 +126,12 @@ export function BookView(props: BookViewProps) {
   const isSending = request.isSending || leaving.isLeaving;
   const isHeld = request.isHeld || leaving.isLeaving;
   const line = useRefusalLine(request.refused);
+  const offer = line && (
+    <RefusalOffer
+      refused={request.refused}
+      onOpen={(id) => leaving.leave({ id, isEarlier: false })}
+    />
+  );
   const gone =
     taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") });
   const send = () => {
@@ -209,6 +216,7 @@ export function BookView(props: BookViewProps) {
           window={shown.window}
           states={states}
           notice={line ?? gone}
+          offer={offer}
           taken={isHeld ? lost : []}
           isSending={isSending}
           isOffline={isOffline}
@@ -255,6 +263,7 @@ export function BookView(props: BookViewProps) {
           isFrozen={leaving.isLeaving}
           isUnsure={request.isUnsure}
           message={line}
+          offer={offer}
           isOffline={isOffline}
         />
       )}

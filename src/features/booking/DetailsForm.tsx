@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Button, ButtonLink, IconButton } from "@/ui/Button";
+import { Button, IconButton } from "@/ui/Button";
 import { BackIcon } from "@/ui/icons";
 import { OfflineBar } from "@/ui/OfflineBar";
 import { useOffline } from "@/ui/useOffline";
@@ -10,6 +10,7 @@ import { ContactFields, PcLogin } from "./DetailsFields";
 import type { DetailsInput, DetailsResult, DetailsStart } from "./detailsTypes";
 import { draftKeys, dropDraft } from "./draft";
 import { keepHold, leaveForBack, released } from "./ownHold";
+import { RefusalOffer } from "./RefusalOffer";
 import { firstWayId, SignInBlock, type SignInWays } from "./SignInBlock";
 import { type Find, useBookingRequest } from "./useBookingRequest";
 import { type HoldActions, useDetailsHold } from "./useDetailsHold";
@@ -21,7 +22,8 @@ import { useRefusalLine } from "./useRefusalLine";
 export interface DetailsActions extends HoldActions {
   book: (input: DetailsInput) => Promise<DetailsResult>;
   find: Find;
-  signOut?: () => Promise<unknown>;
+  /** This browser only. */
+  signOut?: () => Promise<{ ok: boolean }>;
 }
 
 export interface DetailsFormProps {
@@ -83,6 +85,13 @@ export function DetailsForm(props: DetailsFormProps) {
     },
   });
 
+  /* What was typed stays; what came from the account goes with it. */
+  async function notYou() {
+    const account = start.signedIn;
+    const answer = await actions.signOut?.().catch(() => null);
+    if (answer?.ok && account) form.leaveAccount(account);
+  }
+
   async function back(taken: string[] = []) {
     leaveForBack({ sheet: true, taken, startsAt: choice.startsAt, endsAt: choice.endsAt });
     await actions.close().catch(() => {});
@@ -108,9 +117,6 @@ export function DetailsForm(props: DetailsFormProps) {
   }
 
   const isSending = request.isSending || leaving.isLeaving;
-  /* Too many without an account here; or a request sent signed in, which only that can find. */
-  const offersSignIn = refused?.reason === "address_full" || refused?.reason === "checking";
-  const waitingId = refused && "waitingId" in refused ? refused.waitingId : undefined;
 
   return (
     <form
@@ -133,7 +139,7 @@ export function DetailsForm(props: DetailsFormProps) {
         <SignInBlock
           {...props.signIn}
           signedIn={start.signedIn}
-          onNotYou={actions.signOut && (() => void actions.signOut?.())}
+          onNotYou={actions.signOut && !isSending ? notYou : undefined}
         />
       </div>
       <footer className="grid flex-none gap-3 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]">
@@ -143,19 +149,13 @@ export function DetailsForm(props: DetailsFormProps) {
           ) : (
             isSending && <p>{t("submitting")}</p>
           )}
-          {line && offersSignIn && !start.signedIn && (
-            <Button
-              kind="quiet"
+          {line && (
+            <RefusalOffer
+              refused={refused}
+              canSignIn={!start.signedIn}
               // Focus brings the block into view.
-              onClick={() => document.getElementById(firstWayId)?.focus()}
-            >
-              {tSignup("signInTitle")}
-            </Button>
-          )}
-          {line && waitingId && (
-            <ButtonLink kind="quiet" href={`/book/done/${waitingId}`}>
-              {tSignup("openWaiting")}
-            </ButtonLink>
+              onSignIn={() => document.getElementById(firstWayId)?.focus()}
+            />
           )}
         </div>
         {bookingEnabled ? (

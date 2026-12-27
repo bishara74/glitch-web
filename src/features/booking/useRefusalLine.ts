@@ -15,7 +15,8 @@ export function useRefusalLine(refused: Refused | null): string | null {
   const named = stations
     .filter(({ id }) => (refused.stations as string[]).includes(id))
     .map(({ label }) => leftToRight(label));
-  return t(reason, {
+  const signIn = "signIn" in refused && refused.signIn;
+  return t(signIn ? "checking_signed_in" : reason, {
     stations: named.join(locale === "ar" ? "، " : ", "),
     ...countOf(named.length),
   });

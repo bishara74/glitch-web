@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStor
 import { Link } from "@/i18n/navigation";
 import { AccountIcon } from "@/ui/icons";
 import { FailedSignIn } from "./FailedSignIn";
+import { openSignInEvent } from "./openSignIn";
 import { SignInSheet } from "./SignInSheet";
 import type { SignInCopy } from "./signInCopy";
 
@@ -33,6 +34,8 @@ export function SignInLauncher({
   );
   const [completed, setCompleted] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  /* Where the focus goes back to: the button here, or whoever asked for the sheet. */
+  const returnTo = useRef<HTMLElement>(null);
   const restoreAccountFocus = useRef(false);
   const accountLink = useRef<HTMLAnchorElement>(null);
   // The server-rendered button cannot open a dialog until React has attached its click handler.
@@ -41,6 +44,15 @@ export function SignInLauncher({
     setSheet((previous) => ({ open: true, failed, visit: (previous?.visit ?? 0) + 1 }));
   }, []);
   const failed = useCallback(() => show(true), [show]);
+  useEffect(() => {
+    if (signedIn) return;
+    function asked(event: Event) {
+      returnTo.current = (event as CustomEvent<HTMLElement>).detail;
+      show(false);
+    }
+    document.addEventListener(openSignInEvent, asked);
+    return () => document.removeEventListener(openSignInEvent, asked);
+  }, [signedIn, show]);
   function close() {
     setSheet((previous) => previous && { ...previous, open: false });
   }
@@ -93,7 +105,10 @@ export function SignInLauncher({
             className={`${className} press cursor-pointer`}
             aria-haspopup="dialog"
             aria-expanded={sheet?.open ?? false}
-            onClick={() => show(false)}
+            onClick={() => {
+              returnTo.current = null;
+              show(false);
+            }}
           >
             <AccountIcon className="lg:hidden" />
             <span className="sr-only lg:hidden">{account}</span>
