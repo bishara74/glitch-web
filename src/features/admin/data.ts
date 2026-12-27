@@ -16,7 +16,7 @@ import {
 
 const syncSchema = z.object({ live_at: timestamp.nullable() });
 const settingsSchema = z.object({ utc_offset_override_minutes: z.int().nullable() });
-type Client = Awaited<ReturnType<typeof userClient>>;
+export type Client = Awaited<ReturnType<typeof userClient>>;
 
 export async function readDevices(client: Client) {
   const [machines, consoles] = await Promise.all([
@@ -83,12 +83,15 @@ async function readHealth(client: Client) {
 export type StationsData = Awaited<ReturnType<typeof readStations>>;
 export type HealthData = Awaited<ReturnType<typeof readHealth>>;
 
-type AdminResult<T> =
+export type AdminResult<T> =
   | { status: "ready"; role: "staff" | "owner"; data: T }
   | { status: "denied"; signedIn: boolean }
   | { status: "unavailable" };
 
-async function readForStaff<T>(read: (client: Client) => Promise<T>): Promise<AdminResult<T>> {
+/** Runs `read` as the signed-in person, and only when they are staff or an owner. */
+export async function readForStaff<T>(
+  read: (client: Client) => Promise<T>,
+): Promise<AdminResult<T>> {
   try {
     const user = await currentUser();
     if (!user || (user.role !== "staff" && user.role !== "owner")) {

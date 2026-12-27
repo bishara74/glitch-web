@@ -4,7 +4,7 @@ import type { Day } from "@/lib/time";
 import { adminClient } from "@/server/db/admin";
 import type { BookingRow } from "./gg-booking";
 
-/** The row of `booking_sync_context` in 0008_sync.sql. */
+/** The row of `booking_sync_context` in 0010_booking_requests.sql. */
 export const bookingsContext = z
   .object({
     sync_enabled: z.boolean(),
@@ -26,6 +26,7 @@ export const bookingsContext = z
       .transform((date) => date as Day)
       .nullable(),
     outbox_waits: z.boolean(),
+    ended_requests: z.array(z.coerce.date()),
   })
   .transform((row) => ({
     syncEnabled: row.sync_enabled,
@@ -42,6 +43,8 @@ export const bookingsContext = z
     farNext: row.far_next,
     /** The outbox needs the calls more. */
     outboxWaits: row.outbox_waits,
+    /** When the requests begin whose time is up, and that end after a last look in ggLeap. */
+    endedRequests: row.ended_requests,
   }));
 export type BookingsContext = z.output<typeof bookingsContext>;
 

@@ -21,20 +21,11 @@ export function jobTime(
   return `${formatDate(dayOf(moment, clock), locale)} · ${formatTime(moment, clock)}`;
 }
 
-export async function AdminFrame({
-  active,
-  liveAt,
-  asOf,
-  utcOffsetMinutes,
-  children,
-}: {
-  active: "stations" | "health";
-  liveAt: string | null;
-  asOf: string;
-  utcOffsetMinutes: number | null;
-  children: ReactNode;
-}) {
-  const [t, locale] = await Promise.all([getTranslations("admin"), getLocale()]);
+type AdminPage = "requests" | "stations" | "health";
+
+/** The admin's menu, the page's heading and its content. */
+export async function AdminShell({ active, children }: { active: AdminPage; children: ReactNode }) {
+  const t = await getTranslations("admin");
   return (
     <div className="flex flex-col gap-4 py-4 lg:flex-row lg:gap-7">
       <AdminNav
@@ -42,26 +33,49 @@ export async function AdminFrame({
         labels={{
           menu: t("menu"),
           close: t("close"),
+          requests: t("requests"),
           stations: t("stations"),
           health: t("health"),
         }}
       />
-      <main className="grid min-w-0 flex-1 content-start gap-5">
-        <h1 className="type-display">{t(active)}</h1>
-        <AdminStatus
-          liveAt={liveAt}
-          asOf={asOf}
-          lastSync={t("lastSync", { time: jobTime(liveAt, locale, utcOffsetMinutes, t("never")) })}
-          labels={{
-            stale: t("stale"),
-            fresh: t("fresh"),
-            offline: t("offline"),
-            refresh: t("refresh"),
-          }}
-        />
+      <main className="grid min-w-0 flex-1 grid-cols-1 content-start gap-5">
+        <h1 className="type-display hyphens-auto break-words">{t(active)}</h1>
         {children}
       </main>
     </div>
+  );
+}
+
+/** A page of station data: the shell, and how old the live data is. */
+export async function AdminFrame({
+  active,
+  liveAt,
+  asOf,
+  utcOffsetMinutes,
+  children,
+}: {
+  active: AdminPage;
+  liveAt: string | null;
+  asOf: string;
+  utcOffsetMinutes: number | null;
+  children: ReactNode;
+}) {
+  const [t, locale] = await Promise.all([getTranslations("admin"), getLocale()]);
+  return (
+    <AdminShell active={active}>
+      <AdminStatus
+        liveAt={liveAt}
+        asOf={asOf}
+        lastSync={t("lastSync", { time: jobTime(liveAt, locale, utcOffsetMinutes, t("never")) })}
+        labels={{
+          stale: t("stale"),
+          fresh: t("fresh"),
+          offline: t("offline"),
+          refresh: t("refresh"),
+        }}
+      />
+      {children}
+    </AdminShell>
   );
 }
 
@@ -86,7 +100,7 @@ export async function AdminAccess({
   signedIn,
   unavailable = false,
 }: {
-  active: "stations" | "health";
+  active: AdminPage;
   signedIn?: boolean;
   unavailable?: boolean;
 }) {

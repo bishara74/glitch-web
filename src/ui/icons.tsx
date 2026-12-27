@@ -50,3 +50,37 @@ export function OfflineIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function PhoneIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 4h4l2 5-2.500 1.500a11 11 0 005 5L15 13l5 2v4h-3A13 13 0 014 7z" />
+    </Icon>
+  );
+}
+
+export function ClockIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3l9 9-9 9-9-9z" />
+      <path d="M12 8v4h3" />
+    </Icon>
+  );
+}
+
+export function AlertIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4l9 16H3z" />
+      <path d="M12 10v4M12 16v2" />
+    </Icon>
+  );
+}
+
+export function DoneIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12l5 5 9-10" />
+    </Icon>
+  );
+}

@@ -7,14 +7,14 @@ import { CutCard } from "@/ui/CutCard";
 import { Sheet } from "@/ui/Sheet";
 
 type Props = {
-  active: "stations" | "health";
-  labels: { menu: string; close: string; stations: string; health: string };
+  active: "requests" | "stations" | "health";
+  labels: { menu: string; close: string; requests: string; stations: string; health: string };
 };
 
 function Links({ active, labels, onNavigate }: Props & { onNavigate?: () => void }) {
   return (
     <nav aria-label={labels.menu} className="grid gap-1">
-      {(["stations", "health"] as const).map((page) => (
+      {(["requests", "stations", "health"] as const).map((page) => (
         <Link
           key={page}
           href={`/admin/${page}`}
