@@ -31,29 +31,33 @@ Go through this list before the site opens, and again after anyone changes a sig
 
 Keep this order. It makes sure that nobody can sign up before addresses are confirmed.
 
-1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off.
+1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off. Before the site first opens: if **Email** or **Phone** is on in the provider list, turn it off for now. The parts below say when to turn each one on.
 2. Press **Save changes**.
 3. Turn **Allow new users to sign up** on so new customers can use Google or receive an email code. Save changes.
 4. Open **Google**, turn **Enable Sign in with Google** on, and enter the Google client ID and secret. Save.
 
 Keep **Confirm email** on. The Google callback uses the confirmed address to identify owners on `OWNER_EMAILS`.
 
+Keep **Secure email change** on. Keep **Allow manual linking** off: staff rights depend on it.
+
 **Email codes**
 
 1. Configure custom SMTP with a verified sending domain. Supabase's default SMTP service sends only to project team addresses. Use the provider dashboard or the deployment secret store for credentials. [Supabase custom SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)
-2. In **Sign In / Providers**, enable **Email** and set OTP length to six digits and expiry to at most 600 seconds. Keep **Confirm email** on. In **Email Templates**, put `{{ .Token }}` in the **Magic link or OTP** and **Confirm sign up** templates so returning and new customers both receive a code. Remove sign-in links from both templates. [Supabase passwordless email setup](https://supabase.com/docs/guides/auth/auth-email-passwordless)
-3. In a staging environment, verify that the same confirmed address returns one account in either Google/email order, and that a password set before address confirmation cannot sign in after confirmed ownership is established. Confirm that the hosted project's authorization requires Google for staff data, including after a role change. [Supabase identity linking](https://supabase.com/docs/guides/auth/identities)
+2. Confirm that migration `0011_staff_google_only.sql` is applied before you enable email codes.
+3. In **Sign In / Providers**, enable **Email** and set OTP length to six digits and expiry to at most 600 seconds. Keep **Confirm email** on. In **Email Templates**, put `{{ .Token }}` in the **Magic link or OTP** and **Confirm sign up** templates so returning and new customers both receive a code. Remove sign-in links from both templates. [Supabase passwordless email setup](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+4. In a staging environment, verify that the same confirmed address returns one account in either Google/email order, and that a password set before address confirmation cannot sign in after confirmed ownership is established. [Supabase identity linking](https://supabase.com/docs/guides/auth/identities)
+5. On staging, sign in to a test owner account with its own Google account. To make one, put its address in staging's `OWNER_EMAILS`, deploy again and sign in once. The same rule covers staff and owners. Check that the staff pages open, and still open after more than an hour. Sign in to the same account with an email code and check that no staff page or staff data opens. Keep Google the only OAuth provider, and keep **Allow manual linking** off: staff rights depend on both.
 
 **WhatsApp codes**
 
 1. Keep `WHATSAPP_OTP_ENABLED=0` on the host while setting up Twilio. The site hides the WhatsApp option and refuses both WhatsApp actions with that setting.
 2. Configure a Twilio Verify Service with an approved WhatsApp sender and template. Set codes to six digits and leave SMS fallback off. [Twilio Verify WhatsApp setup](https://www.twilio.com/docs/verify/whatsapp)
 3. In Supabase **Sign In / Providers**, open **Phone**, turn **Confirm phone** on and select **Twilio Verify**. Enter the Twilio credentials and Verify Service SID in the dashboard. Keep Phone disabled while you prepare the abuse controls below. [Supabase phone sign-in setup](https://supabase.com/docs/guides/auth/phone-login)
-4. After the provider setup and abuse checks pass, set the server variable `WHATSAPP_OTP_ENABLED=1` for the intended deployment and redeploy. To withdraw the option, set the host variable back to `0`, redeploy and disable the Supabase Phone provider.
+4. After the provider setup and abuse checks pass, enable **Phone** in Supabase, set the server variable `WHATSAPP_OTP_ENABLED=1` for the intended deployment and redeploy. To withdraw the option, set the host variable back to `0`, redeploy and disable the Supabase Phone provider.
 
 **Limits and verification**
 
-- Configure the Supabase and Twilio Verify rate limits for expected traffic. Set the phone and email minimum resend intervals to 200 seconds, matching the sheet. The app also limits sends per recipient, visitor network and site. Verification has separate budgets per issued code, recipient and visitor together, recipient, visitor network and site. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+- Configure the Supabase and Twilio Verify rate limits for expected traffic. Set Supabase’s email minimum resend interval to 50 seconds and the phone interval to 200 seconds. The sheet waits 60 seconds for email and 200 seconds for WhatsApp. The email margin helps the next request reach the provider after the cooldown, since the sheet gives the same response for accepted and refused sends. The app also limits sends per recipient, visitor network and site. Verification has separate budgets per issued code, recipient and visitor together, recipient, visitor network and site. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
 - Create a Cloudflare Turnstile widget for the site domain. Add the site key and secret to the host as `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. In Supabase **Authentication → Bot and Abuse Protection**, enable CAPTCHA, select Turnstile and enter the widget secret. Verify a fresh challenge precedes each delivery request, including resends. [Supabase CAPTCHA integration](https://supabase.com/docs/guides/auth/auth-captcha)
 - In Supabase **Authentication → Rate Limits**, enable IP address forwarding. Set `SUPABASE_SECRET_KEY` to a current `sb_secret_` key in the deployment secret store. The app forwards the single visitor address from Vercel ingress in the server-only `Sb-Forwarded-For` header. Verify that Vercel provides that address in `x-vercel-forwarded-for`. [Supabase IP forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding)
 - For local browser tests, use the message-free stand-in with `SIGN_IN_STAND_IN=1`. Add `SIGN_IN_STAND_IN_WHATSAPP=1` to show WhatsApp.
@@ -82,6 +86,10 @@ If the site is already open, ask for help before you delete: the account may hol
 5. In the project's settings, open **Deployment Protection**. Keep **Vercel Authentication** on, with **Standard Protection**. Every old deployment keeps its own address and its old `OWNER_EMAILS`. This setting closes those addresses to strangers.
 
 **Last, sign in once on the site with a real Google account.** Our tests use a stand-in for Google, so this is the only check of that part.
+
+## Give someone the staff or owner role
+
+**Before you give someone the staff or owner role:** the account must have an email address, and the person must have signed in once with their own Google account at that same address. In Supabase, under **Authentication**, then **Users**, check that the account shows Google. If a staff member loses access, check their Google identities: each one must have the account's address. One with another address removes staff rights until it is deleted. Find out how it got there before you delete it.
 
 ## Take the owner role from someone
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { onRealStack } from "./testing/database";
+import { googleAmr, insertGoogleAccount, onRealStack } from "./testing/database";
 import { openLocalStack, type Driver } from "./testing/drivers";
 import { parseLocalApiUrl } from "./testing/local-address";
 
@@ -71,14 +71,14 @@ describe.skipIf(!onRealStack)("on a real Supabase stack", () => {
       const connection = await openLocalStack();
       connections.push(connection);
       await connection.query("begin");
-      const claims = JSON.stringify({ sub: id, role: "authenticated" });
+      const claims = JSON.stringify({ sub: id, role: "authenticated", amr: googleAmr });
       await connection.query("select set_config('request.jwt.claims', $1, true)", [claims]);
       await connection.query("set local role authenticated");
       return connection;
     }
 
     try {
-      await admin.query("insert into auth.users (id) values ($1), ($2)", [first, second]);
+      for (const id of [first, second]) await insertGoogleAccount(admin.query, id);
       await admin.query("update public.profiles set role = 'owner' where id in ($1, $2)", [
         first,
         second,

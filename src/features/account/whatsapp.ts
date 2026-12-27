@@ -9,31 +9,18 @@ import { adminClient } from "@/server/db/admin";
 import { fetchUntil, withDeadline } from "@/server/db/deadline";
 import { userClient } from "@/server/db/server";
 import type { Database } from "@/server/db/types.gen";
+import { normalizeCodeEmail, normalizeCodePhone, westernDigits } from "./codeRecipient";
 import { checkChallenge, issueChallenge } from "./otpChallenge";
 import { verifyCaptcha } from "./otpCaptcha";
 import { OTP_DEADLINE_MS, otpLimits, type OtpMethod } from "./otpLimits";
 import { recordVerifiedPhone } from "./verifiedPhone";
-
-const westernDigits = (text: string) =>
-  text.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15));
 
 const e164 = z.string().regex(/^\+[1-9]\d{6,14}$/);
 
 const phoneInput = z
   .string()
   .max(64)
-  .transform((text) => {
-    const phone = westernDigits(text).replace(/[\s()\p{Bidi_Control}-]/gu, "");
-    if (/^05\d{8}$/.test(phone)) {
-      // Jawwal and Ooredoo use 059 and 056. Other local 05 numbers use +972.
-      const country = /^05[69]/.test(phone) ? "+970" : "+972";
-      return country + phone.slice(1);
-    }
-    const international = phone.replace(/^00/, "+");
-    return international
-      .replace(/^\+?(970|972)0?(5\d{8})$/, "+$1$2")
-      .replace(/^\+972(5[69]\d{7})$/, "+970$1");
-  })
+  .transform(normalizeCodePhone)
   .pipe(e164)
   .refine((phone) => /^\+(970|972)5\d{8}$/.test(phone));
 
@@ -43,7 +30,7 @@ const codeInput = z
   .transform((text) => westernDigits(text.trim()))
   .pipe(z.string().regex(/^\d{6}$/));
 
-const emailInput = z.string().max(320).trim().toLowerCase().pipe(z.email().max(254));
+const emailInput = z.string().max(320).transform(normalizeCodeEmail).pipe(z.email().max(254));
 const captchaInput = z
   .string()
   .max(4096)
