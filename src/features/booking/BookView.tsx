@@ -34,7 +34,7 @@ export interface BookViewProps extends FeedState {
   /** Looks up a request that got no answer. */
   find: Find;
   /** Staff have the request: go to the page that says how it stands. */
-  onSent: (id: string, isEarlier: boolean) => void;
+  onSent: (id: string, isEarlier: boolean, byLoad: boolean) => void;
 }
 
 /**
@@ -57,7 +57,7 @@ export function BookView(props: BookViewProps) {
   const [first] = map.picked;
   const device = first === undefined ? map.device : deviceOf(first);
   const shown = device === "race" ? race : main;
-  const leaving = useLeaveForRequest(map.picked.length, props.onSent);
+  const leaving = useLeaveForRequest({ go: props.onSent, reset: sheet.close });
   const request = useBookingRequest({
     choice:
       shown.window && map.picked.length > 0
@@ -71,9 +71,8 @@ export function BookView(props: BookViewProps) {
     book: props.book,
     find: props.find,
     onSent: (id, isEarlier) => {
-      sheet.close();
-      // They are booked over now: left picked, the map would say somebody else took them.
-      map.drop(map.picked);
+      // Booked over now: coming back to them, the map would say somebody else took them.
+      map.forget();
       leaving.leave(id, isEarlier);
     },
   });
@@ -92,6 +91,9 @@ export function BookView(props: BookViewProps) {
           (id) => states[id].kind !== "free" || request.refusedStations.includes(id),
         )
       : [];
+  /* On its way, or arrived and the request's page not yet shown. */
+  const isSending = request.isSending || leaving.isLeaving;
+  const isHeld = request.isHeld || leaving.isLeaving;
   const line = useRefusalLine(request.refused);
   const gone =
     taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") });
@@ -105,6 +107,7 @@ export function BookView(props: BookViewProps) {
     void request.send();
   };
   const closeSheet = () => {
+    if (leaving.isLeaving) return;
     request.forget();
     sheet.close();
   };
@@ -123,7 +126,10 @@ export function BookView(props: BookViewProps) {
       <div className="-mx-(--margin)">
         <OfflineBar offline={isOffline}>{t("offline")}</OfflineBar>
       </div>
-      <div className="contents lg:flex lg:flex-wrap lg:items-start lg:gap-8 lg:pb-12">
+      <div
+        inert={leaving.isLeaving}
+        className="contents lg:flex lg:flex-wrap lg:items-start lg:gap-8 lg:pb-12"
+      >
         <div className="contents lg:flex lg:min-w-0 lg:flex-[999_1_560px] lg:flex-col lg:gap-4">
           <div className="contents lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-5">
             {heading}
@@ -168,13 +174,13 @@ export function BookView(props: BookViewProps) {
           snapshot={snapshot}
           now={now}
           filter={map}
-          picks={request.isHeld ? map.picked : picks}
+          picks={isHeld ? map.picked : picks}
           day={day}
           window={shown.window}
           states={states}
           notice={line ?? gone}
-          taken={request.isHeld ? lost : []}
-          isSending={request.isSending}
+          taken={isHeld ? lost : []}
+          isSending={isSending}
           isOffline={isOffline}
           controllers={controllers}
           onControllers={setControllers}
@@ -183,15 +189,17 @@ export function BookView(props: BookViewProps) {
           onBook={send}
         />
       </div>
-      <BookBar
-        {...summary}
-        stale={stale}
-        canContinue={picks.length > 0}
-        bookingEnabled={snapshot.rules.bookingEnabled}
-        onContinue={sheet.open}
-        continueRef={sheet.continueRef}
-        notice={gone}
-      />
+      <div inert={leaving.isLeaving} className="contents">
+        <BookBar
+          {...summary}
+          stale={stale}
+          canContinue={picks.length > 0}
+          bookingEnabled={snapshot.rules.bookingEnabled}
+          onContinue={sheet.open}
+          continueRef={sheet.continueRef}
+          notice={gone}
+        />
+      </div>
       {sheet.isUsed && (
         <BookingSheet
           open={sheet.isOpen}
@@ -213,7 +221,8 @@ export function BookView(props: BookViewProps) {
           controllers={controllers}
           onControllers={setControllers}
           onBook={send}
-          status={request.isSending ? "submitting" : "idle"}
+          status={isSending ? "submitting" : "idle"}
+          isFrozen={leaving.isLeaving}
           isUnsure={request.isUnsure}
           message={line}
           isOffline={isOffline}

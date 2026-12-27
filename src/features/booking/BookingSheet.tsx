@@ -39,6 +39,8 @@ export interface BookingSheetProps extends DetailsInput {
   isOffline?: boolean;
   /** Nobody knows whether the last press arrived: pressing again must stay possible. */
   isUnsure?: boolean;
+  /** The request has arrived and its page is coming: the sheet stays as it is. */
+  isFrozen?: boolean;
 }
 
 /** "Booking details" on a phone (docs/design/Main-phone.dc.html). */
@@ -57,6 +59,7 @@ export function BookingSheet(props: BookingSheetProps) {
       returnTo={props.returnTo}
       title={t("title")}
       closeLabel={t("changeStations")}
+      isFrozen={props.isFrozen}
       footer={
         <SheetFooter
           picks={picks}

@@ -57,7 +57,12 @@ export function SheetFooter(props: SheetFooterProps) {
       {minutes !== null && !isLoading && <AsidePrice prices={prices} minutes={minutes} />}
       {/* Out of the flow while empty, so that it takes no room. It stays, so that it is heard. */}
       <div role="status" className={line ? undefined : "sr-only"}>
-        {line && <p className="type-note-strong">{line}</p>}
+        {line ? (
+          <p className="type-note-strong">{line}</p>
+        ) : (
+          // The button says it to the eye; this says it to a screen reader, once.
+          status === "submitting" && <p>{t("submitting")}</p>
+        )}
       </div>
       {props.bookingEnabled ? (
         <Button

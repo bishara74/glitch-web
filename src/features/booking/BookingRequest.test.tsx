@@ -10,9 +10,12 @@ import type { CreateBookingResult } from "./createBookingTypes";
 import { night, snapshot } from "./testing";
 import type { Book, Find } from "./useBookingRequest";
 
+/* What Next.js takes the address to be. */
+const router = vi.hoisted(() => ({ search: "" }));
+
 /* The page's address is the window's, and the page draws again when it changes. */
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(useSyncExternalStore(listen, () => location.search)),
+  useSearchParams: () => new URLSearchParams(useSyncExternalStore(listen, () => router.search)),
 }));
 vi.mock("@/i18n/navigation", () => ({ Link: () => null, usePathname: () => "/book" }));
 
@@ -33,7 +36,11 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.spyOn(window.history, "replaceState").mockImplementation((...args) => {
-    replace(...args);
+    // As Next.js does it: a call with its own history state changes the address and nothing else.
+    const [data, unused, url] = args;
+    replace({ __NA: true }, unused, url);
+    if ((data as { __NA?: boolean } | null)?.__NA) return;
+    router.search = location.search;
     listeners.forEach((heard) => heard());
   });
 });
@@ -54,11 +61,17 @@ const answers = (reason: Reason, stations: string[] = []) =>
 const finds = (answer: Awaited<ReturnType<Find>>) => vi.fn<Find>(async () => answer);
 const none = finds({ status: "none" });
 
+/** Arrives at an address, as a page load does. */
+function arrive(url: string) {
+  replace(null, "", url);
+  router.search = location.search;
+}
+
 function open(
   book: Book,
   { onSent = vi.fn(), busy = [] as MapSnapshot["busy"], find = none as Find } = {},
 ) {
-  replace(null, "", "/book?d=pc&t=vip&s=20,21");
+  arrive("/book?d=pc&t=vip&s=20,21");
   const view = (taken: MapSnapshot["busy"]) => (
     <NextIntlClientProvider locale="en" messages={messages}>
       <BookView
@@ -108,7 +121,7 @@ describe("what Book is told", () => {
       endsAt: expect.stringMatching(/Z$/),
       controllers: null,
     });
-    expect(onSent).toHaveBeenCalledWith("abc", false);
+    expect(onSent).toHaveBeenCalledWith("abc", false, false);
     expect(location.search).not.toContain("s=");
   });
 
@@ -196,12 +209,17 @@ describe("the key of a choice", () => {
   });
 
   it("is new for a changed choice, and the old sentence goes", async () => {
+    const at = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at);
     const book = answers("unavailable");
     open(book);
     await press();
+    clock.mockReturnValue(at + 10_000);
     fireEvent.click(panel().querySelector("[aria-label='Longer']") as HTMLElement);
     expect(said()).toBe("");
     await press();
+    clock.mockRestore();
+    expect(book).toHaveBeenCalledTimes(2);
     expect(sentKey(book, 1)).not.toBe(sentKey(book, 0));
   });
 
@@ -228,6 +246,59 @@ describe("the key of a choice", () => {
   });
 });
 
+describe("from ok until the request's page shows", () => {
+  const inSheet = () => screen.getByRole("dialog");
+
+  it("holds the panel as it was, and nothing on it can be used", async () => {
+    const book = vi.fn<Book>(async () => ({ ok: true, id: "abc" }));
+    const { update, onSent } = open(book);
+    await press();
+    update(takenNow("pc-20"));
+    expect(bookButton().textContent).toBe(t.submitting);
+    expect(said()).toBe(t.submitting);
+    expect(panel().closest("[inert]")).not.toBeNull();
+    expect(document.querySelector(".floor-map")?.closest("[inert]")).not.toBeNull();
+    expect(screen.queryByText(/No stations yet|No longer free/)).toBeNull();
+    await press();
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(onSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the sheet open the same way, and Escape does nothing", async () => {
+    open(vi.fn<Book>(async () => ({ ok: true, id: "abc" })));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await act(
+      async () => void fireEvent.click(inSheet().querySelector("footer button") as HTMLElement),
+    );
+    expect(inSheet().querySelector("footer button")?.textContent).toBe(t.submitting);
+    expect(inSheet().querySelector("footer [role=status]")?.textContent).toBe(t.submitting);
+    expect(inSheet().querySelector(".sheet-body")?.hasAttribute("inert")).toBe(true);
+    expect(fireEvent.keyDown(inSheet(), { key: "Escape" })).toBe(false);
+    fireEvent(inSheet(), new Event("cancel", { cancelable: true }));
+    expect(inSheet().hasAttribute("open")).toBe(true);
+  });
+
+  it("loads the page from scratch when it has not opened after 10 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { onSent } = open(vi.fn<Book>(async () => ({ ok: true, id: "abc" })));
+    await press();
+    await act(() => vi.advanceTimersByTimeAsync(9_999));
+    expect(onSent).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(onSent).toHaveBeenLastCalledWith("abc", false, true);
+    vi.useRealTimers();
+  });
+
+  it("shows a fresh map when the browser brings the page back as it was", async () => {
+    open(vi.fn<Book>(async () => ({ ok: true, id: "abc" })));
+    await press();
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(panel().closest("[inert]")).toBeNull();
+  });
+});
+
 describe("an earlier request that got no answer", () => {
   const longer = () =>
     fireEvent.click(panel().querySelector("[aria-label='Longer']") as HTMLElement);
@@ -251,16 +322,34 @@ describe("an earlier request that got no answer", () => {
     await press();
     expect(find).toHaveBeenCalledWith(sentKey(book as ReturnType<typeof answers>, 0));
     expect(book).toHaveBeenCalledTimes(1);
-    expect(onSent).toHaveBeenCalledWith("first", true);
+    expect(onSent).toHaveBeenCalledWith("first", true, false);
     expect(kept()).toBeNull();
   });
 
-  it("none: sends the new choice with a key of its own", async () => {
-    const { book, onSent } = await unansweredThenChanged(none, { ok: true, id: "second" });
+  it("none, sooner than 10 seconds: it may still be on its way, so nothing is sent", async () => {
+    const at = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at);
+    const { book } = await unansweredThenChanged(none, { ok: true, id: "second" });
+    clock.mockReturnValue(at + 9_000);
+    await press();
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(said()).toBe(t.refused.checking);
+    clock.mockReturnValue(at + 10_000);
     await press();
     expect(book).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
+  });
+
+  it("none, later: sends the new choice with a key of its own", async () => {
+    const at = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at);
+    const { book, onSent } = await unansweredThenChanged(none, { ok: true, id: "second" });
+    clock.mockReturnValue(at + 10_000);
+    await press();
+    clock.mockRestore();
+    expect(book).toHaveBeenCalledTimes(2);
     expect(book.mock.calls[1]?.[0].idempotencyKey).not.toBe(book.mock.calls[0]?.[0].idempotencyKey);
-    expect(onSent).toHaveBeenCalledWith("second", false);
+    expect(onSent).toHaveBeenCalledWith("second", false, false);
     expect(kept()).toBeNull();
   });
 
@@ -271,7 +360,10 @@ describe("an earlier request that got no answer", () => {
       if (how === "unavailable") find.mockResolvedValueOnce({ status: "unavailable" });
       else find.mockRejectedValueOnce(new TypeError("Failed to fetch"));
       find.mockResolvedValue({ status: "none" });
+      const at = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(at);
       const { book } = await unansweredThenChanged(find, { ok: true, id: "second" });
+      clock.mockReturnValue(at + 10_000);
       await press();
       expect(book).toHaveBeenCalledTimes(1);
       expect(said()).toBe(t.refused.checking);
@@ -283,13 +375,19 @@ describe("an earlier request that got no answer", () => {
   );
 
   it("A, B, A: the first choice keeps its key", async () => {
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
     const book = answers("unavailable");
     open(book);
     await press();
     longer();
+    now += 10_000;
     await press();
     shorter();
+    now += 10_000;
     await press();
+    clock.mockRestore();
+    expect(book).toHaveBeenCalledTimes(3);
     expect(sentKey(book, 1)).not.toBe(sentKey(book, 0));
     expect(sentKey(book, 2)).toBe(sentKey(book, 0));
   });
@@ -301,6 +399,7 @@ describe("an earlier request that got no answer", () => {
     expect(Object.keys(window.sessionStorage)).toEqual(["glitch.unanswered-booking"]);
     expect(JSON.parse(kept() ?? "")).toEqual({
       key: sentKey(before, 0),
+      at: expect.any(Number),
       choice: {
         stationIds: ["pc-20", "pc-21"],
         startsAt: expect.any(String),
@@ -323,7 +422,7 @@ describe("an earlier request that got no answer", () => {
     await press();
     expect(find).toHaveBeenCalledWith(sentKey(before, 0));
     expect(other).not.toHaveBeenCalled();
-    expect(onSent).toHaveBeenCalledWith("first", true);
+    expect(onSent).toHaveBeenCalledWith("first", true, false);
   });
 
   it("stays unanswered when a second try is met signed out", async () => {
@@ -337,7 +436,7 @@ describe("an earlier request that got no answer", () => {
 });
 
 it("in the sheet, calls nothing taken once the day has no start left", () => {
-  replace(null, "", "/book?d=pc&t=vip&s=20,21&day=2026-11-19");
+  arrive("/book?d=pc&t=vip&s=20,21&day=2026-11-19");
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <BookView

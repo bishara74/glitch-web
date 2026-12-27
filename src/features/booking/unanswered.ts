@@ -6,6 +6,8 @@ export type BookingChoice = Omit<CreateBookingInput, "idempotencyKey">;
 /** A request nobody has answered for yet. This, and nothing else, is kept in the tab's storage. */
 const schema = z.object({
   key: z.uuid(),
+  /** When the press that got no answer was made. */
+  at: z.number(),
   choice: z.object({
     stationIds: z.array(z.string()),
     startsAt: z.string(),

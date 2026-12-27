@@ -13,6 +13,8 @@ interface FrameProps {
   closeLabel: string;
   footer: ReactNode;
   children: ReactNode;
+  /** Nothing above the footer can be used, and Escape does nothing. */
+  isFrozen?: boolean;
 }
 
 /* The attribute, which React does not write for autoFocus. Without it Chrome gives the focus of an
@@ -29,10 +31,20 @@ export function BookingSheetFrame(props: FrameProps) {
   const modal = useModal(open, onClose, returnTo);
   useKeyboardRoom(modal.ref, open);
   return (
-    <dialog {...modal} aria-labelledby={titleId} data-surface="" className="sheet h-[41.25rem]">
+    <dialog
+      {...modal}
+      onKeyDown={(event) => {
+        // A modal dialog is out of reach of `inert` above it, and a second Escape would close it.
+        if (props.isFrozen && event.key === "Escape") event.preventDefault();
+        modal.onKeyDown(event);
+      }}
+      aria-labelledby={titleId}
+      data-surface=""
+      className="sheet h-[41.25rem]"
+    >
       <div className="flex h-full max-h-[inherit] flex-col overflow-y-auto bg-surface text-ink">
         <span aria-hidden="true" className="mt-2.5 mb-1.5 h-1 w-10 flex-none self-center bg-line" />
-        <div className="sheet-body grid-cols-1 content-start">
+        <div inert={props.isFrozen} className="sheet-body grid-cols-1 content-start">
           <header className="flex flex-wrap items-center justify-between gap-x-3">
             <h2 id={titleId} className="type-sheet-title">
               {title}

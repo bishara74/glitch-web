@@ -15,6 +15,9 @@ export type Refused = Failed | { ok: false; reason: "checking"; stations: Failed
 export type Book = (input: CreateBookingInput) => Promise<CreateBookingResult>;
 export type Find = (idempotencyKey: string) => Promise<FindRequestResult>;
 
+/** A call that far back is no longer on its way in, so "there is none" can be believed. */
+const settledAfter = 10_000;
+
 /** The refusals that are about particular stations: those then show as taken. */
 const aboutStations: Refused["reason"][] = [
   "station_taken",
@@ -68,7 +71,11 @@ export function useBookingRequest({ choice, book, find, onSent }: Options) {
     const isRetry = held !== null && signatureOf(held.choice) === signature;
     if (held && !isRetry) {
       const earlier = await settle(held.key);
-      if (earlier.status === "unavailable") return { ok: false, reason: "checking", stations: [] };
+      // The first call can still be on its way in, before the server knows of its key.
+      const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
+      if (earlier.status === "unavailable" || isTooSoon) {
+        return { ok: false, reason: "checking", stations: [] };
+      }
       keep(null);
       if (earlier.status === "found") {
         keys.current.clear();
@@ -78,7 +85,7 @@ export function useBookingRequest({ choice, book, find, onSent }: Options) {
     }
     const key = (isRetry ? held.key : keys.current.get(signature)) ?? crypto.randomUUID();
     keys.current.set(signature, key);
-    keep({ key, choice: wanted });
+    keep({ key, at: Date.now(), choice: wanted });
     let result: CreateBookingResult;
     try {
       result = await book({ ...wanted, idempotencyKey: key });

@@ -125,7 +125,13 @@ export function BookAside(props: BookAsideProps) {
             {isSending ? tDetails("submitting") : label}
           </Button>
         )}
-        <div role="status">{notice && <p className="type-note-strong pt-2">{notice}</p>}</div>
+        <div role="status">
+          {notice ? (
+            <p className="type-note-strong pt-2">{notice}</p>
+          ) : (
+            isSending && <p className="sr-only">{tDetails("submitting")}</p>
+          )}
+        </div>
       </div>
     </CutCard>
   );

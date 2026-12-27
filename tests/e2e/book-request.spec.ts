@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import ar from "../../messages/ar.json";
 import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
@@ -113,6 +113,7 @@ const leaveUnanswered = (page: Page) =>
   page.addInitScript(() => {
     const request = {
       key: "00000000-0000-4000-8000-000000000002",
+      at: 0,
       choice: { stationIds: ["pc-25"], startsAt: "", endsAt: "", controllers: null },
     };
     window.sessionStorage.setItem("glitch.unanswered-booking", JSON.stringify(request));
@@ -145,6 +146,91 @@ for (const [locale, messages] of [
     }
   });
 }
+
+/** Every fetch of the next page's content, which the router makes before it changes the page. */
+const onTheWay = (page: Page, handle: (route: Route) => Promise<void>) =>
+  page.route("**/dev/book/done**", (route) =>
+    route.request().resourceType() === "document" ? route.fallback() : handle(route),
+  );
+
+const later = (ms: number) => (route: Route) =>
+  new Promise<void>((done) => setTimeout(done, ms)).then(() => route.continue());
+
+test.describe("from ok until the request's page shows", () => {
+  const t = en.details;
+
+  async function book(page: Page, isMobile: boolean) {
+    await page.goto("/en/dev/book?desk=1&d=pc&t=vip&s=20&answer=sent");
+    if (isMobile) {
+      await page.getByRole("button", { name: en.book.continue, exact: true }).click();
+    }
+    await page
+      .getByRole("button", { name: isMobile ? t.bookStation : t.bookOneStation, exact: true })
+      .click();
+  }
+
+  const arrived = (page: Page) =>
+    expect(page.getByRole("heading", { level: 1 })).toHaveText(en.requestPage.waitingTitle, {
+      timeout: 20_000,
+    });
+
+  test("a slow change: nothing moves, and Back finds a fresh map", async ({ page, isMobile }) => {
+    await onTheWay(page, later(5000));
+    await book(page, isMobile);
+    const sending = page.getByRole("button", { name: t.submitting });
+    await expect(sending).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: t.submitting })).toHaveCount(1);
+    const address = page.url();
+    // Where the pointer goes: a station on the map, the sheet's own controls, beside the sheet.
+    const station = page.locator(".floor-map button").first();
+    const box = await station.boundingBox();
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.click(5, 120);
+    // Where the keyboard goes.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    const inBooking = () =>
+      page.evaluate(() =>
+        Boolean(document.activeElement?.closest(".floor-map, aside, .sheet-body")),
+      );
+    for (let step = 0; step < 12; step++) {
+      await page.keyboard.press("Tab");
+      expect(await inBooking()).toBe(false);
+    }
+    // On a phone the keyboard is kept in the sheet, on its busy button; a desktop's goes on to the
+    // header, whose links are not part of the booking.
+    if (isMobile) await page.keyboard.press("Enter");
+    await expect(sending).toBeVisible();
+    expect(page.url()).toBe(address);
+    await arrived(page);
+
+    await page.goBack();
+    await expect(page.locator(".floor-map")).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(sending).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("s")).toBeNull();
+    await expect(page.locator("[inert]")).toHaveCount(0);
+    await expect(page.getByText(/No longer free|Someone just took/)).toHaveCount(0);
+  });
+
+  test("a change that takes too long is made by loading the page", async ({ page, isMobile }) => {
+    await onTheWay(page, later(60_000));
+    await book(page, isMobile);
+    const loaded = page.waitForRequest(
+      (request) => request.resourceType() === "document" && request.url().includes("/done"),
+      { timeout: 15_000 },
+    );
+    await loaded;
+    await arrived(page);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("a failed change still arrives", async ({ page, isMobile }) => {
+    await onTheWay(page, (route) => route.abort());
+    await book(page, isMobile);
+    await arrived(page);
+  });
+});
 
 const supabase = { tag: "@supabase" };
 
