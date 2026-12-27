@@ -108,6 +108,8 @@ export function DetailsForm(props: DetailsFormProps) {
   }
 
   const isSending = request.isSending || leaving.isLeaving;
+  /* Too many without an account here; or a request sent signed in, which only that can find. */
+  const offersSignIn = refused?.reason === "address_full" || refused?.reason === "checking";
   const waitingId = refused && "waitingId" in refused ? refused.waitingId : undefined;
 
   return (
@@ -141,7 +143,7 @@ export function DetailsForm(props: DetailsFormProps) {
           ) : (
             isSending && <p>{t("submitting")}</p>
           )}
-          {line && refused?.reason === "address_full" && !start.signedIn && (
+          {line && offersSignIn && !start.signedIn && (
             <Button
               kind="quiet"
               // Focus brings the block into view.

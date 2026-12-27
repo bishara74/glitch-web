@@ -8,6 +8,7 @@ import { type DetailsActions, DetailsForm, type DetailsFormProps } from "./Detai
 import type { DetailsResult, DetailsStart, HoldResult } from "./detailsTypes";
 import { readDraft } from "./draft";
 import { takeBack } from "./ownHold";
+import { keepUnanswered } from "./unanswered";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/i18n/navigation", () => ({
@@ -238,6 +239,29 @@ describe("the hold", () => {
     expect(field(words.name)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: words.signInTitle }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Google" }));
+  });
+
+  it("cookies_needed on opening: says so above Confirm and keeps the form", async () => {
+    open({ hold: { ok: false, reason: "cookies_needed" as "unavailable", stations: [] } });
+    await act(async () => {});
+    expect(said()).toContain(t.refused["cookies_needed"]);
+    expect(field(words.name)).toBeTruthy();
+    expect(screen.getByRole("button", { name: words.confirm })).toBeTruthy();
+  });
+
+  it("a request sent signed in: a signed-out customer is offered the sign-in", async () => {
+    keepUnanswered({
+      key: crypto.randomUUID(),
+      at: Date.now(),
+      choice: { ...choice, stationIds: ["pc-01"] },
+    });
+    const { actions } = open();
+    actions.find.mockResolvedValue({ status: "unavailable" });
+    fill();
+    await confirm();
+    expect(said()).toContain(t.refused.checking);
+    expect(screen.getByRole("button", { name: words.signInTitle })).toBeTruthy();
+    expect(actions.book).not.toHaveBeenCalled();
   });
 
   it("is asked for again after signing in, and what was typed stays", async () => {

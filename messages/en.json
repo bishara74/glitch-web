@@ -180,7 +180,7 @@
       "too_many_requests": "That's a lot of tries. Wait a few minutes, then try again.",
       "invalid": "We couldn't read this booking. Refresh the page and try again.",
       "unavailable": "We don't know if your request arrived. Press again, it's safe.",
-      "checking": "We're still checking your earlier request. Press again in a moment.",
+      "checking": "We're still checking your earlier request. If you were signed in when you sent it, sign in to see what became of it. If not, press again in a moment.",
       "request_waiting": "You already have a request waiting for an answer. You can send another once staff answer it.",
       "address_full": "A lot is being booked from this internet connection right now. Sign in, or ask at the counter.",
       "cookies_needed": "This browser blocks cookies, so we couldn't open your request again for you. Allow them and press again, or ask at the counter."
