@@ -54,9 +54,10 @@ const view = (shown: MapSnapshot, isOffline = false) => (
       staleMinutes={0}
       isOffline={isOffline}
       heading={null}
-      book={async () => ({ ok: false, reason: "sign_in_needed", stations: [] })}
+      book={async () => ({ ok: false, reason: "too_many_requests", stations: [] })}
       find={async () => ({ status: "none" })}
       onSent={() => {}}
+      onNeedsDetails={() => {}}
     />
   </NextIntlClientProvider>
 );
@@ -151,12 +152,12 @@ describe("the booking sheet", () => {
     expect(document.activeElement?.getAttribute("role")).toBe("option");
   });
 
-  it("says that online booking opens soon, until it is closed", async () => {
+  it("says why a press was refused, until it is closed", async () => {
     await openSheet("?d=pc&t=vip&s=20");
     await act(
       async () => void fireEvent.click(inSheet().getByRole("button", { name: t.bookStation })),
     );
-    expect(inSheet().getByRole("status").textContent).toBe(messages.book.opensSoon);
+    expect(inSheet().getByRole("status").textContent).toBe(t.refused.too_many_requests);
     fireEvent.click(inSheet().getByRole("button", { name: t.changeStations }));
     await act(async () => fireEvent.click(button(messages.book.continue)));
     expect(inSheet().getByRole("status").textContent).toBe("");

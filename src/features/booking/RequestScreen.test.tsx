@@ -49,6 +49,8 @@ const titles: Record<Shown, string> = {
   notime: t.waitingTitle,
   checking: t.waitingTitle,
   confirmed: t.confirmedTitle,
+  preparing: t.confirmedTitle,
+  atcounter: t.confirmedTitle,
   racing: t.confirmedTitle,
   refused: t.refusedTitle,
   expired: t.expiredTitle,
@@ -65,7 +67,7 @@ describe("how a request stands", () => {
     render(view(sampleAnswer(state as Shown)));
     expect(title()).toBe(expected);
     const isAmber = chips().some((chip) => chip.className.includes("bg-amber"));
-    expect(isAmber).toBe(state === "confirmed" || state === "racing");
+    expect(isAmber).toBe(["confirmed", "preparing", "atcounter", "racing"].includes(state));
   });
 
   it("waiting: says it is not booked, with the code and until when the seats are kept", () => {

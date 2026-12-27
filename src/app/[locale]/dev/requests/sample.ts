@@ -46,6 +46,9 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
   ): BookingRequest => ({
     id: ids[index] ?? "",
     phoneVerified: true,
+    pausedUntil: null,
+    customerLocale: "ar",
+    whatsappOptIn: true,
     controllers: null,
     requestedAt: at(left - 30),
     expiresAt: at(left),
@@ -100,6 +103,10 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
     rest: Pick<DecidedRequest, "code" | "customerName" | "outcome"> & Partial<DecidedRequest>,
   ): DecidedRequest => ({
     id: `00000000-0000-4000-8000-00000000001${n}`,
+    customerPhone: "+970599123456",
+    customerLocale: "ar",
+    whatsappOptIn: true,
+    login: null,
     stationLabels: ["12"],
     refusalReason: null,
     decidedBy: null,

@@ -1,7 +1,5 @@
 import type { SignInCopy } from "./signInCopy";
 
-type Translate = (key: string, values?: Record<string, string>) => string;
-
 const keys = [
   "welcome",
   "close",
@@ -39,6 +37,9 @@ const keys = [
   "browserChoose",
   "browserCopy",
 ] as const satisfies readonly (keyof SignInCopy)[];
+
+type Key = (typeof keys)[number] | "resendCountdown";
+type Translate = (key: Key, values?: { seconds: string }) => string;
 
 /** The sign-in sheet's words, from the `signIn` messages. */
 export function signInCopy(t: Translate): SignInCopy {

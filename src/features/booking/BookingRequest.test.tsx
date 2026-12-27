@@ -69,7 +69,12 @@ function arrive(url: string) {
 
 function open(
   book: Book,
-  { onSent = vi.fn(), busy = [] as MapSnapshot["busy"], find = none as Find } = {},
+  {
+    onSent = vi.fn(),
+    onNeedsDetails = vi.fn(),
+    busy = [] as MapSnapshot["busy"],
+    find = none as Find,
+  } = {},
 ) {
   arrive("/book?d=pc&t=vip&s=20,21");
   const view = (taken: MapSnapshot["busy"]) => (
@@ -84,6 +89,7 @@ function open(
         book={book}
         find={find}
         onSent={onSent}
+        onNeedsDetails={onNeedsDetails}
       />
     </NextIntlClientProvider>
   );
@@ -147,11 +153,18 @@ describe("what Book is told", () => {
   });
 
   it.each(["sign_in_needed", "details_needed"] as const)(
-    "%s: says that booking opens soon",
+    "%s: goes to the details screen with the same choice",
     async (reason) => {
-      open(answers(reason));
+      const onNeedsDetails = vi.fn();
+      open(answers(reason), { onNeedsDetails });
       await press();
-      expect(said()).toBe(messages.book.opensSoon);
+      expect(said()).toBe(t.submitting);
+      const [query] = onNeedsDetails.mock.calls[0] ?? [];
+      const wanted = new URLSearchParams(query);
+      expect(wanted.get("s")).toBe("20,21");
+      expect(wanted.get("c")).toBe("2");
+      expect(wanted.get("at")).toBe("20:00");
+      expect(wanted.get("len")).toBe("60");
     },
   );
 
@@ -449,6 +462,7 @@ it("in the sheet, calls nothing taken once the day has no start left", () => {
         book={answers("unavailable")}
         find={none}
         onSent={() => {}}
+        onNeedsDetails={() => {}}
       />
     </NextIntlClientProvider>,
   );

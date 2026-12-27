@@ -117,7 +117,7 @@ export function DetailsForm(props: DetailsFormProps) {
       onSubmit={submit}
       noValidate
       inert={leaving.isLeaving}
-      className="details-panel cut-lg cut-edge cut-edge-faint flex h-dvh flex-col overflow-y-auto"
+      className="details-panel cut-lg cut-edge cut-edge-faint flex flex-col overflow-y-auto"
     >
       <header className="flex h-14 flex-none items-center px-2 pt-3">
         <IconButton plain label={tSignup("back")} icon={<BackIcon />} onClick={() => void back()} />

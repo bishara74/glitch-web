@@ -13,7 +13,7 @@ export function useRefusalLine(refused: Refused | null): string | null {
   if (reason === "invalid_details") return null;
   if (reason === "sign_in_needed" || reason === "details_needed") return null;
   const named = stations
-    .filter(({ id }) => refused.stations.includes(id))
+    .filter(({ id }) => (refused.stations as string[]).includes(id))
     .map(({ label }) => leftToRight(label));
   return t(reason, {
     stations: named.join(locale === "ar" ? "، " : ", "),

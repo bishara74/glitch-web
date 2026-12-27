@@ -25,7 +25,7 @@ export function readDetailsChoice(
   const { picked } = readMapState(query, snapshot.rules.maxStations);
   const [first] = picked;
   if (first === undefined) return null;
-  const device = deviceOf(first);
+  const device = deviceOf(first) ?? "pc";
   const context = { now, schedule: snapshot.schedule, rules: rulesFor(snapshot.rules, device) };
   const day = readDay(query.get("day"), listedDays(context), unnamedDay(context));
   const [at, len] = [query.get("at"), query.get("len")];

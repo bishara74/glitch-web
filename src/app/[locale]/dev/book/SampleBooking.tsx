@@ -8,7 +8,10 @@ import { getPathname, useRouter } from "@/i18n/navigation";
 
 export type SampleAnswer = Extract<CreateBookingResult, { ok: false }>["reason"] | "sent" | "found";
 
-type SampleBookingProps = Omit<ComponentProps<typeof BookView>, "book" | "find" | "onSent"> & {
+type SampleBookingProps = Omit<
+  ComponentProps<typeof BookView>,
+  "book" | "find" | "onSent" | "onNeedsDetails"
+> & {
   /** What pressing Book answers here, where nothing is sent anywhere. */
   answer: SampleAnswer;
   /** The stations the answer names. */
@@ -29,6 +32,11 @@ export function SampleBooking({ answer, named, ...view }: SampleBookingProps) {
       find={async () =>
         answer === "found" ? { status: "found", id: "sample" } : { status: "unavailable" }
       }
+      onNeedsDetails={(query, byLoad) => {
+        const href = `/dev/book/signup?${query}`;
+        if (byLoad) window.location.assign(getPathname({ href, locale }));
+        else router.push(href);
+      }}
       onSent={(_id, isEarlier, byLoad) => {
         const href = `/dev/book/done?state=waiting${isEarlier ? "&earlier=1" : ""}`;
         if (byLoad) window.location.assign(getPathname({ href, locale }));

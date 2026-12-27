@@ -92,6 +92,19 @@ export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSu
           </p>
         </div>
       )}
+      {state === "confirmed" && request.login && (
+        <p className="type-body">
+          {request.login.state === "ready"
+            ? t.rich("loginReady", {
+                name: () => (
+                  <bdi dir="ltr" className="type-subheading wrap-anywhere">
+                    {request.login?.username}
+                  </bdi>
+                ),
+              })
+            : t(request.login.state === "preparing" ? "loginPreparing" : "loginCounter")}
+        </p>
+      )}
       {state === "confirmed" && payment && (
         <ul className="type-body">
           <li className="flex items-start gap-2.5">

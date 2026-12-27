@@ -121,7 +121,6 @@
     "nothingFreeTime": "Nothing free at this time. Try another time",
     "noTimes": "Nothing left to book on this day. Try another day.",
     "off": "Online booking is off right now. Talk to us at the counter.",
-    "opensSoon": "Online booking opens soon. Until then, book at the counter.",
     "taken": "No longer free, so removed from your picks: {stations}"
   },
   "details": {
@@ -181,7 +180,37 @@
       "too_many_requests": "That's a lot of tries. Wait a few minutes, then try again.",
       "invalid": "We couldn't read this booking. Refresh the page and try again.",
       "unavailable": "We don't know if your request arrived. Press again, it's safe.",
-      "checking": "We're still checking your earlier request. Press again in a moment."
+      "checking": "We're still checking your earlier request. Press again in a moment.",
+      "request_waiting": "You already have a request waiting for an answer. You can send another once staff answer it.",
+      "address_full": "Many people are booking from this internet connection right now. Sign in, or ask at the counter."
+    },
+    "signup": {
+      "title": "One last step.",
+      "lead": "Your first booking with us. Just your name and number, and next time booking takes a minute.",
+      "name": "Full name",
+      "namePlaceholder": "e.g. Rami Khoury",
+      "nameError": "Enter your name.",
+      "phone": "Mobile number",
+      "phoneError": "Enter a valid mobile number, e.g. 0599123456.",
+      "whatsapp": "Send me the confirmation and reminder on WhatsApp",
+      "pcTitle": "Your GLITCH PC login",
+      "pcLead": "You'll type these on the PC at the center to start playing.",
+      "username": "Username",
+      "usernameError": "Use 3 to 20 English letters, numbers, dots or underscores.",
+      "password": "PC password",
+      "passwordHint": "6 characters or more",
+      "passwordError": "The password needs 6 characters or more.",
+      "confirm": "Confirm booking",
+      "back": "Back",
+      "signInTitle": "Sign in",
+      "optional": "(optional)",
+      "signInLeadWhatsapp": "We send a code to your number on WhatsApp, then you can see your bookings and coins on any device.",
+      "signInLeadEmail": "We send a code to your email, then you can see your bookings and coins on any device.",
+      "emailCode": "Email code",
+      "waCode": "WhatsApp code",
+      "notYou": "Not you?",
+      "openWaiting": "Open your request",
+      "loading": "Getting the form ready"
     }
   },
   "checkout": {
@@ -432,7 +461,7 @@
     "overTitle": "This booking is over.",
     "overLead": "Its time has passed.",
     "notFoundTitle": "We can't find this booking.",
-    "notFoundLead": "Check that you're signed in with the account you booked with.",
+    "notFoundLead": "Check that you're using the browser you booked from, or the account you booked with.",
     "signedOutTitle": "Sign in to see your booking.",
     "signedOutLead": "Use the account button at the top of the page.",
     "unavailableTitle": "We couldn't get your booking.",
@@ -445,6 +474,9 @@
     "floorGround": "ground floor",
     "floorFirst": "first floor",
     "fromTo": "{start} to {end}",
-    "earlier": "Your earlier request did arrive, so the new one wasn't sent."
+    "earlier": "Your earlier request did arrive, so the new one wasn't sent.",
+    "loginReady": "Your PC login is ready: <name></name>",
+    "loginPreparing": "We're setting up your PC login.",
+    "loginCounter": "For your PC login, tell the counter."
   }
 }
