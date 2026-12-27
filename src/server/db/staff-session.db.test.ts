@@ -316,3 +316,100 @@ it("the part that reads the token is closed to everybody", async () => {
     expect(await reach(actor, "select private.is_own_google_session()")).toBe(refused);
   }
 });
+
+it("the part that reads the account is closed to everybody", async () => {
+  for (const actor of ["anonymous", "server", customer, staff, owner] as const) {
+    const sql = "select private.has_own_google_account($1)";
+    expect(await reach(actor, sql, [customer.id])).toBe(refused);
+  }
+});
+
+// Staff and owner are given only to an account that `is_staff()` and `is_owner()` would accept.
+describe("giving a role", () => {
+  const setRole = "select public.set_profile_role($1, $2::public.user_role)";
+  const roles = ["staff", "owner"] as const;
+
+  /** The error a statement ends with, or undefined. */
+  async function errorOf(actor: Actor, params: unknown[]) {
+    try {
+      await db.as(actor, setRole, params);
+    } catch (error) {
+      const { code, message } = error as { code?: string; message: string };
+      return { code, message };
+    }
+  }
+  const hold = (id: string, role: string) =>
+    db.admin("update public.profiles set role = $2::public.user_role where id = $1", [id, role]);
+
+  const notReady: [string, Change][] = [
+    ...otherAccounts,
+    [
+      "none, and only a phone number",
+      async (id, email) => {
+        await unlink(id, email);
+        const sql = `update auth.users set email = null, email_confirmed_at = null,
+                       phone = '970591111111', phone_confirmed_at = now() where id = $1`;
+        await db.admin(sql, [id]);
+      },
+    ],
+  ];
+
+  describe.each(ownAccounts)("to an account with this Google identity: %s", (_name, change) => {
+    beforeEach(() => change(customer.id, `${customer.id}@example.test`));
+
+    it.each(roles)("makes it %s, and a customer again", async (role) => {
+      expect(await errorOf(owner, [customer.id, role])).toBeUndefined();
+      expect(await roleOf(customer)).toBe(role);
+      expect(await errorOf(owner, [customer.id, "customer"])).toBeUndefined();
+      expect(await roleOf(customer)).toBe("customer");
+    });
+  });
+
+  describe.each(notReady)("to an account with this Google identity: %s", (_name, change) => {
+    beforeEach(() => change(customer.id, `${customer.id}@example.test`));
+
+    it.each(roles)("refuses %s, and changes nothing", async (role) => {
+      expect(await errorOf(owner, [customer.id, role])).toEqual({
+        code: "55000",
+        message: "the account needs its own Google sign-in before it can have this role",
+      });
+      expect(await roleOf(customer)).toBe("customer");
+    });
+
+    it.each(["customer", ...roles])("makes it a customer when it was %s", async (role) => {
+      await hold(customer.id, role);
+      expect(await errorOf(owner, [customer.id, "customer"])).toBeUndefined();
+      expect(await roleOf(customer)).toBe("customer");
+    });
+  });
+
+  it("tells somebody who is not an owner the same about every account", async () => {
+    const [ready, bare] = [await db.createPerson(), await db.createPerson()];
+    await unlink(bare.id, "");
+    const byCode: Person = { id: owner.id, amr: [{ method: "otp", timestamp: 1 }] };
+    for (const actor of ["anonymous", "server", customer, staff, byCode] as const) {
+      for (const role of ["customer", ...roles]) {
+        const answer = await errorOf(actor, [ready.id, role]);
+        expect(answer?.code).toBe("42501");
+        expect(await errorOf(actor, [bare.id, role])).toEqual(answer);
+        expect(await errorOf(actor, [randomUUID(), role])).toEqual(answer);
+      }
+    }
+    expect([await roleOf(ready), await roleOf(bare)]).toEqual(["customer", "customer"]);
+  });
+
+  it.each(["customer", ...roles])("says that a profile does not exist, for %s", async (role) => {
+    expect(await errorOf(owner, [randomUUID(), role])).toMatchObject({ code: "P0002" });
+  });
+
+  it("keeps the last owner an owner", async () => {
+    await db.admin("update public.profiles set role = 'staff' where role = 'owner' and id <> $1", [
+      owner.id,
+    ]);
+    for (const role of ["customer", "staff"]) {
+      expect(await errorOf(owner, [owner.id, role])).toMatchObject({ code: "23001" });
+    }
+    expect(await errorOf(owner, [owner.id, "owner"])).toBeUndefined();
+    expect(await roleOf(owner)).toBe("owner");
+  });
+});
