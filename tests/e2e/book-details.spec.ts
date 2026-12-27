@@ -103,6 +103,52 @@ for (const [locale, messages] of [
       );
     });
 
+    for (const [way, label] of [
+      ["email", messages.signIn.emailCode],
+      ["WhatsApp", messages.signIn.whatsapp],
+    ] as const) {
+      test(`the ${way} code sheet sends no booking and loses nothing`, async ({ page }) => {
+        await page.goto(`/${locale}/dev/book/signup?${picks}&wa=1`);
+        await fill(page, t);
+        const here = page.url();
+        const opener = page.getByRole("button", {
+          name: way === "email" ? t.emailCode : t.waCode,
+        });
+        await opener.click();
+        const sheet = page.getByRole("dialog", { name: label });
+        const address = sheet.locator("input:visible");
+        const typed = way === "email" ? "guest@example.test" : "0599123456";
+        await address.fill(typed);
+        for (const send of [
+          () => sheet.getByRole("button", { name: messages.signIn.sendCode }).click(),
+          () => address.press("Enter"),
+        ]) {
+          await send();
+          await expect(sheet.getByRole("alert")).toBeVisible();
+          await expect(address).toHaveValue(typed);
+          expect(page.url()).toBe(here);
+          await expect(page.locator("main footer [role=status]")).toBeEmpty();
+        }
+        await page.keyboard.press("Escape");
+        await expect(opener).toBeFocused();
+        await expect(page.getByLabel(t.name)).toHaveValue("Rami Khoury");
+        await expect(page.getByLabel(t.password)).toHaveValue("secret-pc");
+      });
+    }
+
+    test("has nothing on it after going back from the request's page", async ({ page }) => {
+      await page.goto(`/${locale}/dev/book/signup?${picks}`);
+      await fill(page, t);
+      await page.locator("main:visible footer button").click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        messages.requestPage.waitingTitle,
+      );
+      await page.goBack();
+      for (const label of [t.name, t.phone, t.username, t.password]) {
+        await expect(page.getByLabel(label)).toHaveValue("");
+      }
+    });
+
     test("gives staff the WhatsApp message once they answer", async ({ page }) => {
       await page.goto(`/${locale}/dev/requests`);
       const words = messages.requestsPage;

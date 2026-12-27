@@ -3,19 +3,13 @@
 import { useTranslations } from "next-intl";
 import { Suspense, useCallback, useRef, useState } from "react";
 import { FailedSignIn } from "@/features/account/FailedSignIn";
-import { SignInSheet, type View } from "@/features/account/SignInSheet";
-import type { SignInCopy } from "@/features/account/signInCopy";
 import { useGoogleSignIn } from "@/features/account/useGoogleSignIn";
 import { Button } from "@/ui/Button";
 import type { DetailsStart } from "./detailsTypes";
+import type { ShowSignIn, SignInWays } from "./useSignInSheet";
 
-export interface SignInWays {
-  copy: SignInCopy;
-  whatsappEnabled: boolean;
-  captchaSiteKey: string;
-}
-
-interface SignInBlockProps extends SignInWays {
+interface SignInBlockProps extends Pick<SignInWays, "copy" | "whatsappEnabled"> {
+  onShow: ShowSignIn;
   signedIn: DetailsStart["signedIn"];
   /** Signs out; without it there is no "Not you?". */
   onNotYou?: () => Promise<void> | void;
@@ -29,16 +23,13 @@ const choice =
 
 /** Signing in is offered and never asked for. Signed in, it is one row. */
 export function SignInBlock(props: SignInBlockProps) {
-  const { signedIn, copy, whatsappEnabled, captchaSiteKey } = props;
+  const { signedIn, copy, whatsappEnabled, onShow } = props;
   const t = useTranslations("details.signup");
-  const [sheet, setSheet] = useState<{ open: boolean; view: View; visit: number } | null>(null);
   const [cameBackFailed, setCameBackFailed] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const emailButton = useRef<HTMLButtonElement>(null);
-  const show = (view: View) =>
-    setSheet((before) => ({ open: true, view, visit: (before?.visit ?? 0) + 1 }));
-  const close = () => setSheet((before) => before && { ...before, open: false });
-  const google = useGoogleSignIn(() => show("browser"));
+  const whatsappButton = useRef<HTMLButtonElement>(null);
+  const google = useGoogleSignIn(() => onShow("browser", opener));
   const failed = useCallback(() => setCameBackFailed(true), []);
   const [isLeaving, setLeaving] = useState(false);
   async function notYou() {
@@ -97,16 +88,17 @@ export function SignInBlock(props: SignInBlockProps) {
           type="button"
           aria-haspopup="dialog"
           className={`type-option ${choice}`}
-          onClick={() => show("email")}
+          onClick={() => onShow("email", emailButton)}
         >
           {t("emailCode")}
         </button>
         {whatsappEnabled && (
           <button
+            ref={whatsappButton}
             type="button"
             aria-haspopup="dialog"
             className={`type-option col-span-full ${choice}`}
-            onClick={() => show("whatsapp")}
+            onClick={() => onShow("whatsapp", whatsappButton)}
           >
             {t("waCode")}
           </button>
@@ -123,21 +115,6 @@ export function SignInBlock(props: SignInBlockProps) {
       <Suspense>
         <FailedSignIn onFailed={failed} />
       </Suspense>
-      {sheet && (
-        <SignInSheet
-          key={sheet.view}
-          open={sheet.open}
-          start={sheet.view}
-          visit={sheet.visit}
-          failed={false}
-          copy={copy}
-          whatsappEnabled={whatsappEnabled}
-          captchaSiteKey={captchaSiteKey}
-          returnTo={sheet.view === "email" ? emailButton : opener}
-          onClose={close}
-          onSuccess={close}
-        />
-      )}
     </section>
   );
 }

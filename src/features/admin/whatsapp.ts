@@ -8,16 +8,18 @@ import type { DecidedRequest } from "./requests";
 export type MessageWords = Record<Locale, (typeof ar)["staffMessage"]>;
 
 const LONGEST_NAME = 40;
+/** More than a year or a tag needs: the name has a number to call in it. */
+const MOST_DIGITS = 4;
 
 /**
- * A name as it goes into the message: letters and their marks, spaces, apostrophes, hyphens, short
- * runs of digits, and dots with a space after them, so that nothing in it reads as a link or a
+ * A name as it goes into the message: letters and their marks, spaces, apostrophes, hyphens, a few
+ * digits, and dots with a space after them, so that nothing in it reads as a link or a
  * number to call. Empty when nothing of it can be shown.
  */
 function safeName(name: string): string {
-  const plain = name
+  const hasNumber = (name.match(/\p{Nd}/gu)?.length ?? 0) > MOST_DIGITS;
+  const plain = (hasNumber ? name.replace(/\p{Nd}/gu, " ") : name)
     .replace(/[^\p{L}\p{M}\p{Nd}\s.'‘’-]/gu, " ")
-    .replace(/\p{Nd}{5,}/gu, " ")
     .replaceAll(".", ". ")
     .replace(/\s+/g, " ")
     .trim();

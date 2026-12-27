@@ -11,11 +11,12 @@ import type { DetailsInput, DetailsResult, DetailsStart } from "./detailsTypes";
 import { draftKeys } from "./draft";
 import { keepHold, leaveForBack, released } from "./ownHold";
 import { RefusalOffer } from "./RefusalOffer";
-import { firstWayId, SignInBlock, type SignInWays } from "./SignInBlock";
+import { firstWayId, SignInBlock } from "./SignInBlock";
 import { type Find, useBookingRequest } from "./useBookingRequest";
 import { type HoldActions, useDetailsHold } from "./useDetailsHold";
 import { useDetailsForm } from "./useDetailsForm";
 import { useLeaveForRequest } from "./useLeaveForRequest";
+import { useSignInSheet, type SignInWays } from "./useSignInSheet";
 import type { BookingChoice } from "./unanswered";
 import { useRefusalLine } from "./useRefusalLine";
 
@@ -58,8 +59,14 @@ export function DetailsForm(props: DetailsFormProps) {
   });
   const leaving = useLeaveForRequest<{ id: string; isEarlier: boolean }>({
     go: ({ id, isEarlier }, byLoad) => props.onSent(id, isEarlier, byLoad),
-    reset: () => {},
+    // The fields stayed as they were while the next page loaded. Nothing is left for later.
+    gone: () => form.clear(),
+    reset: () => {
+      isSent.current = false;
+      form.clear();
+    },
   });
+  const signInSheet = useSignInSheet(props.signIn);
   const { values } = form;
   const request = useBookingRequest({
     choice,
@@ -80,8 +87,8 @@ export function DetailsForm(props: DetailsFormProps) {
     onSent: (id, isEarlier) => {
       isSent.current = true;
       keepHold(null);
-      // Nothing stays for whoever picks the phone up next.
-      form.clear();
+      // Nothing stays for whoever picks the phone up next. The fields go when the page does.
+      form.spend();
       leaving.leave({ id, isEarlier });
     },
   });
@@ -122,58 +129,68 @@ export function DetailsForm(props: DetailsFormProps) {
   const isSending = request.isSending || leaving.isLeaving;
 
   return (
-    <form
-      onSubmit={submit}
-      noValidate
-      inert={leaving.isLeaving}
-      className="details-panel cut-lg cut-edge cut-edge-faint flex flex-col overflow-y-auto"
-    >
-      <header className="flex h-14 flex-none items-center px-2 pt-3">
-        <IconButton plain label={tSignup("back")} icon={<BackIcon />} onClick={() => void back()} />
-      </header>
-      <OfflineBar offline={isOffline}>{tBook("offline")}</OfflineBar>
-      <div className="flex min-h-64 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
-        <div>
-          <h1 className="type-headline">{tSignup("title")}</h1>
-          <p className="type-body text-ink-muted">{tSignup("lead")}</p>
+    <>
+      <form
+        onSubmit={submit}
+        noValidate
+        inert={leaving.isLeaving}
+        className="details-panel cut-lg cut-edge cut-edge-faint flex flex-col overflow-y-auto"
+      >
+        <header className="flex h-14 flex-none items-center px-2 pt-3">
+          <IconButton
+            plain
+            label={tSignup("back")}
+            icon={<BackIcon />}
+            onClick={() => void back()}
+          />
+        </header>
+        <OfflineBar offline={isOffline}>{tBook("offline")}</OfflineBar>
+        <div className="flex min-h-64 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
+          <div>
+            <h1 className="type-headline">{tSignup("title")}</h1>
+            <p className="type-body text-ink-muted">{tSignup("lead")}</p>
+          </div>
+          <ContactFields form={form} />
+          {start.needsLogin && <PcLogin form={form} />}
+          <SignInBlock
+            copy={props.signIn.copy}
+            whatsappEnabled={props.signIn.whatsappEnabled}
+            onShow={signInSheet.show}
+            signedIn={start.signedIn}
+            onNotYou={actions.signOut && !isSending ? notYou : undefined}
+          />
         </div>
-        <ContactFields form={form} />
-        {start.needsLogin && <PcLogin form={form} />}
-        <SignInBlock
-          {...props.signIn}
-          signedIn={start.signedIn}
-          onNotYou={actions.signOut && !isSending ? notYou : undefined}
-        />
-      </div>
-      <footer className="grid flex-none gap-3 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]">
-        <div role="status" className={line ? "grid justify-items-start gap-1" : "sr-only"}>
-          {line ? (
-            <p className="type-note-strong">{line}</p>
+        <footer className="grid flex-none gap-3 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]">
+          <div role="status" className={line ? "grid justify-items-start gap-1" : "sr-only"}>
+            {line ? (
+              <p className="type-note-strong">{line}</p>
+            ) : (
+              isSending && <p>{t("submitting")}</p>
+            )}
+            {line && (
+              <RefusalOffer
+                refused={refused}
+                canSignIn={!start.signedIn}
+                // Focus brings the block into view.
+                onSignIn={() => document.getElementById(firstWayId)?.focus()}
+              />
+            )}
+          </div>
+          {bookingEnabled ? (
+            <Button
+              type="submit"
+              busy={isSending}
+              unavailable={isOffline ? t("needInternet") : undefined}
+              className="w-full"
+            >
+              {isSending ? t("submitting") : tSignup("confirm")}
+            </Button>
           ) : (
-            isSending && <p>{t("submitting")}</p>
+            <p className="type-note-strong">{tBook("off")}</p>
           )}
-          {line && (
-            <RefusalOffer
-              refused={refused}
-              canSignIn={!start.signedIn}
-              // Focus brings the block into view.
-              onSignIn={() => document.getElementById(firstWayId)?.focus()}
-            />
-          )}
-        </div>
-        {bookingEnabled ? (
-          <Button
-            type="submit"
-            busy={isSending}
-            unavailable={isOffline ? t("needInternet") : undefined}
-            className="w-full"
-          >
-            {isSending ? t("submitting") : tSignup("confirm")}
-          </Button>
-        ) : (
-          <p className="type-note-strong">{tBook("off")}</p>
-        )}
-      </footer>
-    </form>
+        </footer>
+      </form>
+      {!start.signedIn && signInSheet.element}
+    </>
   );
 }

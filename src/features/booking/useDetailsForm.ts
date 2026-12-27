@@ -54,13 +54,23 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
     phone: typed.phone ?? signedIn?.phone ?? "",
   };
 
+  /* Sent: what is on the screen stays there for now, and is never written to the tab again. */
+  const spent = useRef(false);
+
   useEffect(() => {
+    if (spent.current) return;
     const { name = "", phone = "", whatsapp, username } = typed;
     keepDraft({ owner, name, phone, whatsapp, username });
   }, [typed, owner]);
 
-  /** Empties every field and drops the draft: it was sent, or its owner is leaving. */
+  function spend() {
+    spent.current = true;
+    dropDraft();
+  }
+
+  /** Empties every field and drops the draft. */
   function clear() {
+    spent.current = false;
     setTyped(nothing);
     setErrors([]);
     dropDraft();
@@ -76,6 +86,7 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
   return {
     values,
     clear,
+    spend,
     errors,
     /** For the field's `ref`, so that a mistake can take the keyboard there. */
     attach: (field: DetailsField) => (input: HTMLInputElement | null) => {

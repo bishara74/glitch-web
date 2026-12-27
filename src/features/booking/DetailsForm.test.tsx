@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Activity } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -54,9 +55,16 @@ interface Given {
   hold?: HoldResult;
   start?: Partial<DetailsStart>;
   signOut?: DetailsActions["signOut"];
+  whatsapp?: boolean;
 }
 
-function open({ answer = { ok: true, id: "abc" }, hold = held, start, signOut }: Given = {}) {
+function open({
+  answer = { ok: true, id: "abc" },
+  hold = held,
+  start,
+  signOut,
+  whatsapp,
+}: Given = {}) {
   const answers = [answer].flat();
   const actions = {
     signOut,
@@ -69,21 +77,23 @@ function open({ answer = { ok: true, id: "abc" }, hold = held, start, signOut }:
   };
   const onSent = vi.fn();
   const onBack = vi.fn();
-  const view = (more: Partial<DetailsStart> = {}) => (
+  const view = (more: Partial<DetailsStart> = {}, mode: "visible" | "hidden" = "visible") => (
     <NextIntlClientProvider locale="en" messages={messages}>
-      <DetailsForm
-        start={{ signedIn: null, needsLogin: true, ...start, ...more }}
-        choice={choice}
-        bookingEnabled
-        signIn={{
-          copy: signInCopy((key) => key),
-          whatsappEnabled: false,
-          captchaSiteKey: "",
-        }}
-        actions={actions}
-        onSent={onSent}
-        onBack={onBack}
-      />
+      <Activity mode={mode}>
+        <DetailsForm
+          start={{ signedIn: null, needsLogin: true, ...start, ...more }}
+          choice={choice}
+          bookingEnabled
+          signIn={{
+            copy: signInCopy((key) => key),
+            whatsappEnabled: whatsapp ?? false,
+            captchaSiteKey: "",
+          }}
+          actions={actions}
+          onSent={onSent}
+          onBack={onBack}
+        />
+      </Activity>
     </NextIntlClientProvider>
   );
   const shown = render(view());
@@ -93,8 +103,14 @@ function open({ answer = { ok: true, id: "abc" }, hold = held, start, signOut }:
     onBack,
     unmount: shown.unmount,
     again: (more?: Partial<DetailsStart>) => shown.rerender(view(more)),
+    leave: (mode: "visible" | "hidden") => act(async () => shown.rerender(view({}, mode))),
   };
 }
+
+/* The real sheet's part that matters here: it has a form of its own. */
+vi.mock("@/features/account/SignInSheet", () => ({
+  SignInSheet: () => <form data-testid="sheet-form" onSubmit={(e) => e.preventDefault()} />,
+}));
 
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 const type = (label: string, value: string) =>
@@ -340,10 +356,12 @@ describe("the hold", () => {
 });
 
 describe("once staff have the request", () => {
+  const cameBack = Object.assign(new Event("pageshow"), { persisted: true });
+
   it.each([
     ["a new one", { ok: true, id: "abc" }],
     ["an earlier one", undefined],
-  ] as const)("%s: empties every field, also after coming back", async (_, answer) => {
+  ] as const)("%s: keeps the screen as it is and drops the draft", async (_, answer) => {
     if (!answer) {
       keepUnanswered({
         key: crypto.randomUUID(),
@@ -356,9 +374,29 @@ describe("once staff have the request", () => {
     fill();
     await confirm();
     expect(onSent).toHaveBeenCalled();
+    expect(field(words.name).value).toBe("Rami Khoury");
+    expect(field(words.password).value).toBe("secret-pc");
+    expect(window.sessionStorage.getItem("glitch.details-draft")).toBeNull();
+  });
+
+  it.each([
+    ["the page is hidden", () => window.dispatchEvent(new Event("pagehide"))],
+    ["somebody comes back", () => window.dispatchEvent(cameBack)],
+  ])("empties every field once %s", async (_, leave) => {
+    open();
+    fill();
+    await confirm();
+    await act(async () => void leave());
     expectEmpty();
-    const back = Object.assign(new Event("pageshow"), { persisted: true });
-    await act(async () => void window.dispatchEvent(back));
+  });
+
+  it("empties every field as soon as the page is left, before it shows again", async () => {
+    const { leave } = open();
+    fill();
+    await confirm();
+    await leave("hidden");
+    expectEmpty();
+    await leave("visible");
     expectEmpty();
   });
 
@@ -367,10 +405,27 @@ describe("once staff have the request", () => {
     open({ start: { signedIn } });
     fill();
     await confirm();
+    await act(async () => void window.dispatchEvent(cameBack));
     expect(field(words.name).value).toBe("Acc Name");
     expect(field(words.username).value).toBe("");
     expect(field(words.password).value).toBe("");
   });
+});
+
+describe("the sign-in sheet", () => {
+  it.each([words.emailCode, words.waCode])(
+    "%s: its form sends no booking and is outside the details form",
+    async (way) => {
+      const { actions } = open({ whatsapp: true });
+      fill();
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: way })));
+      const inner = screen.getByTestId("sheet-form");
+      expect(inner.parentElement?.closest("form")).toBeNull();
+      await act(async () => void fireEvent.submit(inner));
+      expect(actions.book).not.toHaveBeenCalled();
+      expect(field(words.name).value).toBe("Rami Khoury");
+    },
+  );
 });
 
 describe("whose draft it is", () => {
