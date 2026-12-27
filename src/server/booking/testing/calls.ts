@@ -21,7 +21,17 @@ export type BookArguments = {
   profile: string | null;
   controllers: number | null;
   hold: string | null;
+  /** Without an account and without a browser it is a booking from before 0013_guest_requests.sql. */
+  browser: string | null;
+  address: string | null;
+  locale: "ar" | "en";
+  whatsapp: boolean | null;
+  username: string | null;
+  /** As it goes into the database: already locked. */
+  password: string | null;
+  save: boolean;
 };
+export type HoldSender = { browser?: string; profile?: string; address?: string };
 
 /** A phone nobody else has, so that bookings of one test are of different customers. */
 export const newPhone = () => `+97059${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
@@ -50,11 +60,20 @@ export function bookingCalls(db: TestDatabase) {
       profile: null,
       controllers: null,
       hold: null,
+      browser: null,
+      address: null,
+      locale: "ar",
+      whatsapp: null,
+      username: null,
+      password: null,
+      save: false,
       ...changes,
     };
     const { rows } = await db.admin<{ answer: unknown }>(
       `select private.book_stations($1::uuid, $2::text[], $3::timestamptz, $4::timestamptz,
-         $5::text, $6::text, $7::uuid, $8::int, $9::uuid, $10::timestamptz) as answer`,
+         $5::text, $6::text, $7::uuid, $8::int, $9::uuid, $10::timestamptz,
+         $11::text, $12::text, $13::public.app_locale, $14::boolean, $15::text, $16::text,
+         $17::boolean) as answer`,
       [
         each.key,
         each.stations,
@@ -66,6 +85,13 @@ export function bookingCalls(db: TestDatabase) {
         each.controllers,
         each.hold,
         clock.now.toISOString(),
+        each.browser,
+        each.address,
+        each.locale,
+        each.whatsapp,
+        each.username,
+        each.password,
+        each.save,
       ],
     );
     return bookingAnswer.parse(rows[0]?.answer);
@@ -82,11 +108,21 @@ export function bookingCalls(db: TestDatabase) {
     key: string,
     stations: readonly string[],
     { startsAt, endsAt }: { startsAt: Date; endsAt: Date } = evening,
+    sender: HoldSender = {},
   ) {
     const { rows } = await db.admin<{ answer: unknown }>(
       `select private.hold_stations($1::uuid, $2::text[], $3::timestamptz, $4::timestamptz,
-         $5::timestamptz) as answer`,
-      [key, stations, text(startsAt), text(endsAt), clock.now.toISOString()],
+         $5::timestamptz, $6::text, $7::uuid, $8::text) as answer`,
+      [
+        key,
+        stations,
+        text(startsAt),
+        text(endsAt),
+        clock.now.toISOString(),
+        sender.browser ?? null,
+        sender.profile ?? null,
+        sender.address ?? null,
+      ],
     );
     return holdAnswer.parse(rows[0]?.answer);
   }

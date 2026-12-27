@@ -10,8 +10,8 @@ const base = {
   id: z.uuid(),
   code: z.string(),
   customer_name: z.string(),
-  customer_locale: z.enum(["ar", "en"]).default("ar"),
-  whatsapp_opt_in: z.boolean().nullable().default(null),
+  customer_locale: z.enum(["ar", "en"]),
+  whatsapp_opt_in: z.boolean().nullable(),
   starts_at: time,
   ends_at: time,
 };
@@ -29,7 +29,7 @@ const waitingRequest = z
     expires_at: time,
     lookalike: z.guid().nullable(),
     clash: z.boolean(),
-    paused_until: time.nullable().default(null),
+    paused_until: time.nullable(),
   })
   .transform((row) => ({
     id: row.id,
@@ -61,8 +61,8 @@ const waitingRequest = z
 const decidedRequest = z
   .object({
     ...base,
-    customer_phone: z.string().default(""),
-    login: z.enum(["preparing", "ready", "name_taken", "failed"]).nullable().default(null),
+    customer_phone: z.string(),
+    login: z.enum(["preparing", "ready", "name_taken", "failed"]).nullable(),
     station_labels: z.array(z.string()),
     outcome: z.enum(["sending", "confirmed", "refused", "expired", "cancelled", "failed"]),
     refusal_reason: z.enum(requestRefusals).nullable(),

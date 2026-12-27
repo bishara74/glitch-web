@@ -109,6 +109,10 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
       endsAt,
       customerName: "Lina",
       customerPhone: newPhone(),
+      browser: randomUUID(),
+      address: randomUUID(),
+      locale: "ar",
+      saveOnProfile: false,
       ...(stationIds[0]?.startsWith("ps") && { controllers: 2 }),
     });
     if (!answer.ok) throw new Error(`Not booked: ${answer.reason}`);

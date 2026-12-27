@@ -18,6 +18,9 @@ type Ask = {
   phone?: string;
   profile?: string | null;
   hold?: string | null;
+  /** Left out, everybody has their own. */
+  browser?: string;
+  address?: string;
 };
 
 // Real stack only: PGlite has one connection, so nothing can happen at the same moment there.
@@ -114,7 +117,7 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
 
   const bookCall = (ask: Ask) => ({
     sql: `select public.book_stations($1::uuid, $2::text[], $3::timestamptz, $4::timestamptz, 'Lina',
-            $5::text, $6::uuid, null, $7::uuid) as answer`,
+            $5::text, $6::uuid, null, $7::uuid, $8::text, $9::text) as answer`,
     params: [
       ask.key ?? randomUUID(),
       ask.stations,
@@ -123,12 +126,15 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
       ask.phone ?? newPhone(),
       ask.profile ?? null,
       ask.hold ?? null,
+      ask.browser ?? randomUUID(),
+      ask.address ?? randomUUID(),
     ],
   });
-  const holdCall = (key: string, stations: string[]) => ({
-    sql: `select public.hold_stations($1::uuid, $2::text[], $3::timestamptz, $4::timestamptz)
-            as answer`,
-    params: [key, stations, time(8).toISOString(), time(10).toISOString()],
+  const holdCall = (key: string, stations: string[], address: string = randomUUID()) => ({
+    sql: `select public.hold_stations($1::uuid, $2::text[], $3::timestamptz, $4::timestamptz,
+            $5::text, null, $6::text) as answer`,
+    // The key stands for the browser too, as our server makes one from the other.
+    params: [key, stations, time(8).toISOString(), time(10).toISOString(), key, address],
   });
 
   async function book(asks: Ask[]): Promise<BookingAnswer[]> {
@@ -222,7 +228,13 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
   });
 
   it("the same request 50 times: one booking, and everybody gets it", async () => {
-    const ask = { key: randomUUID(), stations: ["pc-07", "pc-08"], phone: newPhone() };
+    const ask = {
+      key: randomUUID(),
+      stations: ["pc-07", "pc-08"],
+      phone: newPhone(),
+      browser: "one",
+      address: "wifi",
+    };
     const answers = await book(each(() => ask));
     expect(winners(answers)).toHaveLength(people);
     expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
@@ -238,40 +250,101 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
     );
   });
 
-  it("one phone books 34 seats at once and gets two", async () => {
-    const phone = newPhone();
-    const asks = Array.from({ length: 34 }, (_, n) => ({ phone, stations: [pc(n + 1)] }));
-    const answers = await book(asks);
-    expect(winners(answers)).toHaveLength(2);
-    expect(reasons(answers)).toEqual(["booked", "too_many_bookings"]);
-    expect(await counted("bookings")).toBe(2);
+  const asksOf = (who: (n: number) => Partial<Ask>) =>
+    Array.from({ length: 34 }, (_, n) => ({ stations: [pc(n + 1)], ...who(n) }));
+
+  it("one browser asks for 34 seats at once and gets one request", async () => {
+    const answers = await book(asksOf(() => ({ browser: "one" })));
+    expect(winners(answers)).toHaveLength(1);
+    expect(reasons(answers)).toEqual(["booked", "request_waiting"]);
+    expect(await counted("bookings")).toBe(1);
   });
 
-  it("one account does so with other phones, and half the time signed out", async () => {
-    const profile = randomUUID();
+  it("one phone is many customers, because anybody can type it", async () => {
     const phone = newPhone();
+    expect(reasons(await book(asksOf(() => ({ phone }))))).toEqual(["booked"]);
+    expect(await counted("bookings")).toBe(34);
+  });
+
+  it("one account does so from many browsers, and half the time signed out", async () => {
+    const profile = randomUUID();
     await admin.query("insert into auth.users (id) values ($1)", [profile]);
     try {
-      await admin.query("update public.profiles set phone_e164 = $2 where id = $1", [
-        profile,
-        phone,
-      ]);
-      const asks = Array.from({ length: 34 }, (_, n) => ({
-        stations: [pc(n + 1)],
-        ...(n % 2 ? { profile, phone: newPhone() } : { phone }),
-      }));
-      const answers = await book(asks);
-      expect(winners(answers)).toHaveLength(2);
-      expect(reasons(answers)).toEqual(["booked", "too_many_bookings"]);
+      const many = await book(asksOf(() => ({ profile })));
+      expect(winners(many)).toHaveLength(1);
+      expect(reasons(many)).toEqual(["booked", "request_waiting"]);
+
+      await admin.query(cleanSlate);
+      const half = await book(asksOf((n) => ({ browser: "one", ...(n % 2 && { profile }) })));
+      expect(winners(half)).toHaveLength(1);
+      expect(reasons(half)).toEqual(["booked", "request_waiting"]);
     } finally {
       await admin.query("delete from auth.users where id = $1", [profile]);
     }
+  });
+
+  it("34 new browsers on one address: 12 requests, and the others hear why", async () => {
+    const answers = await book(asksOf(() => ({ address: "wifi" })));
+    expect(winners(answers)).toHaveLength(12);
+    expect(reasons(answers)).toEqual(["address_full", "booked"]);
+  });
+
+  it("eight guests on one address ask for four seats each: six get them, 24 in all", async () => {
+    const answers = await book(
+      Array.from({ length: 8 }, (_, n) => ({
+        address: "wifi",
+        stations: [1, 2, 3, 4].map((seat) => pc(n * 4 + seat)),
+      })),
+    );
+    expect(winners(answers)).toHaveLength(6);
+    expect(reasons(answers)).toEqual(["address_full", "booked"]);
+    expect(await counted("station_occupancy")).toBe(24);
+  });
+
+  it("holds and requests of new browsers on one address share the 12 places", async () => {
+    const statements = asksOf(() => ({ address: "wifi" })).map((ask, n) =>
+      n % 2 ? bookCall(ask) : holdCall(randomUUID(), ask.stations, "wifi"),
+    );
+    const rows = await together<{ answer: { ok: boolean; reason?: string } }>(statements);
+    expect(winners(rows.map(({ answer }) => answer))).toHaveLength(12);
+    expect([...new Set(rows.flatMap(({ answer }) => answer.reason ?? []))]).toEqual([
+      "address_full",
+    ]);
   });
 
   it("50 holds of one seat: one holds it", async () => {
     const rows = await together<{ answer: unknown }>(each(() => holdCall(randomUUID(), ["pc-07"])));
     expect(winners(rows.map(({ answer }) => holdAnswer.parse(answer)))).toHaveLength(1);
     expect(await counted("station_occupancy")).toBe(1);
+  });
+
+  it("one account that holds from 50 browsers, and leaves, ends with one hold", async () => {
+    const profile = randomUUID();
+    await admin.query("insert into auth.users (id) values ($1)", [profile]);
+    const tab = await openLocalStack();
+    try {
+      const keys = each(() => randomUUID());
+      const hold = (key: string) => ({
+        sql: `select public.hold_stations($1::uuid, $2::text[], $3::timestamptz, $4::timestamptz,
+                $5::text, $6::uuid) as answer`,
+        params: [key, someOfTen(3), time(8).toISOString(), time(10).toISOString(), key, profile],
+      });
+      for (let round = 0; round < 3; round++) {
+        const leaving = Promise.all(
+          keys.map((key) => tab.query("select public.release_hold($1)", [key])),
+        );
+        const rows = await together<{ answer: unknown }>(keys.map(hold));
+        await leaving;
+        expect(winners(rows.map(({ answer }) => holdAnswer.parse(answer)))).toHaveLength(people);
+        const { rows: held } = await admin.query<{ n: number }>(
+          "select count(distinct hold_key)::int as n from public.station_occupancy",
+        );
+        expect(held[0]?.n).toBeLessThanOrEqual(1);
+      }
+    } finally {
+      await tab.close();
+      await admin.query("delete from auth.users where id = $1", [profile]);
+    }
   });
 
   it("50 holds with one key on different seats: one seat is held", async () => {
@@ -286,15 +359,23 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
 
   describe("the wrapper, over the Data API", () => {
     const choice = { stationIds: ["ps-1", "ps-2"], startsAt: time(8), endsAt: time(10) };
-    const customer = { customerName: "لينا", customerPhone: "+970591234567", controllers: 2 };
+    const sender = () => ({ browser: randomUUID(), address: randomUUID() });
+    const customer = {
+      customerName: "لينا",
+      customerPhone: "+970591234567",
+      controllers: 2,
+      locale: "ar",
+      saveOnProfile: false,
+    } as const;
 
     it("holds, books, refuses and cancels", async () => {
       const holdKey = randomUUID();
-      expect(await holdStations({ holdKey, ...choice })).toEqual({
+      const own = sender();
+      expect(await holdStations({ holdKey, ...choice, ...own })).toEqual({
         ok: true,
         expiresAt: expect.any(Date) as Date,
       });
-      const request = { ...choice, ...customer, idempotencyKey: randomUUID() };
+      const request = { ...choice, ...customer, ...own, idempotencyKey: randomUUID() };
       const taken = refused("station_taken", ["ps-1", "ps-2"]);
       expect(await bookStations(request)).toEqual(taken);
       const booking = await bookStations({ ...request, holdKey });
@@ -306,7 +387,7 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
       });
       if (!booking.ok) return;
       expect(await bookStations(request)).toEqual(booking);
-      expect(await holdStations({ holdKey, ...choice })).toEqual(taken);
+      expect(await holdStations({ holdKey, ...choice, ...sender() })).toEqual(taken);
       const cancelled = { ...booking, status: "cancelled" };
       expect(await cancelBooking({ bookingId: booking.id, by: "customer" })).toEqual(cancelled);
       expect(await counted("station_occupancy")).toBe(0);
@@ -318,6 +399,7 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
           bookStations({
             ...choice,
             ...customer,
+            ...sender(),
             customerPhone: newPhone(),
             idempotencyKey: randomUUID(),
           }),
@@ -328,7 +410,7 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
     });
 
     it("removes the expired holds for the tick", async () => {
-      await holdStations({ holdKey: randomUUID(), ...choice });
+      await holdStations({ holdKey: randomUUID(), ...choice, ...sender() });
       await admin.query("update public.station_occupancy set expires_at = now()");
       await deleteExpiredHolds(AbortSignal.timeout(5000));
       expect(await counted("station_occupancy")).toBe(0);
