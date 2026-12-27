@@ -242,9 +242,9 @@ describe("the hold", () => {
   });
 
   it("cookies_needed on opening: says so above Confirm and keeps the form", async () => {
-    open({ hold: { ok: false, reason: "cookies_needed" as "unavailable", stations: [] } });
+    open({ hold: { ok: false, reason: "cookies_needed", stations: [] } });
     await act(async () => {});
-    expect(said()).toContain(t.refused["cookies_needed"]);
+    expect(said()).toContain(t.refused.cookies_needed);
     expect(field(words.name)).toBeTruthy();
     expect(screen.getByRole("button", { name: words.confirm })).toBeTruthy();
   });

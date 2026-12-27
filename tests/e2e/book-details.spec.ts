@@ -17,6 +17,7 @@ const states = {
   whatsapp: "wa=1",
   addressFull: "hold=address_full",
   waiting: "hold=request_waiting",
+  cookiesBlocked: "hold=cookies_needed",
   tooMany: "answer=too_many_requests",
   unanswered: "answer=unavailable",
   refused: "answer=too_far",

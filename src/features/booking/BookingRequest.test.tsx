@@ -113,7 +113,13 @@ const takenNow = (id: MapSnapshot["busy"][number]["stationId"]): MapSnapshot["bu
   },
 ];
 
-const refusals = [...refusalReasons, "too_many_requests", "invalid", "unavailable"] as const;
+const refusals = [
+  ...refusalReasons,
+  "too_many_requests",
+  "invalid",
+  "unavailable",
+  "cookies_needed",
+] as const;
 
 describe("what Book is told", () => {
   it("sends the choice, and leads to the request when staff have it", async () => {
@@ -181,9 +187,7 @@ describe("what Book is told", () => {
   it("gives every refusal a different sentence, in both languages", async () => {
     const ar = (await import("../../../messages/ar.json")).default.details.refused;
     for (const words of [t.refused, ar]) {
-      // cookies_needed is named here too until the server's list has it.
-      const said = new Set([...refusals, "checking", "cookies_needed"]);
-      expect(Object.keys(words).sort()).toEqual([...said].sort());
+      expect(Object.keys(words).sort()).toEqual([...refusals, "checking"].sort());
     }
   });
 

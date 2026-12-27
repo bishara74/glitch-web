@@ -8,6 +8,7 @@ const WINDOW = "10 minutes";
 const PER_CUSTOMER = 5;
 /** Higher, because everybody in the center has the same address, and so do many phones. */
 const PER_ADDRESS = 60;
+// Counted apart for guests and for accounts, so that guests never stop who is signed in.
 /**
  * How often the details screen may ask for a hold. More than a request, because looking around and
  * coming back is normal, and `max_guests_per_address` limits what can be held.
@@ -27,7 +28,17 @@ const CAN_LAND = "30 seconds";
 /** Who the requests are counted for: an account, or the mark of a browser without one. */
 export type Booker = { by: "account" | "browser"; value: string };
 
-type Scope = Booker["by"] | "ip" | "opened" | "opened-ip" | "tries" | "lock" | "open" | "counted";
+type Scope =
+  | Booker["by"]
+  | "ip"
+  | "ip-guest"
+  | "opened"
+  | "opened-ip"
+  | "opened-ip-guest"
+  | "tries"
+  | "lock"
+  | "open"
+  | "counted";
 
 /** The table of limits never holds a phone or an address, only what our secret makes of them. */
 function limitKey(scope: Scope, value: string): string {
@@ -67,7 +78,11 @@ export async function countRequest(
 ): Promise<boolean> {
   return (
     (await hit(signal, limitKey(booker.by, booker.value), PER_CUSTOMER)) &&
-    (await hit(signal, limitKey("ip", addressForLimit(ip)), PER_ADDRESS))
+    (await hit(
+      signal,
+      limitKey(booker.by === "account" ? "ip" : "ip-guest", addressForLimit(ip)),
+      PER_ADDRESS,
+    ))
   );
 }
 
@@ -78,7 +93,11 @@ export async function countOpening(
 ): Promise<boolean> {
   return (
     (await hit(signal, limitKey("opened", userId ?? browser.mark), OPENED_PER_CUSTOMER)) &&
-    (await hit(signal, limitKey("opened-ip", addressForLimit(ip)), OPENED_PER_ADDRESS))
+    (await hit(
+      signal,
+      limitKey(userId ? "opened-ip" : "opened-ip-guest", addressForLimit(ip)),
+      OPENED_PER_ADDRESS,
+    ))
   );
 }
 
@@ -126,6 +145,12 @@ export function requestKey(booker: Booker, idempotencyKey: string, choice = "") 
       // Looking marked it.
       await clear(signal, open);
       return false;
+    },
+
+    /** Only with the lock: a call with this key goes out in another booker's name. */
+    async markSent(signal: AbortSignal): Promise<void> {
+      openedHere = await hit(signal, open, 1, CAN_LAND);
+      if (!openedHere) await hit(signal, open, 1000, CAN_LAND);
     },
 
     /** Only with the lock, after a clear no. An earlier call without an answer stays open. */

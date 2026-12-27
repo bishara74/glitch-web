@@ -312,6 +312,42 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
     ]);
   });
 
+  it("two servers never begin with one ggLeap name for two customers", async () => {
+    const ids: string[] = [];
+    for (const stations of [["pc-01"], ["pc-02"]]) {
+      const { sql, params } = bookCall({ stations });
+      const { rows } = await admin.query<{ answer: unknown }>(sql, params);
+      const answer = bookingAnswer.parse(rows[0]?.answer);
+      if (!answer.ok) throw new Error(answer.reason);
+      ids.push(answer.id);
+    }
+    await admin.query(
+      "update public.bookings set status = 'confirmed', decided_at = now(), confirmed_at = now() where id = any($1::uuid[])",
+      [ids],
+    );
+    await admin.query("delete from public.ggleap_outbox");
+    await admin.query("update private.booking_sync set near_at = null");
+    const both: number[] = [];
+    for (let round = 0; round < 100; round++) {
+      await admin.query("delete from private.pc_logins");
+      await admin.query(
+        `insert into private.pc_logins (booking_id, username, password, state, next_attempt_at)
+         select id, case when n = 1 then 'lina.k' else 'LINA.K' end, 'v1.x', 'preparing', now()
+         from unnest($1::uuid[]) with ordinality as t (id, n)`,
+        [ids],
+      );
+      const claims = await Promise.all(
+        customers
+          .slice(0, 2)
+          .map(({ connection }) =>
+            connection.query<{ task: unknown }>("select public.claim_login() as task"),
+          ),
+      );
+      both.push(claims.filter(({ rows }) => rows[0]?.task).length);
+    }
+    expect(new Set(both)).toEqual(new Set([1]));
+  });
+
   it("50 holds of one seat: one holds it", async () => {
     const rows = await together<{ answer: unknown }>(each(() => holdCall(randomUUID(), ["pc-07"])));
     expect(winners(rows.map(({ answer }) => holdAnswer.parse(answer)))).toHaveLength(1);

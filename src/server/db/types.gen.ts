@@ -1177,6 +1177,7 @@ export type Database = {
         Args: { p_at: string; p_consoles: Json; p_machines: Json };
         Returns: undefined;
       };
+      sent_signed_in: { Args: { p_browser: string; p_idempotency_key: string }; Returns: boolean };
       set_profile_role: {
         Args: { new_role: Database["public"]["Enums"]["user_role"]; profile_id: string };
         Returns: undefined;

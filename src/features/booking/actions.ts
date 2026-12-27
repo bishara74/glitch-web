@@ -93,11 +93,22 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
   }
 }
 
+/**
+ * Whether the browser sent our cookie. If not it gets one now, for the next press. Until it comes
+ * back nothing may be held or sent: nobody could tell later whose it was.
+ */
+async function hasCookie(): Promise<boolean> {
+  const known = await thisBrowser();
+  if (!known) await rememberBrowser();
+  return known !== null;
+}
+
 /** Books with the typed details, signed in or not. */
 export async function bookWithDetails(input: DetailsInput): Promise<DetailsResult> {
   try {
     const parsed = detailsSchema.safeParse(input);
     if (!parsed.success) return refuse("invalid");
+    if (!(await hasCookie())) return refuse("cookies_needed");
     const { name, phone, whatsapp, login, locale, ...choice } = parsed.data;
     const user = await currentUser();
     const sender = await readSender(user?.id ?? null);
@@ -126,13 +137,14 @@ export async function bookWithDetails(input: DetailsInput): Promise<DetailsResul
   }
 }
 
-/** Takes the hold, and gives the browser its secret if it has none. Call it when the screen opens. */
+/** Takes the hold. Call it when the screen opens. */
 export async function openDetails(
   choice: Omit<CreateBookingInput, "idempotencyKey">,
 ): Promise<HoldResult> {
   try {
     const parsed = choiceSchema.safeParse(choice);
     if (!parsed.success) return refuse("invalid");
+    if (!(await hasCookie())) return refuse("cookies_needed");
     const user = await currentUser();
     const sender = await readSender(user?.id ?? null);
     return await withDeadline(8000, async (signal) => {
@@ -184,7 +196,11 @@ export async function findRequest(idempotencyKey: string): Promise<FindRequestRe
     const parsed = inputSchema.shape.idempotencyKey.safeParse(idempotencyKey);
     if (!parsed.success) return { status: "none" };
     const [user, browser] = await Promise.all([currentUser(), thisBrowser()]);
-    if (!user && !browser) return { status: "unavailable" };
+    if (!user && !browser) {
+      // With a cookie the next press gets a real answer, so this one never stays the last.
+      await rememberBrowser();
+      return { status: "unavailable" };
+    }
     const viewer = { userId: user?.id ?? null, browser };
     return await withDeadline(5000, (signal) => lookForRequest(parsed.data, viewer, signal));
   } catch (error) {

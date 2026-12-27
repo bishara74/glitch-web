@@ -20,7 +20,7 @@ export type FindRequestResult =
   | { status: "found"; id: string }
   /** None was made, and none is on its way. */
   | { status: "none" }
-  /** Not known: an earlier try may still land, nobody is signed in, or no answer. */
+  /** Not known: an earlier try may still land, it was sent signed in and nobody is now, or no answer. */
   | { status: "unavailable" };
 
 export type CreateBookingResult =
@@ -37,6 +37,8 @@ export type CreateBookingResult =
         | "sign_in_needed"
         /** The profile has no name or no phone. */
         | "details_needed"
+        /** Only from the details screen: the browser kept no cookie of ours. Surely not sent. */
+        | "cookies_needed"
         /** Surely not sent. When an earlier try may still land, it is `unavailable`. */
         | "too_many_requests"
         /** Not something our page sends. */

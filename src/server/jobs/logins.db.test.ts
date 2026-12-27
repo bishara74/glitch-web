@@ -83,8 +83,8 @@ function setUp() {
     },
     dueNow,
     async minute(times = 1) {
-      for (let n = 0; n < times; n++) {
-        clock.time += MINUTE;
+      for (let n = 0; n < times * 2; n++) {
+        clock.time += 30 * SECOND;
         await world.tick(logins.job);
       }
     },
@@ -192,7 +192,7 @@ describe("after the yes", () => {
     await world.control("fail", { endpoint: "users/create", status: 500, count: 100 });
     await world.minute(29);
     expect(await world.login(id)).toMatchObject({ state: "preparing" });
-    await world.minute(7);
+    await world.minute(11);
     expect(await world.login(id)).toMatchObject({ state: "failed", password: null });
     const tries = await world.created();
     expect(tries).toBeGreaterThan(3);
@@ -200,7 +200,7 @@ describe("after the yes", () => {
     await world.minute(10);
     expect(await world.created()).toBe(tries);
     await stillConfirmed(world, id);
-  });
+  }, 30_000);
 
   it("a password that can't be opened any more is given up at once", async () => {
     const { world, id } = await approved();
@@ -215,7 +215,8 @@ describe("after the yes", () => {
   it("a server that dies after sending leaves a mark, so the name counts as ours", async () => {
     const { world, id } = await approved();
     const { settle } = world.store;
-    world.store.settle = () => Promise.reject(new Error("gone"));
+    world.store.settle = (task, result, signal) =>
+      result.kind === "free" ? settle(task, result, signal) : Promise.reject(new Error("gone"));
     await world.minute();
     world.store.settle = settle;
     expect(await world.login(id)).toMatchObject({ state: "preparing", tried: true });
@@ -322,6 +323,132 @@ describe("whose name it is", () => {
 });
 
 describe("the calls to ggLeap", () => {
+  /** What the sync does in 24 minutes, with one booking of today and one of Sunday deleted in ggLeap. */
+  async function deletions(accounts: number) {
+    await linkEverything(db);
+    const world = setUp();
+    const day = 24 * 60 * MINUTE;
+    const booked = async (username: string, n: number, later = 0) => {
+      const { id } = await world.ask(username, {
+        stations: [`pc-${String(n).padStart(2, "0")}`],
+        startsAt: new Date(world.evening.startsAt.getTime() + later),
+        endsAt: new Date(world.evening.endsAt.getTime() + later),
+      });
+      await world.confirmed(id);
+      return id;
+    };
+    const gone = [await booked("gone.1", 1), await booked("gone.2", 2, 4 * day)];
+    await world.db.admin("update private.pc_logins set state = 'failed', password = null");
+    const ids: string[] = [];
+    for (let n = 1; n <= accounts; n++) ids.push(await booked(`player.${n}`, n + 2));
+    // The jobs start a while later, and the accounts are due once they run.
+    world.clock.time += 5 * MINUTE + 15 * SECOND;
+    await world.dueNow();
+    world.clock.time -= 15 * SECOND;
+    await world.db.admin("update private.gg_auth set jwt = null, fetched_at = null");
+    const began = world.clock.time;
+    const steps: unknown[] = [];
+    for (let n = 0; n < 48; n++) {
+      if (n === 5) {
+        for (const id of gone) {
+          await world.staffChange(String((await world.row(id)).ggleap_booking_uuid), {
+            dropped: true,
+          });
+        }
+      }
+      world.clock.time = began + n * 30 * SECOND;
+      await world.everything();
+      const { rows } = await world.db.admin<Record<string, unknown>>(
+        "select near_at, far_at, far_next from private.booking_sync",
+      );
+      const states = [];
+      for (const id of gone) states.push((await world.row(id)).status);
+      const errors = [];
+      for (const job of ["live", "bookings", "logins"]) errors.push(await world.lastError(job));
+      const since = (at: unknown) => (at instanceof Date ? (at.getTime() - began) / MINUTE : at);
+      const { near_at, far_at, far_next } = rows[0] ?? {};
+      steps.push([n / 2, since(near_at), since(far_at), String(far_next), ...states, ...errors]);
+    }
+    const logins = [];
+    for (const id of ids) logins.push((await world.login(id)).state);
+    return { steps, ready: logins.filter((state) => state === "ready").length };
+  }
+
+  it("change nothing of the sync, however many accounts wait: a deleted booking frees its seat as fast", async () => {
+    const { steps } = await deletions(0);
+    expect(String(steps.at(-1))).toMatch(/cancelled,cancelled/);
+    const busy = await deletions(12);
+    expect(busy.steps).toEqual(steps);
+    // They go on all the same.
+    expect(busy.ready).toBeGreaterThanOrEqual(3);
+  }, 60_000);
+
+  it("go to the booking that starts first, and one that keeps failing does not hold up the others", async () => {
+    const world = setUp();
+    const day = 24 * 60 * MINUTE;
+    const { startsAt, endsAt } = world.evening;
+    const tomorrow = await world.ask("tomorrow.1", {
+      startsAt: new Date(startsAt.getTime() + day),
+      endsAt: new Date(endsAt.getTime() + day),
+    });
+    await world.confirmed(tomorrow.id);
+    world.clock.time += MINUTE;
+    const tonight = await world.ask("tonight.1", { stations: ["pc-02"] });
+    await world.confirmed(tonight.id);
+    // Tomorrow's has waited longer.
+    await world.db.admin(
+      "update private.pc_logins set next_attempt_at = next_attempt_at - interval '1 minute' where booking_id = $1",
+      [tomorrow.id],
+    );
+    await world.minute();
+    expect(await world.login(tonight.id)).toMatchObject(ready);
+    expect(await world.login(tomorrow.id)).toMatchObject({ state: "preparing", attempts: 0 });
+    await world.minute();
+    expect(await world.login(tomorrow.id)).toMatchObject(ready);
+
+    const [failing, later] = [
+      await world.ask("failing.1", { stations: ["pc-03"] }),
+      await world.ask("later.1", {
+        stations: ["pc-04"],
+        startsAt: new Date(startsAt.getTime() + day),
+        endsAt: new Date(endsAt.getTime() + day),
+      }),
+    ];
+    await world.confirmed(failing.id);
+    await world.confirmed(later.id);
+    // Only the first name breaks at ggLeap: the check of it never gets an answer.
+    const { checkUsername } = world.api;
+    world.api.checkUsername = (input, options) =>
+      input.Username === "failing.1"
+        ? Promise.resolve({ ok: false, error: { kind: "server", message: "never" } })
+        : checkUsername(input, options);
+    await world.minute(6);
+    expect(await world.login(failing.id)).toMatchObject({ state: "preparing" });
+    expect(await world.login(later.id)).toMatchObject(ready);
+  });
+
+  it("wait for their turn without using up the 30 minutes of tries", async () => {
+    const world = setUp();
+    const { id } = await world.ask("lina.k");
+    await world.confirmed(id);
+    await world.control("fail", { endpoint: "users/create", status: 500, count: 1 });
+    await world.minute();
+    expect(await world.login(id)).toMatchObject({ state: "preparing", attempts: 1 });
+    // Bookings go first for an hour.
+    const { id: other } = await world.book({ stations: ["pc-05"] });
+    for (let n = 0; n < 60; n++) {
+      await world.db.admin(
+        "update public.ggleap_outbox set next_attempt_at = $2 where booking_id = $1",
+        [other, new Date(world.clock.time + MINUTE).toISOString()],
+      );
+      await world.minute();
+    }
+    expect(await world.login(id)).toMatchObject({ state: "preparing", attempts: 1 });
+    expect(await world.outbox.sendNow(other)).toEqual({ status: "confirmed" });
+    await world.minute(2);
+    expect(await world.login(id)).toMatchObject(ready);
+  }, 30_000);
+
   it("give way to a booking that waits to be sent", async () => {
     const world = setUp();
     const { id } = await world.ask("lina.k");
@@ -345,7 +472,10 @@ describe("the calls to ggLeap", () => {
       const { id } = await world.ask(`player.${n}`, { stations: [`pc-0${n}`] });
       await world.confirmed(id);
       ids.push(id);
-      world.clock.time += MINUTE;
+      for (let half = 0; half < 2; half++) {
+        world.clock.time += 30 * SECOND;
+        await world.everything();
+      }
     }
     const errors: string[] = [];
     const far = "select far_at from private.booking_sync";

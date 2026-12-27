@@ -47,22 +47,23 @@ export function createLogins({
   store: LoginsStore;
   startTimer: GgleapDeps["startTimer"];
 }) {
-  /** It is there, and it can only be the one we sent. */
-  async function found(task: LoginTask, ask: Ask): Promise<LoginResult> {
-    if (!task.wantsId) return { kind: "found" };
-    const answer = await ask((options) => api.getUserDetails({ Username: task.username }, options));
-    const uuid = z.guid().safeParse(answer.ok ? answer.data.User?.Uuid : null);
-    // Without its id the customer can use it all the same.
-    return { kind: "found", ...(uuid.success && { user_uuid: uuid.data }) };
-  }
-
-  /** Null: it is no longer ours to send. */
-  async function make(task: LoginTask, ask: Ask, signal: AbortSignal): Promise<LoginResult | null> {
+  /** The next step, which is one call to ggLeap. Null: it is no longer ours to send. */
+  async function step(task: LoginTask, ask: Ask, signal: AbortSignal): Promise<LoginResult | null> {
     const { username: Username, tried } = task;
-    const known = await ask((options) => api.checkUsername({ Username }, options));
-    if (!known.ok) return retry(known.error, tried);
-    if (known.data.Exists) return tried ? found(task, ask) : { kind: "taken" };
-    if (task.lookOnly) return { kind: "refused", error: "ggLeap did not get it in time" };
+    if (task.answer === "there") {
+      const answer = await ask((options) => api.getUserDetails({ Username }, options));
+      const uuid = z.guid().safeParse(answer.ok ? answer.data.User?.Uuid : null);
+      // Without its id the customer can use it all the same.
+      return { kind: "found", ...(uuid.success && { user_uuid: uuid.data }) };
+    }
+    if (task.answer === null || task.lookOnly) {
+      const known = await ask((options) => api.checkUsername({ Username }, options));
+      if (!known.ok) return retry(known.error, tried);
+      // After a try of ours it can only be the one we sent.
+      if (known.data.Exists) return { kind: !tried ? "taken" : task.wantsId ? "there" : "found" };
+      if (task.lookOnly) return { kind: "refused", error: "ggLeap did not get it in time" };
+      return { kind: "free" };
+    }
 
     const Password = openPassword(task.lockedPassword, task.idempotencyKey);
     if (Password === null) return { kind: "refused", error: "The password can't be read any more" };
@@ -91,9 +92,8 @@ export function createLogins({
 
   const job: Job = {
     name: "logins",
-    // One account and two calls: with the live state and today's bookings that is all the background
-    // has in a minute. `claim_login` says when they are free.
-    everySeconds: 60,
+    // One call at most. `claim_login` says when the background has one to spare.
+    everySeconds: 30,
     async run({ signal, countCall }) {
       const task = await store.claim(signal);
       if (!task) return;
@@ -107,7 +107,7 @@ export function createLogins({
       };
       let result: LoginResult | null;
       try {
-        result = await make(task, ask, signal);
+        result = await step(task, ask, signal);
       } finally {
         stopTimer();
       }

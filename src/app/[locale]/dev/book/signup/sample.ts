@@ -9,7 +9,10 @@ export const sampleDetailsOptions = z.object({
   /** ?wa=1: WhatsApp codes are switched on. */
   wa: z.literal("1").optional().catch(undefined),
   /** What opening the screen is told. */
-  hold: z.enum(refusalReasons).optional().catch(undefined),
+  hold: z
+    .enum([...refusalReasons, "cookies_needed"])
+    .optional()
+    .catch(undefined),
   /** What Confirm gets back; `slow` never answers. */
   answer: z
     .enum([
@@ -19,6 +22,7 @@ export const sampleDetailsOptions = z.object({
       "too_many_requests",
       "unavailable",
       ...refusalReasons,
+      "cookies_needed",
     ])
     .catch("sent"),
   named: z
