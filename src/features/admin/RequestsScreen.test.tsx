@@ -19,6 +19,9 @@ function request(id: string, left: number, more: Partial<BookingRequest> = {}): 
     customerName: id,
     customerPhone: "+970599000000",
     phoneVerified: true,
+    pausedUntil: null,
+    customerLocale: "ar",
+    whatsappOptIn: true,
     device: "pc",
     stations: [{ id: "pc-07", label: "07" }],
     zone: { ar: "PC", en: "PC" },
@@ -43,7 +46,7 @@ const data = (waiting: BookingRequest[], seconds = 0): RequestsData => ({
 
 const tree = (given: RequestsData | null, decide: Decide, refresh?: () => void) => (
   <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Hebron">
-    <RequestsScreen data={given} decide={decide} refresh={refresh} />
+    <RequestsScreen words={words} data={given} decide={decide} refresh={refresh} />
   </NextIntlClientProvider>
 );
 
@@ -140,7 +143,11 @@ describe("times, old ggLeap data and requests that ran out", () => {
   it("writes a time as from and to in Arabic, on the card and in the dialog", async () => {
     render(
       <NextIntlClientProvider locale="ar" messages={ar} timeZone="Asia/Hebron">
-        <RequestsScreen data={data([request("Lina", 20)])} decide={answers("refused")} />
+        <RequestsScreen
+          words={words}
+          data={data([request("Lina", 20)])}
+          decide={answers("refused")}
+        />
       </NextIntlClientProvider>,
     );
     // 12:00 UTC plus five hours, at UTC+2.
@@ -187,6 +194,10 @@ describe("times, old ggLeap data and requests that ran out", () => {
       id: "Lina",
       code: "C-Lina",
       customerName: "Lina",
+      customerPhone: "+970599000000",
+      customerLocale: "ar",
+      whatsappOptIn: true,
+      login: null,
       stationLabels: ["07"],
       startsAt: lina.startsAt,
       endsAt: lina.endsAt,
@@ -365,10 +376,16 @@ describe("refreshing", () => {
   });
 });
 
+const words = { ar: ar.staffMessage, en: messages.staffMessage };
+
 const decided = (name: string, outcome: DecidedRequest["outcome"]): DecidedRequest => ({
   id: name,
   code: `C-${name}`,
   customerName: name,
+  customerPhone: "+970599000000",
+  customerLocale: "ar",
+  whatsappOptIn: true,
+  login: null,
   stationLabels: ["07"],
   startsAt: at(300),
   endsAt: at(420),

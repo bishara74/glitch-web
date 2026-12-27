@@ -320,8 +320,11 @@ describe("bookings", () => {
   it("only our server books, holds, cancels and cleans up", async () => {
     const window = "now() + interval '1 day', now() + interval '25 hours'";
     const calls = [
-      `select public.book_stations(gen_random_uuid(), '{pc-01}', ${window}, 'Lina', '+970591234567')`,
-      `select public.hold_stations(gen_random_uuid(), '{pc-01}', ${window})`,
+      `select public.book_stations(gen_random_uuid(), '{pc-01}', ${window}, 'Lina', '+970591234567', p_browser => 'b', p_address => 'a')`,
+      `select public.hold_stations(gen_random_uuid(), '{pc-01}', ${window}, 'c', null, 'a')`,
+      "select public.release_hold(gen_random_uuid())",
+      `select public.own_booking('${people.customer.id}', null, '${ids.own}')`,
+      "select public.sent_signed_in('b', gen_random_uuid())",
       `select public.cancel_booking('${ids.own}', 'customer')`,
       "select public.delete_expired_holds()",
     ];
@@ -381,6 +384,9 @@ describe("the sync with ggLeap", () => {
       "select * from public.booking_sync_context(now())",
       "select public.save_booking_sync(now(), '[]', '{}')",
       "select public.end_missing_booking(gen_random_uuid(), now())",
+      "select public.claim_login()",
+      "select public.login_goes_out(gen_random_uuid(), gen_random_uuid())",
+      `select public.settle_login(gen_random_uuid(), gen_random_uuid(), '{"kind": "taken"}')`,
     ];
     for (const sql of calls) {
       expect(await reachOfEach(sql)).toEqual(everyone(refused));
@@ -395,6 +401,10 @@ describe("the sync with ggLeap", () => {
       `select private.place_bookings('{${id}}', now())`,
       "select * from private.booking_targets",
       "select * from private.booking_sync",
+      "select * from private.booking_senders",
+      "select * from private.hold_senders",
+      "select * from private.pc_logins",
+      "select private.forget_passwords(now())",
     ];
     for (const sql of calls) {
       expect(await reachOfEach(sql)).toEqual(everyone(refused));

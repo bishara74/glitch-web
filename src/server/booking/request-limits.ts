@@ -6,8 +6,15 @@ import { adminClient } from "@/server/db/admin";
 
 const WINDOW = "10 minutes";
 const PER_CUSTOMER = 5;
-/** Higher, because everybody in the center has the same address. */
-const PER_ADDRESS = 20;
+/** Higher, because everybody in the center has the same address, and so do many phones. */
+const PER_ADDRESS = 60;
+// Counted apart for guests and for accounts, so that guests never stop who is signed in.
+/**
+ * How often the details screen may ask for a hold. More than a request, because looking around and
+ * coming back is normal, and `max_guests_per_address` limits what can be held.
+ */
+const OPENED_PER_CUSTOMER = 20;
+const OPENED_PER_ADDRESS = 120;
 /** With one idempotency key, whatever became of them. */
 const TRIES_PER_KEY = 10;
 /**
@@ -18,10 +25,21 @@ const TRIES_PER_KEY = 10;
  */
 const CAN_LAND = "30 seconds";
 
-/** Who the requests are counted for: an account, or the phone (E.164) of a guest. */
-export type Booker = { by: "account" | "phone"; value: string };
+/** Who the requests are counted for: an account, or the mark of a browser without one. */
+export type Booker = { by: "account" | "browser"; value: string };
 
-type Scope = Booker["by"] | "ip" | "tries" | "lock" | "open" | "counted";
+type Scope =
+  | Booker["by"]
+  | "ip"
+  | "ip-guest"
+  | "opened"
+  | "opened-ip"
+  | "opened-ip-guest"
+  | "tries"
+  | "lock"
+  | "open"
+  | "open-account"
+  | "counted";
 
 /** The table of limits never holds a phone or an address, only what our secret makes of them. */
 function limitKey(scope: Scope, value: string): string {
@@ -50,6 +68,14 @@ async function hit(
 /** Forgets every hit of this key. */
 const clear = (signal: AbortSignal, key: string) => hit(signal, key, 0, "0 seconds");
 
+/** Whether a call left this mark while it could still land. */
+async function isMarked(signal: AbortSignal, key: string): Promise<boolean> {
+  if (!(await hit(signal, key, 1, CAN_LAND))) return true;
+  // Looking marked it.
+  await clear(signal, key);
+  return false;
+}
+
 /**
  * Counts one booking request, and says whether it is within the limits. Throws when they can't be
  * read. The customer comes first: one who is over their own limit uses up nothing of the address.
@@ -61,7 +87,26 @@ export async function countRequest(
 ): Promise<boolean> {
   return (
     (await hit(signal, limitKey(booker.by, booker.value), PER_CUSTOMER)) &&
-    (await hit(signal, limitKey("ip", addressForLimit(ip)), PER_ADDRESS))
+    (await hit(
+      signal,
+      limitKey(booker.by === "account" ? "ip" : "ip-guest", addressForLimit(ip)),
+      PER_ADDRESS,
+    ))
+  );
+}
+
+/** Counts one opening of the details screen, apart from the requests. */
+export async function countOpening(
+  { userId, browser, ip }: { userId: string | null; browser: { mark: string }; ip: string },
+  signal: AbortSignal,
+): Promise<boolean> {
+  return (
+    (await hit(signal, limitKey("opened", userId ?? browser.mark), OPENED_PER_CUSTOMER)) &&
+    (await hit(
+      signal,
+      limitKey(userId ? "opened-ip" : "opened-ip-guest", addressForLimit(ip)),
+      OPENED_PER_ADDRESS,
+    ))
   );
 }
 
@@ -70,14 +115,16 @@ export async function countRequest(
  * request may be on its way hears that it was not sent. All of it is in the table of limits:
  *
  * - `tries`: how often the key was used.
- * - `lock`: one call at a time works with the key, so that the two below can be read and changed.
+ * - `lock`: one call at a time works with the key, so that those below can be read and changed.
  * - `open`: a call with this key went to `book_stations`, and no clear no came back. Only as long as it may still land.
+ * - `openAccount`: that call was for the account that was signed in, and this booker is its browser.
  * - `counted`: this key with this very choice is counted already.
  */
 export function requestKey(booker: Booker, idempotencyKey: string, choice = "") {
   const id = JSON.stringify([booker.by, booker.value, idempotencyKey.toLowerCase()]);
   const lock = limitKey("lock", id);
   const open = limitKey("open", id);
+  const openAccount = limitKey("open-account", id);
   const counted = limitKey("counted", JSON.stringify([id, choice]));
   let openedHere = false;
 
@@ -104,16 +151,20 @@ export function requestKey(booker: Booker, idempotencyKey: string, choice = "") 
     },
 
     /** Only with the lock: whether an earlier call may still land. */
-    async mayLand(signal: AbortSignal): Promise<boolean> {
-      if (!(await hit(signal, open, 1, CAN_LAND))) return true;
-      // Looking marked it.
-      await clear(signal, open);
-      return false;
+    mayLand: (signal: AbortSignal) => isMarked(signal, open),
+    /** Only with the lock: whether such a call was for an account. */
+    mayLandForAccount: (signal: AbortSignal) => isMarked(signal, openAccount),
+
+    /** Only with the lock: a call with this key goes out for the account signed in at this browser. */
+    async markSent(signal: AbortSignal): Promise<void> {
+      openedHere = await hit(signal, open, 1, CAN_LAND);
+      if (!openedHere) await hit(signal, open, 1000, CAN_LAND);
+      await hit(signal, openAccount, 1000, CAN_LAND);
     },
 
     /** Only with the lock, after a clear no. An earlier call without an answer stays open. */
     async close(signal: AbortSignal): Promise<void> {
-      if (openedHere) await clear(signal, open);
+      if (openedHere) await Promise.all([clear(signal, open), clear(signal, openAccount)]);
     },
   };
 }

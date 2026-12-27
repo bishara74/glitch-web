@@ -517,6 +517,7 @@ export type Database = {
       profiles: {
         Row: {
           booking_paused_until: string | null;
+          contact_phone_e164: string | null;
           created_at: string;
           deleted_at: string | null;
           full_name: string | null;
@@ -531,6 +532,7 @@ export type Database = {
           phone_verified_at: string | null;
           role: Database["public"]["Enums"]["user_role"];
           updated_at: string;
+          whatsapp_asked: boolean;
           whatsapp_e164: string | null;
           whatsapp_opt_in: boolean;
           whatsapp_opt_in_at: string | null;
@@ -538,6 +540,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           booking_paused_until?: string | null;
+          contact_phone_e164?: string | null;
           created_at?: string;
           deleted_at?: string | null;
           full_name?: string | null;
@@ -552,12 +555,14 @@ export type Database = {
           phone_verified_at?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
           updated_at?: string;
+          whatsapp_asked?: boolean;
           whatsapp_e164?: string | null;
           whatsapp_opt_in?: boolean;
           whatsapp_opt_in_at?: string | null;
         };
         Update: {
           booking_paused_until?: string | null;
+          contact_phone_e164?: string | null;
           created_at?: string;
           deleted_at?: string | null;
           full_name?: string | null;
@@ -572,6 +577,7 @@ export type Database = {
           phone_verified_at?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
           updated_at?: string;
+          whatsapp_asked?: boolean;
           whatsapp_e164?: string | null;
           whatsapp_opt_in?: boolean;
           whatsapp_opt_in_at?: string | null;
@@ -590,6 +596,8 @@ export type Database = {
           low_balance_threshold_ils: number;
           max_active_bookings: number;
           max_booking_minutes: number;
+          max_guest_seats_per_address: number;
+          max_guests_per_address: number;
           max_stations_per_booking: number;
           min_booking_minutes: number;
           no_show_minutes: number;
@@ -624,6 +632,8 @@ export type Database = {
           low_balance_threshold_ils?: number;
           max_active_bookings?: number;
           max_booking_minutes?: number;
+          max_guest_seats_per_address?: number;
+          max_guests_per_address?: number;
           max_stations_per_booking?: number;
           min_booking_minutes?: number;
           no_show_minutes?: number;
@@ -657,6 +667,8 @@ export type Database = {
           low_balance_threshold_ils?: number;
           max_active_bookings?: number;
           max_booking_minutes?: number;
+          max_guest_seats_per_address?: number;
+          max_guests_per_address?: number;
           max_stations_per_booking?: number;
           min_booking_minutes?: number;
           no_show_minutes?: number;
@@ -1017,15 +1029,22 @@ export type Database = {
       };
       book_stations: {
         Args: {
+          p_address?: string;
+          p_browser?: string;
           p_controllers?: number;
           p_customer_name: string;
           p_customer_phone: string;
           p_ends_at: string;
           p_hold_key?: string;
           p_idempotency_key: string;
+          p_locale?: Database["public"]["Enums"]["app_locale"];
+          p_password?: string;
           p_profile_id?: string;
+          p_save_details?: boolean;
           p_starts_at: string;
           p_station_ids: string[];
+          p_username?: string;
+          p_whatsapp?: boolean;
         };
         Returns: Json;
       };
@@ -1049,6 +1068,7 @@ export type Database = {
         Args: { p_actor?: string; p_booking_id: string; p_by: string; p_reason?: string };
         Returns: Json;
       };
+      claim_login: { Args: { p_at?: string }; Returns: Json };
       claim_outbox: {
         Args: { p_at?: string; p_booking_id?: string; p_limit: number };
         Returns: Json;
@@ -1100,8 +1120,11 @@ export type Database = {
       };
       hold_stations: {
         Args: {
+          p_address?: string;
+          p_browser: string;
           p_ends_at: string;
           p_hold_key: string;
+          p_profile_id?: string;
           p_starts_at: string;
           p_station_ids: string[];
         };
@@ -1117,7 +1140,18 @@ export type Database = {
           utc_offset_minutes: number;
         }[];
       };
+      login_goes_out: { Args: { p_booking_id: string; p_claim: string }; Returns: boolean };
       map_snapshot: { Args: Record<PropertyKey, never>; Returns: Json };
+      own_booking: {
+        Args: {
+          p_browser: string;
+          p_id?: string;
+          p_idempotency_key?: string;
+          p_profile_id: string;
+        };
+        Returns: Json;
+      };
+      release_hold: { Args: { p_hold_key: string }; Returns: undefined };
       request_look: {
         Args: { p_at?: string; p_booking_id: string };
         Returns: {
@@ -1143,9 +1177,14 @@ export type Database = {
         Args: { p_at: string; p_consoles: Json; p_machines: Json };
         Returns: undefined;
       };
+      sent_signed_in: { Args: { p_browser: string; p_idempotency_key: string }; Returns: boolean };
       set_profile_role: {
         Args: { new_role: Database["public"]["Enums"]["user_role"]; profile_id: string };
         Returns: undefined;
+      };
+      settle_login: {
+        Args: { p_at?: string; p_booking_id: string; p_claim: string; p_result: Json };
+        Returns: string;
       };
       settle_outbox: {
         Args: { p_at?: string; p_claim: string; p_id: string; p_result: Json };

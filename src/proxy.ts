@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { brokenAddress, isBroken, withLocale } from "./i18n/withLocale";
+import { introduceBrowser } from "./server/booking/browser-cookie";
 import { refreshSession } from "./server/db/session";
 
 /* Addresses without a language: the API, sign-in, the short links and files. */
 const noLanguage = /^\/(?:api|auth|b)(?:\/|$)|^\/_(?:next|vercel)\/|\.[^/]+$/;
 
-/* Every page gets its session renewed. The addresses of noLanguage pass with their cookies untouched. */
+/* Every page gets its session renewed, and the details screen gives the browser its secret. The addresses of noLanguage pass with their cookies untouched. */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   if (isBroken(pathname)) {
@@ -14,7 +15,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       : brokenAddress(request);
   }
   if (noLanguage.test(pathname)) return NextResponse.next();
-  return refreshSession(request, withLocale(request));
+  const response = await refreshSession(request, withLocale(request));
+  introduceBrowser(request, response);
+  return response;
 }
 
 export const config = {

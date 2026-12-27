@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { Button } from "@/ui/Button";
 import { AlertIcon } from "@/ui/icons";
 import type { BookingRequest } from "./requests";
+import { settleMs } from "./useSettled";
 
 export type Pending = "confirm" | "refuse" | "same" | "different";
 
@@ -19,9 +20,6 @@ export type AnswerProps = {
   /** Reads words out to a screen reader. */
   onSay: (words: string) => void;
 };
-
-/** How long pointer presses are ignored after the buttons came to mean something else. */
-const settleMs = 700;
 
 export function RequestAnswers(props: AnswerProps) {
   const { request, main, offline, pending, onAnswer, onRefuse, onSay } = props;

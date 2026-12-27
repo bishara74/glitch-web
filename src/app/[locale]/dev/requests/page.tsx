@@ -37,14 +37,19 @@ async function Sample({ searchParams }: { searchParams: Promise<Address> }) {
   if (state === "loading") return <AdminLoading />;
   if (state === "denied" || state === "signedout")
     return <AdminAccess active="requests" signedIn={state === "denied"} />;
-  const { admin, requestsPage, days, counts } = await getMessages();
+  const [{ admin, requestsPage, days, counts }, ar, en] = await Promise.all([
+    getMessages(),
+    getMessages({ locale: "ar" }),
+    getMessages({ locale: "en" }),
+  ]);
+  const words = { ar: ar.staffMessage, en: en.staffMessage };
   return (
     <AdminShell active="requests">
       <NextIntlClientProvider messages={{ admin, requestsPage, days, counts }}>
         {state === "error" ? (
-          <SampleRequests data={null} />
+          <SampleRequests data={null} words={words} />
         ) : (
-          <SampleRequests data={sampleRequests(state, new Date())} answer={answer} />
+          <SampleRequests data={sampleRequests(state, new Date())} answer={answer} words={words} />
         )}
       </NextIntlClientProvider>
     </AdminShell>

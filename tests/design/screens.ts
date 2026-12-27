@@ -99,6 +99,11 @@ function phoneSheet(picture: Screen["picture"], address: string, isScrolled = fa
   };
 }
 
+/** "One last step": as it opens, scrolled to its end, and after Confirm with nothing typed. */
+function details(picture: Screen["picture"], steps?: Screen["steps"]): Screen {
+  return { picture, part: "screen", path: "/dev/book/signup", steps };
+}
+
 async function openDays(page: Page) {
   await page.locator("[data-day-button]:visible").click();
 }
@@ -140,6 +145,15 @@ export const screens: Screen[] = [
   phoneSheet("phone-*-16-booking-sheet-ps5", "d=ps5&t=regular&s=P1&at=20:00&len=120", true),
   phoneSheet("phone-*-23-booking-sheet-racing", "d=race&s=R1&at=20:00&len=30"),
   phoneSheet("phone-*-24-booking-sheet-racing-90-minutes", "d=race&s=R1&at=20:00&len=90", true),
+  details("phone-*-17-your-details"),
+  details("phone-*-18-your-details-scrolled", async (page) => {
+    await page.locator(".details-panel > div.overflow-y-auto").evaluate((body) => {
+      body.scrollTop = body.scrollHeight;
+    });
+  }),
+  details("phone-*-19-your-details-errors", async (page) => {
+    await page.locator(".details-panel footer button").click();
+  }),
   desktopScreen("desktop-*-01-pc-vip-picked", "d=pc&t=vip&s=20,21,22"),
   desktopScreen("desktop-*-02-pc-regular-picked", "d=pc&t=regular&s=01,02"),
   desktopScreen("desktop-*-03-ps5-regular-picked", "d=ps5&t=regular&s=P1"),

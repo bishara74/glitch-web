@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/ui/Button";
 import { Sheet } from "@/ui/Sheet";
-import { signInWithGoogle } from "./actions";
 import { BrowserSteps } from "./BrowserSteps";
-import { isEmbeddedBrowser } from "./inAppBrowser";
 import { SignInForm } from "./SignInForm";
 import type { SignInCopy } from "./signInCopy";
+import { useGoogleSignIn } from "./useGoogleSignIn";
 
-type View = "methods" | "email" | "whatsapp" | "browser";
+export type View = "methods" | "email" | "whatsapp" | "browser";
 
 export function SignInSheet({
   open,
@@ -21,6 +20,7 @@ export function SignInSheet({
   onClose,
   onSuccess,
   copy,
+  start = "methods",
 }: {
   open: boolean;
   failed: boolean;
@@ -31,12 +31,13 @@ export function SignInSheet({
   onClose: () => void;
   onSuccess: () => void;
   copy: SignInCopy;
+  /** Where the sheet opens: the choice of ways, or one of them. */
+  start?: View;
 }) {
-  const [view, setView] = useState<View>("methods");
-  const [busy, setBusy] = useState(false);
-  const [googleFailed, setGoogleFailed] = useState(false);
+  const [view, setView] = useState<View>(start);
+  const google = useGoogleSignIn(() => setView("browser"));
+  const { busy } = google;
   const [dismissedFailure, setDismissedFailure] = useState(false);
-  const canRedirect = useRef(false);
   const methodButton = useRef<HTMLButtonElement>(null);
   const browserBack = useRef<HTMLButtonElement>(null);
   const returningToMethods = useRef(false);
@@ -54,29 +55,9 @@ export function SignInSheet({
     setView("methods");
   }
 
-  async function google() {
-    if (busy) return;
-    setGoogleFailed(false);
+  function startGoogle() {
     setDismissedFailure(true);
-    if (isEmbeddedBrowser()) {
-      setView("browser");
-      return;
-    }
-    setBusy(true);
-    canRedirect.current = true;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get("sign_in") === "failed") url.searchParams.delete("sign_in");
-      const result = await signInWithGoogle(url.pathname + url.search + url.hash);
-      if (!canRedirect.current) return;
-      if (result.ok) window.location.assign(result.data.url);
-      else if (result.error.code === "sign_in_embedded") setView("browser");
-      else setGoogleFailed(true);
-    } catch {
-      if (canRedirect.current) setGoogleFailed(true);
-    } finally {
-      setBusy(false);
-    }
+    void google.start();
   }
 
   const titles = {
@@ -92,8 +73,7 @@ export function SignInSheet({
       centerOnDesktop
       returnTo={returnTo}
       onClose={() => {
-        canRedirect.current = false;
-        setGoogleFailed(false);
+        google.cancel();
         onClose();
       }}
       title={titles[currentView]}
@@ -101,7 +81,7 @@ export function SignInSheet({
     >
       {currentView === "methods" ? (
         <div className="grid gap-3">
-          <Button ref={methodButton} busy={busy} onClick={google}>
+          <Button ref={methodButton} busy={busy} onClick={startGoogle}>
             {copy.google}
           </Button>
           <Button
@@ -124,7 +104,7 @@ export function SignInSheet({
           <p role="status" className="type-helper text-ink-muted empty:hidden">
             {busy ? copy.returning : ""}
           </p>
-          {(googleFailed || (failed && !dismissedFailure)) && (
+          {(google.failed || (failed && !dismissedFailure)) && (
             <p role="alert" className="type-error text-ink">
               {copy.failed}
             </p>

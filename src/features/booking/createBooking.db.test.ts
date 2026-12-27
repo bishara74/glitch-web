@@ -25,6 +25,8 @@ vi.mock("next/headers", () => ({
   headers: async () => visitor.headers,
   cookies: async () => ({
     getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+    // Another browser each time, so that these tests are about accounts.
+    get: () => undefined,
     set: () => {},
   }),
 }));
@@ -267,9 +269,10 @@ describe("the same key", () => {
     await signedIn();
     const input = choice();
     const id = await made(input);
+    const waiting = { ...refused("request_waiting"), waitingId: id };
     for (let n = 0; n < 4; n++) {
       expect(await createBooking(input)).toEqual({ ok: true, id });
-      expect(await createBooking(tooLong())).toEqual(refused("length_not_allowed"));
+      expect(await createBooking(tooLong())).toEqual(waiting);
     }
     expect(await createBooking(tooLong())).toEqual(refused("too_many_requests"));
     expect(await createBooking(input)).toEqual({ ok: true, id });
@@ -442,6 +445,7 @@ describe("whether a request arrived", () => {
     });
 
     beforeBooking = async () => {};
+    await signedIn("Omar");
     broken = "/book_stations";
     const lost = choice({ stationIds: ["pc-02"] });
     expect(await createBooking(lost)).toEqual(refused("unavailable"));
@@ -508,8 +512,9 @@ describe("whether a request arrived", () => {
 
   it("is not known without a session or a database, and bad input is none", async () => {
     expect(await findRequest(randomUUID())).toEqual(unavailable);
+    jar.clear();
     await signedIn();
-    for (const path of ["/bookings", "/hit_rate_limit", "/user"]) {
+    for (const path of ["/own_booking", "/hit_rate_limit", "/user"]) {
       broken = path;
       expect(await findRequest(randomUUID())).toEqual(unavailable);
     }
@@ -550,8 +555,8 @@ describe("the limits", () => {
     expect(rows).toEqual([{ seconds: 600 }]);
   });
 
-  it("let one address try twenty times, and another go on", async () => {
-    for (let person = 0; person < 4; person++) {
+  it("let one address try sixty times, and another go on", async () => {
+    for (let person = 0; person < 12; person++) {
       await signedIn();
       for (let n = 0; n < 5; n++) await createBooking(tooLong());
       // Refused for the customer, so the address does not pay for it.
@@ -561,14 +566,16 @@ describe("the limits", () => {
     expect(await createBooking(choice())).toEqual(refused("too_many_requests"));
     visitor.headers = new Headers({ "x-vercel-forwarded-for": "198.51.100.8" });
     expect(await createBooking(choice())).toMatchObject({ ok: true });
-  }, 20_000);
+  }, 40_000);
 
   it("keep neither the address nor the account readable", async () => {
     const lina = await signedIn();
     await made();
     const { rows } = await db.admin<{ key: string }>("select key from private.rate_limits");
     for (const { key } of rows) {
-      expect(key).toMatch(/^booking:(account|ip|tries|lock|open|counted):[\da-f]{64}$/);
+      expect(key).toMatch(
+        /^booking:(account|ip|tries|lock|open|open-account|counted):[\da-f]{64}$/,
+      );
       expect(key).not.toContain(lina.id);
     }
   });
@@ -626,6 +633,7 @@ describe("how it stands", () => {
       startsAt: input.startsAt,
       endsAt: input.endsAt,
       controllers: 2,
+      login: null,
       expiresAt: expect.any(String),
       asOf: expect.any(String),
     });
@@ -636,10 +644,12 @@ describe("how it stands", () => {
   it("joins the names of two zones, and names no floor when they are on two", async () => {
     await signedIn();
     const id = await made(choice({ stationIds: ["ps-6", "ps-1"], controllers: 1 }));
+
     expect(await request(id)).toMatchObject({
       zone: { ar: "PS5 عادي + غرفة PS5 VIP 1", en: "PS5 + VIP PS5 room 1" },
       floor: null,
     });
+    await signedIn("Omar");
     const upstairs = await made(choice({ stationIds: ["ps-7"], controllers: 1 }));
     expect(await request(upstairs)).toMatchObject({ floor: 1 });
   });
@@ -705,13 +715,15 @@ describe("how it stands", () => {
       }
     }
     jar.clear();
-    expect(await customerRequest(id)).toEqual({ status: "signed_out" });
+    for (const each of [id, randomUUID(), "1", ""]) {
+      expect(await customerRequest(each)).toEqual({ status: "signed_out" });
+    }
   });
 
   it("says so when the database can't be asked", async () => {
     await signedIn();
     const id = await made();
-    broken = "/bookings";
+    broken = "/own_booking";
     expect(await customerRequest(id)).toEqual({ status: "unavailable" });
     broken = "/user";
     expect(await customerRequest(id)).toEqual({ status: "unavailable" });

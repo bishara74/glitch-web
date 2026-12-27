@@ -60,10 +60,11 @@ for (const { name, locale, size } of views) {
       await expect(next).toBeFocused();
     });
 
-    test("books nothing yet, and says so", async ({ page }) => {
+    test("Book leads to the details screen with the same seats", async ({ page }) => {
       const { sheet } = await openSheet(page, locale, picks.pcs);
       await sheet.locator("footer button").click();
-      await expect(sheet.getByRole("status")).toHaveText(messages[locale].book.opensSoon);
+      const title = messages[locale].details.signup.title;
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
       expect(new URL(page.url()).searchParams.get("s")).toBe("20,21,22");
     });
 

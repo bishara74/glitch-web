@@ -109,6 +109,10 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
       endsAt,
       customerName: "Lina",
       customerPhone: newPhone(),
+      browser: randomUUID(),
+      address: randomUUID(),
+      locale: "ar",
+      saveOnProfile: false,
       ...(stationIds[0]?.startsWith("ps") && { controllers: 2 }),
     });
     if (!answer.ok) throw new Error(`Not booked: ${answer.reason}`);
@@ -232,12 +236,14 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
           }
           const { rows } = await server.query<{ answer: { ok: boolean; id: string } }>(
             `select public.book_stations(gen_random_uuid(), $1::text[], $2::timestamptz,
-               $3::timestamptz, 'Lina', $4) as answer`,
+               $3::timestamptz, 'Lina', $4, p_browser => $5, p_address => $6) as answer`,
             [
               [`pc-0${((n + round) % 9) + 1}`, `pc-0${((n * 2 + round) % 9) + 1}`],
               startsAt.toISOString(),
               endsAt.toISOString(),
               newPhone(),
+              randomUUID(),
+              randomUUID(),
             ],
           );
           const made = rows[0]?.answer;

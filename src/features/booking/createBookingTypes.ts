@@ -21,7 +21,11 @@ export type FindRequestResult =
   /** None was made, and none is on its way. */
   | { status: "none" }
   /** Not known: an earlier try may still land, nobody is signed in, or no answer. */
-  | { status: "unavailable" };
+  | {
+      status: "unavailable";
+      /** This browser sent it signed in, and nobody is signed in now: signing in tells. */
+      signIn?: true;
+    };
 
 export type CreateBookingResult =
   /**
@@ -37,6 +41,8 @@ export type CreateBookingResult =
         | "sign_in_needed"
         /** The profile has no name or no phone. */
         | "details_needed"
+        /** Only from the details screen: the browser kept no cookie of ours. Surely not sent. */
+        | "cookies_needed"
         /** Surely not sent. When an earlier try may still land, it is `unavailable`. */
         | "too_many_requests"
         /** Not something our page sends. */
@@ -45,4 +51,6 @@ export type CreateBookingResult =
         | "unavailable";
       /** The stations the reason is about; empty when it is about something else. */
       stations: string[];
+      /** Only with `request_waiting`: the customer's waiting request, when this browser may open its page. */
+      waitingId?: string;
     };

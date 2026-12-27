@@ -41,6 +41,49 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("the browser's secret", () => {
+  const name = "glitch-browser";
+  const secret = "A".repeat(43);
+  const go = (path: string, { cookie = "", method = "GET" } = {}) =>
+    proxy(new NextRequest(site + path, { method, headers: { cookie } }));
+
+  it.each(["/ar/book/signup", "/en/book/signup?day=2&seats=pc-01"])(
+    "comes with %s, new for each browser",
+    async (path) => {
+      const [one, two] = [await go(path), await go(path, { cookie: `${name}=broken` })];
+      expect(one.cookies.get(name)).toMatchObject({
+        value: expect.stringMatching(/^[\w-]{43}$/),
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 30 * 24 * 60 * 60,
+      });
+      expect(two.cookies.get(name)?.value).not.toBe(one.cookies.get(name)?.value);
+      expect(doesProxyMatch({ config, nextConfig: {}, url: path })).toBe(true);
+    },
+  );
+
+  it("comes next to a renewed session", async () => {
+    const response = await visit("/ar/book/signup");
+    expect(response.cookies.getAll().map((each) => each.name)).toEqual([sessionCookieName, name]);
+  });
+
+  it("stays when it is valid", async () => {
+    const response = await go("/ar/book/signup", { cookie: `${name}=${secret}` });
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it.each(["/ar", "/en/book", "/ar/book/signup/more", "/ar/dev/book/signup", "/book/signup"])(
+    "does not come with %s",
+    async (path) => expect((await go(path)).headers.getSetCookie()).toEqual([]),
+  );
+
+  it("does not come with an action's answer, which must see what the browser kept", async () => {
+    const response = await go("/ar/book/signup", { method: "POST" });
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+});
+
 describe("language and session together", () => {
   it.each([
     ["/", `${site}/en`],

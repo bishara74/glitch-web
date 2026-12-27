@@ -21,6 +21,11 @@ test("the tick takes no GET, not even with the secret", async ({ request }) => {
 });
 
 type Answer = { status_code: number; content: string; at: number };
+type JobAnswer = { name: string; ok: boolean; calls: number };
+
+// Sending goes first, so our own limiter may hold the bookings read back for a minute. That is by
+// design (DECISIONS.md, T-027). The job stores it in these words, and nothing was sent to ggLeap.
+const heldBack = "Error: rate_limited, Not sent: our own limiter is full";
 
 test.describe("the real clock", { tag: "@supabase" }, () => {
   test.skip(process.env.SUPABASE_LOCAL !== "1", "Needs a local Supabase stack");
@@ -63,29 +68,47 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
          from net._http_response where id > $1 order by id`,
         [before?.id ?? 0],
       );
+    // The next bookings run writes over the error, so keep what was there when each answer came.
+    const bookingsErrors: (string | null | undefined)[] = [];
+    const countAnswers = async () => {
+      const { length } = await answers();
+      const [job] = await queryStack<{ last_error: string | null }>(
+        "select last_error from public.gg_sync_state where job = 'bookings'",
+        [],
+      );
+      if (length > 0) bookingsErrors[length - 1] ??= job?.last_error;
+      return length;
+    };
     await expect
-      .poll(async () => (await answers()).length, { timeout: 120_000, intervals: [1000] })
+      .poll(countAnswers, { timeout: 120_000, intervals: [1000] })
       .toBeGreaterThanOrEqual(3);
 
     const seen = await answers();
     console.log("Answers to Postgres:", JSON.stringify(seen));
-    for (const { status_code, content } of seen) {
+    let outboxCalls = 0;
+    for (const [i, { status_code, content }] of seen.entries()) {
       expect(status_code).toBe(200);
       const ms = expect.any(Number) as unknown;
       const clock = { name: "clock", ok: true, ms, calls: 0 };
       // It asks ggLeap at every tick while the center is open, and less often at night.
       const live = { name: "live", ok: true, ms, calls: expect.any(Number) as unknown };
       const holds = { name: "holds", ok: true, ms, calls: 0 };
-      const outbox = { name: "outbox", ok: true, ms, calls: 0 };
-      const answer = JSON.parse(content) as { status: string; jobs: { name: string }[] };
+      // Tests running beside this one book, so there may be something to send to ggLeap.
+      const outbox = { name: "outbox", ok: true, ms, calls: expect.any(Number) as unknown };
+      const logins = { name: "logins", ok: true, ms, calls: expect.any(Number) as unknown };
+      const answer = JSON.parse(content) as { status: string; jobs: JobAnswer[] };
       expect(answer.status).toBe("done");
       // The bookings are due at every second tick.
       const others = answer.jobs.filter(({ name }) => name !== "bookings");
-      expect(others).toEqual([clock, live, holds, outbox]);
-      expect(answer.jobs.filter(({ name }) => name === "bookings")).toEqual(
-        answer.jobs.length > 4
-          ? [{ name: "bookings", ok: true, ms, calls: expect.any(Number) as unknown }]
-          : [],
+      expect(others).toEqual([clock, live, holds, outbox, logins]);
+      outboxCalls += answer.jobs.find(({ name }) => name === "outbox")?.calls ?? 0;
+      const bookings = answer.jobs.filter(({ name }) => name === "bookings");
+      // Only a read that the sending left no call for may fail.
+      const crowded =
+        outboxCalls > 0 && bookings[0]?.ok === false && bookingsErrors[i] === heldBack;
+      const read = { name: "bookings", ok: true, ms, calls: expect.any(Number) as unknown };
+      expect(bookings).toEqual(
+        answer.jobs.length > 5 ? [crowded ? { ...read, ok: false, calls: 0 } : read] : [],
       );
     }
     const gaps = seen.slice(1).map(({ at }, i) => at - (seen[i]?.at ?? 0));

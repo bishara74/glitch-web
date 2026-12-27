@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { doubleText, lostText } from "./helpers/text";
+import ar from "../../messages/ar.json";
+import en from "../../messages/en.json";
 
 /* "Your booking" beside the map, on the dev page with the desktop pictures' data. */
 
@@ -10,7 +12,6 @@ const words = {
   ar: {
     panel: "حجزك",
     book: "احجز 3 محطات",
-    soon: "الحجز أونلاين بيفتح قريباً. لحد ما يفتح، احجز على الكاونتر.",
     pick: "اختار محطة أول",
     taken: (time: string) => `${time}، محجوز`,
     remove: (label: string) => `شيل المحطة ${label}`,
@@ -22,7 +23,6 @@ const words = {
   en: {
     panel: "Your booking",
     book: "Book 3 stations",
-    soon: "Online booking opens soon. Until then, book at the counter.",
     pick: "Pick a station first",
     taken: (time: string) => `${time}, taken`,
     remove: (label: string) => `Remove station ${label}`,
@@ -102,7 +102,11 @@ for (const locale of ["ar", "en"] as const) {
       );
 
       await aside.getByRole("button", { name: t.book }).click();
-      await expect(aside.getByRole("status").filter({ hasText: t.soon })).toBeVisible();
+      // Without an account, Book leads to the details screen with the same choice.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        { ar, en }[locale].details.signup.title,
+      );
+      expect(address(page).get("at")).toBe("21:00");
     });
 
     test("strikes a start for a picked station and stops + before a taken range", async ({

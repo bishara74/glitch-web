@@ -5,12 +5,15 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { Button } from "@/ui/Button";
 import { CutCard } from "@/ui/CutCard";
 import type { DecisionResult } from "./decision-result";
+import { DecidedExtras } from "./DecidedExtras";
 import { RequestAnswers, type AnswerProps } from "./RequestAnswers";
 import { RequestFacts } from "./RequestFacts";
 import { RequestResult } from "./RequestResult";
 import { RequestMeter, RequestTimeLeft } from "./RequestTimeLeft";
 import { isFinal, secondsLeft } from "./requestView";
 import type { BookingRequest, DecidedRequest } from "./requests";
+import { useSettled } from "./useSettled";
+import type { MessageWords } from "./whatsapp";
 
 type Props = AnswerProps & {
   now: Date;
@@ -20,6 +23,9 @@ type Props = AnswerProps & {
   gone: boolean;
   outcome: DecidedRequest["outcome"] | undefined;
   onClear: () => void;
+  /** How the recent list tells it, once it does. */
+  decided: DecidedRequest | undefined;
+  words: MessageWords;
 };
 
 export function RequestCard(props: Props) {
@@ -32,6 +38,7 @@ export function RequestCard(props: Props) {
   const item = useRef<HTMLLIElement>(null);
   const held = useRef(false);
   const tallest = useRef({ width: 0, height: 0 });
+  const isSteady = useSettled(String(gone && props.decided?.outcome));
   const seconds = secondsLeft(request.expiresAt, now);
   const settled = gone || isFinal(props.result);
   const asking = !settled && seconds > 0 && request.lookalike !== null;
@@ -93,10 +100,21 @@ export function RequestCard(props: Props) {
               {t("gone")} {outcome && t(`outcomes.${outcome}`)}
             </p>
           )}
+          {gone && props.decided && (
+            <DecidedExtras
+              one={props.decided}
+              words={props.words}
+              utcOffsetMinutes={props.utcOffsetMinutes}
+            />
+          )}
           <Button
             kind="secondary"
             aria-label={t("clearFor", { name: request.customerName })}
-            onClick={onClear}
+            // What arrives above moves this button down, maybe from under a thumb.
+            onClick={(event) => {
+              const moved = gone && props.decided !== undefined;
+              if (!moved || event.detail === 0 || isSteady()) onClear();
+            }}
           >
             {t("clear")}
           </Button>

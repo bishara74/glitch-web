@@ -19,6 +19,7 @@ import { useAutoRefresh } from "./useAutoRefresh";
 import { useRequestCards } from "./useRequestCards";
 import { useServerNow } from "./useServerNow";
 import { useTabCount } from "./useTabCount";
+import type { MessageWords } from "./whatsapp";
 
 export type Decide = (form: FormData) => Promise<DecisionResult>;
 
@@ -26,11 +27,13 @@ export function RequestsScreen({
   data,
   decide,
   refresh,
+  words,
 }: {
   /** Null: it could not be read this time. */
   data: RequestsData | null;
   decide: Decide;
   refresh?: () => void;
+  words: MessageWords;
 }) {
   const t = useTranslations("requestsPage");
   const title = useTranslations("admin")("requests");
@@ -131,6 +134,8 @@ export function RequestsScreen({
                   gone={gone}
                   result={result}
                   outcome={outcome}
+                  decided={shown.recent.find((one) => one.id === request.id)}
+                  words={words}
                   now={now}
                   utcOffsetMinutes={shown.utcOffsetMinutes}
                   main={request.id === first?.id}
@@ -156,6 +161,7 @@ export function RequestsScreen({
             recent={shown.recent}
             now={now}
             utcOffsetMinutes={shown.utcOffsetMinutes}
+            words={words}
           />
         </>
       )}

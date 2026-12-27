@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // `next dev` prints the arguments of server actions, and the details screen sends a PC password.
+  logging: { serverFunctions: false },
   turbopack: {
     rules: {
       "*.css": {

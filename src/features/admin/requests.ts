@@ -10,6 +10,8 @@ const base = {
   id: z.uuid(),
   code: z.string(),
   customer_name: z.string(),
+  customer_locale: z.enum(["ar", "en"]),
+  whatsapp_opt_in: z.boolean().nullable(),
   starts_at: time,
   ends_at: time,
 };
@@ -27,6 +29,7 @@ const waitingRequest = z
     expires_at: time,
     lookalike: z.guid().nullable(),
     clash: z.boolean(),
+    paused_until: time.nullable(),
   })
   .transform((row) => ({
     id: row.id,
@@ -35,6 +38,11 @@ const waitingRequest = z
     customerPhone: row.customer_phone,
     /** The account has verified this very number. Never true without an account. */
     phoneVerified: row.phone_verified,
+    /** The account of this number, or the customer's own, is paused until then. Staff only. */
+    pausedUntil: row.paused_until,
+    customerLocale: row.customer_locale,
+    /** Null: never asked. False: they don't want messages. */
+    whatsappOptIn: row.whatsapp_opt_in,
     device: row.device,
     stations: row.stations,
     zone: row.zone,
@@ -53,6 +61,8 @@ const waitingRequest = z
 const decidedRequest = z
   .object({
     ...base,
+    customer_phone: z.string(),
+    login: z.enum(["preparing", "ready", "name_taken", "failed"]).nullable(),
     station_labels: z.array(z.string()),
     outcome: z.enum(["sending", "confirmed", "refused", "expired", "cancelled", "failed"]),
     refusal_reason: z.enum(requestRefusals).nullable(),
@@ -64,6 +74,12 @@ const decidedRequest = z
     id: row.id,
     code: row.code,
     customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    customerLocale: row.customer_locale,
+    /** Null: never asked. False: they don't want messages. */
+    whatsappOptIn: row.whatsapp_opt_in,
+    /** The ggLeap account that was asked for with it. Null when none was, or nobody said yes. */
+    login: row.login,
     stationLabels: row.station_labels,
     startsAt: row.starts_at,
     endsAt: row.ends_at,

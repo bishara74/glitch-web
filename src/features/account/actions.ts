@@ -1,9 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { serverEnv } from "@/lib/env";
 import { fail, ok, type AppError, type Result } from "@/lib/result";
 import { safePath } from "@/lib/safe-path";
+import { withDeadline } from "@/server/db/deadline";
 import { userClient } from "@/server/db/server";
 import { inAppBrowser } from "./inAppBrowser";
 import { otpClientAddress } from "./otpLimits";
@@ -36,6 +37,29 @@ export async function signInWithGoogle(next?: string): Promise<Result<{ url: str
     return error ? fail("sign_in_unavailable") : ok({ url: data.url });
   } catch (error) {
     console.error("Could not begin a Google sign-in:", error instanceof Error ? error.name : "");
+    return fail("sign_in_unavailable");
+  }
+}
+
+/**
+ * Ends the session of this browser, and no other of the same person. The browser stays known for its
+ * bookings. The library drops the session here before it tells Supabase, so what counts is whether
+ * the cookie is gone. An error means that the person is still signed in.
+ */
+export async function signOut(): Promise<Result<{ signedOut: true }, AppError>> {
+  try {
+    await withDeadline(5000, async (signal) => {
+      const { error } = await (await userClient(signal)).auth.signOut({ scope: "local" });
+      if (error) throw error;
+    }).catch((error: unknown) => {
+      console.error("Supabase was not told:", error instanceof Error ? error.name : "");
+    });
+    const isSignedIn = (await cookies())
+      .getAll()
+      .some(({ name, value }) => /^sb-.+-auth-token(\.\d+)?$/.test(name) && value !== "");
+    return isSignedIn ? fail("sign_in_unavailable") : ok({ signedOut: true });
+  } catch (error) {
+    console.error("Could not sign out:", error instanceof Error ? error.name : "");
     return fail("sign_in_unavailable");
   }
 }

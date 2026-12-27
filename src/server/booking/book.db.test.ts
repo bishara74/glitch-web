@@ -11,7 +11,6 @@ import {
   evening,
   hour,
   morning,
-  newPhone,
   refused,
   type BookArguments,
 } from "./testing/calls";
@@ -260,59 +259,71 @@ describe("the stations", () => {
 
 describe("the number of bookings a customer still has", () => {
   const phone = "+970591111111";
-  const other = "+970592222222";
   const later = (n: number) => ({ stations: [`pc-0${n}`] });
   const full = refused("too_many_bookings");
+  /** A booking that staff said yes to, so that it is no longer a request. */
+  const approved = async (changes: Partial<BookArguments>) => {
+    const booking = await booked(changes);
+    await approve(booking.id);
+    return booking;
+  };
 
-  it("counts by phone, without signing in", async () => {
-    await booked({ phone, ...later(1) });
-    await booked({ phone, ...later(2) });
-    expect(await book({ phone, ...later(3) })).toEqual(full);
-    expect(await book({ phone: other, ...later(3) })).toMatchObject({ ok: true });
+  it("counts by browser, without signing in, whatever phone is typed", async () => {
+    await approved({ browser: "one", ...later(1) });
+    await approved({ browser: "one", ...later(2) });
+    expect(await book({ browser: "one", ...later(3) })).toEqual(full);
+    expect(await book({ browser: "two", ...later(3) })).toMatchObject({ ok: true });
   });
 
-  it("counts by account, whatever phone is typed", async () => {
+  it("counts by account, whatever phone is typed and from whichever browser", async () => {
     const { id: profile } = await db.createPerson();
-    await booked({ profile, ...later(1) });
-    await booked({ profile, ...later(2) });
-    expect(await book({ profile, ...later(3) })).toEqual(full);
+    await approved({ profile, browser: "one", ...later(1) });
+    await approved({ profile, browser: "two", ...later(2) });
+    expect(await book({ profile, browser: "three", ...later(3) })).toEqual(full);
   });
 
-  it("leaving out the sign-in, or typing another phone, is no way round it", async () => {
+  it("never counts by phone: a typed number takes nothing from its owner", async () => {
     const { id: profile } = await db.createPerson();
     await db.admin("update public.profiles set phone_e164 = $2 where id = $1", [profile, phone]);
-    await booked({ profile, phone: other, ...later(1) });
-    await booked({ profile, phone: newPhone(), ...later(2) });
-    // Not signed in, with the phone of the account.
-    expect(await book({ phone, ...later(3) })).toEqual(full);
+    for (const n of [1, 2, 3]) await approved({ phone, browser: `guest-${n}`, ...later(n) });
+    await approved({ profile, phone, browser: "own", ...later(4) });
+    await approved({ profile, phone, browser: "own", ...later(5) });
+    expect(await book({ profile, phone, browser: "own", ...later(6) })).toEqual(full);
+    // And the owner's bookings take nothing from a guest.
+    expect(await book({ phone, browser: "guest-4", ...later(6) })).toMatchObject({ ok: true });
+  });
 
-    await db.admin("delete from public.bookings");
-    await booked({ phone, ...later(1) });
-    await booked({ phone, ...later(2) });
-    // Signed in, with another phone.
-    expect(await book({ profile, phone: other, ...later(3) })).toEqual(full);
+  it("leaving out the sign-in, or signing in, is no way round it in one browser", async () => {
+    const { id: profile } = await db.createPerson();
+    await approved({ profile, browser: "one", ...later(1) });
+    await approved({ browser: "one", ...later(2) });
+    expect(await book({ browser: "one", ...later(3) })).toEqual(full);
+    expect(await book({ profile, browser: "one", ...later(3) })).toEqual(full);
+    // Somebody else at the same browser pays only for what was made without an account.
+    const { id: brother } = await db.createPerson();
+    await approved({ profile: brother, browser: "one", ...later(3) });
+    expect(await book({ profile: brother, browser: "one", ...later(4) })).toEqual(full);
   });
 
   it("leaves out what is cancelled, over or ended", async () => {
-    const first = await booked({ phone, ...later(1) });
-    await booked({ phone, ...later(2) });
+    const browser = "one";
+    const first = await approved({ browser, ...later(1) });
+    await approved({ browser, ...later(2) });
     await cancel(first.id, "customer");
-    const third = await booked({ phone, ...later(3) });
-    expect(await book({ phone, ...later(4) })).toEqual(full);
-    await approve(third.id);
-    expect(await book({ phone, ...later(4) })).toEqual(full);
+    await approved({ browser, ...later(3) });
+    expect(await book({ browser, ...later(4) })).toEqual(full);
     await db.admin("update public.bookings set status = 'no_show' where station_ids = '{pc-03}'");
-    await booked({ phone, ...later(4) });
+    await approved({ browser, ...later(4) });
     // When the others have ended, whatever their status still says.
     clock.now = new Date("2026-11-19T20:00:00Z");
     const night = at("2026-11-19T21:00:00Z", 1);
-    expect(await book({ phone, ...later(5), ...night })).toMatchObject({ ok: true });
+    expect(await book({ browser, ...later(5), ...night })).toMatchObject({ ok: true });
   });
 
   it("follows the setting", async () => {
     await set("max_active_bookings = 1");
-    await booked({ phone, ...later(1) });
-    expect(await book({ phone, ...later(2) })).toEqual(full);
+    await approved({ browser: "one", ...later(1) });
+    expect(await book({ browser: "one", ...later(2) })).toEqual(full);
   });
 });
 
@@ -323,13 +334,13 @@ describe("an account", () => {
       [id, until, "+970593333333"],
     );
 
-  it("that is paused can't book until then, signed in or not", async () => {
+  it("that is paused can't book until then, and nobody hears it by typing its number", async () => {
     const { id: profile } = await db.createPerson();
     await pause(profile, "2026-11-19T07:00:01Z");
     expect(await book({ profile })).toEqual(refused("customer_paused"));
-    expect(await book({ phone: "+970593333333" })).toEqual(refused("customer_paused"));
+    expect(await book({ phone: "+970593333333", browser: "one" })).toMatchObject({ ok: true });
     await pause(profile, "2026-11-19T07:00:00Z");
-    expect(await book({ profile })).toMatchObject({ ok: true });
+    expect(await book({ profile, stations: ["pc-02"] })).toMatchObject({ ok: true });
   });
 
   it("that is deleted can't book", async () => {

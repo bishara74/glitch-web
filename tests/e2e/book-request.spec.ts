@@ -5,6 +5,7 @@ import ar from "../../messages/ar.json";
 import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
+import { bookThePick } from "./helpers/booking";
 import { createTestUser, deleteTestUser, queryStack, signIn, siteAddress } from "./helpers/sign-in";
 import { doubleText, lostText } from "./helpers/text";
 
@@ -19,6 +20,8 @@ const states = {
   checking: "waitingTitle",
   confirmed: "confirmedTitle",
   racing: "confirmedTitle",
+  preparing: "confirmedTitle",
+  atcounter: "confirmedTitle",
   refused: "refusedTitle",
   expired: "expiredTitle",
   failed: "failedTitle",
@@ -128,7 +131,7 @@ for (const [locale, messages] of [
 
     for (const [answer, line] of [
       ["found", messages.requestPage.earlier],
-      ["unavailable", messages.details.refused.checking],
+      ["unavailable", messages.details.refused.checking_signed_in],
     ] as const) {
       test(`${answer}: says so, at 320px and 200% text`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -310,9 +313,7 @@ test.describe("from Book to the staff's answer", supabase, () => {
 
         const map = `/en/book?d=pc&t=regular&s=${seat.label}&day=${tomorrow()}&at=17:00&len=60`;
         await signIn(page, customer, map);
-        await page.goto(map);
-        await page.getByRole("button", { name: en.book.continue, exact: true }).click();
-        await page.getByRole("button", { name: en.details.bookStation, exact: true }).click();
+        await bookThePick(page, map);
         await expect(page).toHaveURL(/\/en\/book\/done\/[0-9a-f-]{36}$/, { timeout: 20_000 });
         const title = page.getByRole("heading", { level: 1 });
         await expect(title).toHaveText(en.requestPage.waitingTitle);

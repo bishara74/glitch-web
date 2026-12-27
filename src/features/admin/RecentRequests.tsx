@@ -4,8 +4,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { useId } from "react";
 import { CutCard } from "@/ui/CutCard";
 import { AlertIcon, ClockIcon, DoneIcon } from "@/ui/icons";
+import { DecidedExtras } from "./DecidedExtras";
 import type { DecidedRequest } from "./requests";
 import { useWhen } from "./useWhen";
+import type { MessageWords } from "./whatsapp";
 
 function OutcomeIcon({ outcome }: { outcome: DecidedRequest["outcome"] }) {
   if (outcome === "confirmed") return <DoneIcon size={18} />;
@@ -18,15 +20,19 @@ export function RecentRequests({
   recent,
   now,
   utcOffsetMinutes,
+  words,
 }: {
   recent: DecidedRequest[];
   now: Date;
   utcOffsetMinutes: number | null;
+  words: MessageWords;
 }) {
   const t = useTranslations("requestsPage");
   const when = useWhen(now, utcOffsetMinutes);
   const id = useId();
   const comma = useLocale() === "ar" ? "، " : ", ";
+  // A new row at the top pushes every button down.
+  const order = recent.map((one) => one.id).join();
   return (
     <CutCard as="section" aria-labelledby={id} className="grid grid-cols-1 gap-2">
       <h2 id={id} className="type-title">
@@ -59,6 +65,13 @@ export function RecentRequests({
                 <span>{t(one.inGgleap ? "inGgleap" : "notInGgleap")}</span>
               )}
             </p>
+            <DecidedExtras
+              one={one}
+              words={words}
+              utcOffsetMinutes={utcOffsetMinutes}
+              place={order}
+              compact
+            />
           </li>
         ))}
       </ul>

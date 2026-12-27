@@ -1,0 +1,34 @@
+/*
+ * The details screen: the whole phone, and on a wide screen a centred panel 480px wide with the
+ * 16px cut, which the pictures do not draw (docs/BUILD-PLAN.md C3).
+ */
+@layer components {
+  .details-panel {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: calc(100dvh - env(safe-area-inset-top));
+    margin-inline: auto;
+  }
+
+  @media (width < 64rem) {
+    .details-panel::before {
+      display: none;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .details-panel {
+      width: 480px;
+      height: auto;
+      margin: 24px auto 48px;
+      overflow: visible;
+      padding-block-end: 4px;
+      clip-path: polygon(var(--cut) 100%, 0 calc(100% - var(--cut)), 0 0, 100% 0, 100% 100%);
+    }
+
+    .details-panel > div {
+      overflow: visible;
+    }
+  }
+}

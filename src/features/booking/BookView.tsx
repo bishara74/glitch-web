@@ -1,7 +1,8 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { deviceOf } from "@/features/map/choices";
 import { MapFilters } from "@/features/map/MapFilters";
 import type { FeedState } from "@/features/map/feedStore";
@@ -16,6 +17,8 @@ import { BookBar } from "./BookBar";
 import { BookMap } from "./BookMap";
 import { BookingSheet } from "./BookingSheet";
 import { DayButton } from "./DayButton";
+import { readControllers } from "./detailsAddress";
+import { RefusalOffer } from "./RefusalOffer";
 import { Legend } from "./Legend";
 import { useLeaveForRequest } from "./useLeaveForRequest";
 import { type Book, type Find, useBookingRequest } from "./useBookingRequest";
@@ -35,7 +38,16 @@ export interface BookViewProps extends FeedState {
   find: Find;
   /** Staff have the request: go to the page that says how it stands. */
   onSent: (id: string, isEarlier: boolean, byLoad: boolean) => void;
+  /** A name, a phone or a sign-in is needed: go to the details screen with this query. */
+  onNeedsDetails: (query: string, byLoad: boolean) => void;
+  /** Back from that screen: what was just read may still show this browser's own hold. */
+  isSettling?: boolean;
+  /** Back from that screen: the sheet as it was. */
+  reopenSheet?: boolean;
 }
+
+/** Where a press on Book leads. */
+type Next = { id: string; isEarlier: boolean } | { query: string };
 
 /**
  * The booking screen for one moment of the map. It needs a <Suspense> above it. Below `lg` it is
@@ -45,6 +57,7 @@ export function BookView(props: BookViewProps) {
   const { snapshot, now, isStale, staleMinutes, isOffline, heading } = props;
   const t = useTranslations("book");
   const locale = useLocale();
+  const query = useSearchParams();
   const map = useMapView({ maxStations: snapshot.rules.maxStations });
   const { days, day, main, race, states, pickDay, pickTime } = useWindowStates(
     snapshot,
@@ -53,11 +66,23 @@ export function BookView(props: BookViewProps) {
   );
   const sheet = useBookingSheet();
   /* Saved with a console booking. The design starts at two. */
-  const [controllers, setControllers] = useState(2);
+  const [controllers, setControllers] = useState(() => readControllers(query.get("c")));
   const [first] = map.picked;
   const device = first === undefined ? map.device : deviceOf(first);
   const shown = device === "race" ? race : main;
-  const leaving = useLeaveForRequest({ go: props.onSent, reset: sheet.close });
+  const leaving = useLeaveForRequest<Next>({
+    go: (next, byLoad) =>
+      "query" in next
+        ? props.onNeedsDetails(next.query, byLoad)
+        : props.onSent(next.id, next.isEarlier, byLoad),
+    reset: sheet.close,
+  });
+  const { open: openSheet } = sheet;
+  const { reopenSheet } = props;
+  useEffect(() => {
+    // The desktop has its panel, and no sheet.
+    if (reopenSheet && !window.matchMedia?.("(min-width: 64rem)").matches) openSheet();
+  }, [reopenSheet, openSheet]);
   const request = useBookingRequest({
     choice:
       shown.window && map.picked.length > 0
@@ -73,14 +98,20 @@ export function BookView(props: BookViewProps) {
     onSent: (id, isEarlier) => {
       // Booked over now: coming back to them, the map would say somebody else took them.
       map.forget();
-      leaving.leave(id, isEarlier);
+      leaving.leave({ id, isEarlier });
+    },
+    onNeedsDetails: () => {
+      // Read from the address, which the press has just written the start and the length to.
+      const wanted = new URLSearchParams(window.location.search);
+      wanted.set("c", String(controllers));
+      leaving.leave({ query: wanted.toString() });
     },
   });
   const { picks, taken } = useTakenPicks(
     map.picked,
     states,
     map.drop,
-    sheet.isOpen || request.isHeld || leaving.isLeaving,
+    sheet.isOpen || request.isHeld || leaving.isLeaving || Boolean(props.isSettling),
   );
   const summary = useSummary({ snapshot, now, filter: map, picks, states, ...shown });
 
@@ -95,6 +126,12 @@ export function BookView(props: BookViewProps) {
   const isSending = request.isSending || leaving.isLeaving;
   const isHeld = request.isHeld || leaving.isLeaving;
   const line = useRefusalLine(request.refused);
+  const offer = line && (
+    <RefusalOffer
+      refused={request.refused}
+      onOpen={(id) => leaving.leave({ id, isEarlier: false })}
+    />
+  );
   const gone =
     taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") });
   const send = () => {
@@ -179,6 +216,7 @@ export function BookView(props: BookViewProps) {
           window={shown.window}
           states={states}
           notice={line ?? gone}
+          offer={offer}
           taken={isHeld ? lost : []}
           isSending={isSending}
           isOffline={isOffline}
@@ -225,6 +263,7 @@ export function BookView(props: BookViewProps) {
           isFrozen={leaving.isLeaving}
           isUnsure={request.isUnsure}
           message={line}
+          offer={offer}
           isOffline={isOffline}
         />
       )}

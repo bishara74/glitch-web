@@ -3,8 +3,8 @@ import { adminClient } from "@/server/db/admin";
 import { bookingAnswer, holdAnswer, type BookingAnswer, type HoldAnswer } from "./answers";
 
 /*
- * The functions of 0007_bookings.sql and 0010_booking_requests.sql over the Data API. A refusal is an answer; what throws is a
- * fault: no database, or a mistake in the call. After a fault nobody knows whether the booking was
+ * The functions of 0013_guest_requests.sql and the ones before it over the Data API. A refusal is an
+ * answer; what throws is a fault: no database, or a mistake in the call. After a fault nobody knows whether the booking was
  * made, so ask again with the same idempotency key.
  */
 
@@ -22,6 +22,24 @@ export type BookStationsInput = Choice & {
   controllers?: number;
   /** The hold this booking takes the place of. */
   holdKey?: string;
+  /** The mark of the browser, from browser.ts. */
+  browser: string;
+  /** The mark of the address. Needed without an account. */
+  address?: string;
+  locale: "ar" | "en";
+  whatsapp?: boolean;
+  /** The password only as login-secret.ts locks it. */
+  login?: { username: string; lockedPassword: string };
+  /** Keeps the name, the phone and the WhatsApp answer on the account too. */
+  saveOnProfile: boolean;
+};
+
+export type HoldStationsInput = Choice & {
+  holdKey: string;
+  browser: string;
+  profileId?: string;
+  /** Needed without an account. */
+  address?: string;
 };
 
 export type CancelBookingInput = {
@@ -52,13 +70,21 @@ export async function bookStations(
       p_profile_id: input.profileId,
       p_controllers: input.controllers,
       p_hold_key: input.holdKey,
+      p_browser: input.browser,
+      p_address: input.address,
+      p_locale: input.locale,
+      p_whatsapp: input.whatsapp,
+      p_username: input.login?.username,
+      p_password: input.login?.lockedPassword,
+      p_save_details: input.saveOnProfile,
     })
     .throwOnError();
   return bookingAnswer.parse(data);
 }
 
+/** Holds seats for a few minutes: one hold for each key, and one for each account. */
 export async function holdStations(
-  { holdKey, ...choice }: Choice & { holdKey: string },
+  { holdKey, browser, profileId, address, ...choice }: HoldStationsInput,
   signal?: AbortSignal,
 ): Promise<HoldAnswer> {
   const { data } = await adminClient(signal)
@@ -67,9 +93,16 @@ export async function holdStations(
       p_station_ids: [...choice.stationIds],
       p_starts_at: choice.startsAt.toISOString(),
       p_ends_at: choice.endsAt.toISOString(),
+      p_browser: browser,
+      p_profile_id: profileId,
+      p_address: address,
     })
     .throwOnError();
   return holdAnswer.parse(data);
+}
+
+export async function releaseHold(holdKey: string, signal?: AbortSignal): Promise<void> {
+  await adminClient(signal).rpc("release_hold", { p_hold_key: holdKey }).throwOnError();
 }
 
 export async function cancelBooking(

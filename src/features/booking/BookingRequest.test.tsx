@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { MapSnapshot } from "@/features/map/snapshot";
 import { refusalReasons } from "@/server/booking/answers";
 import messages from "../../../messages/en.json";
+import { openSignInEvent } from "@/features/account/openSignIn";
+import { keepUnanswered } from "./unanswered";
 import { BookView } from "./BookView";
 import type { CreateBookingResult } from "./createBookingTypes";
 import { night, snapshot } from "./testing";
@@ -69,7 +71,12 @@ function arrive(url: string) {
 
 function open(
   book: Book,
-  { onSent = vi.fn(), busy = [] as MapSnapshot["busy"], find = none as Find } = {},
+  {
+    onSent = vi.fn(),
+    onNeedsDetails = vi.fn(),
+    busy = [] as MapSnapshot["busy"],
+    find = none as Find,
+  } = {},
 ) {
   arrive("/book?d=pc&t=vip&s=20,21");
   const view = (taken: MapSnapshot["busy"]) => (
@@ -84,6 +91,7 @@ function open(
         book={book}
         find={find}
         onSent={onSent}
+        onNeedsDetails={onNeedsDetails}
       />
     </NextIntlClientProvider>
   );
@@ -107,7 +115,13 @@ const takenNow = (id: MapSnapshot["busy"][number]["stationId"]): MapSnapshot["bu
   },
 ];
 
-const refusals = [...refusalReasons, "too_many_requests", "invalid", "unavailable"] as const;
+const refusals = [
+  ...refusalReasons,
+  "too_many_requests",
+  "invalid",
+  "unavailable",
+  "cookies_needed",
+] as const;
 
 describe("what Book is told", () => {
   it("sends the choice, and leads to the request when staff have it", async () => {
@@ -147,11 +161,18 @@ describe("what Book is told", () => {
   });
 
   it.each(["sign_in_needed", "details_needed"] as const)(
-    "%s: says that booking opens soon",
+    "%s: goes to the details screen with the same choice",
     async (reason) => {
-      open(answers(reason));
+      const onNeedsDetails = vi.fn();
+      open(answers(reason), { onNeedsDetails });
       await press();
-      expect(said()).toBe(messages.book.opensSoon);
+      expect(said()).toBe(t.submitting);
+      const [query] = onNeedsDetails.mock.calls[0] ?? [];
+      const wanted = new URLSearchParams(query);
+      expect(wanted.get("s")).toBe("20,21");
+      expect(wanted.get("c")).toBe("2");
+      expect(wanted.get("at")).toBe("20:00");
+      expect(wanted.get("len")).toBe("60");
     },
   );
 
@@ -165,10 +186,43 @@ describe("what Book is told", () => {
     expect(new URLSearchParams(location.search).get("s")).toBe("20,21");
   });
 
+  it("a request sent signed in: asks the header for the sign-in", async () => {
+    keepUnanswered({
+      key: crypto.randomUUID(),
+      at: Date.now(),
+      choice: { stationIds: ["pc-01"], startsAt: "a", endsAt: "b", controllers: null },
+    });
+    const signedOut = { status: "unavailable" as const, signIn: true as const };
+    const asked = vi.fn();
+    document.addEventListener(openSignInEvent, asked);
+    open(answers("unavailable"), { find: async () => signedOut });
+    await press();
+    expect(said()).toContain(t.refused.checking_signed_in);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(asked).toHaveBeenCalledTimes(1);
+    document.removeEventListener(openSignInEvent, asked);
+  });
+
+  it("request_waiting: opens the one that waits", async () => {
+    const { onSent } = open(async () => ({
+      ok: false,
+      reason: "request_waiting",
+      stations: [],
+      waitingId: "w1",
+    }));
+    await press();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open your request" }));
+    });
+    await vi.waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(onSent.mock.calls[0]?.[0]).toBe("w1");
+  });
+
   it("gives every refusal a different sentence, in both languages", async () => {
     const ar = (await import("../../../messages/ar.json")).default.details.refused;
     for (const words of [t.refused, ar]) {
-      expect(Object.keys(words).sort()).toEqual([...refusals, "checking"].sort());
+      const said = [...refusals, "checking", "checking_signed_in"];
+      expect(Object.keys(words).sort()).toEqual(said.sort());
     }
   });
 
@@ -449,6 +503,7 @@ it("in the sheet, calls nothing taken once the day has no start left", () => {
         book={answers("unavailable")}
         find={none}
         onSent={() => {}}
+        onNeedsDetails={() => {}}
       />
     </NextIntlClientProvider>,
   );

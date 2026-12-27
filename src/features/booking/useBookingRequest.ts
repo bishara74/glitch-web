@@ -1,18 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type {
-  CreateBookingInput,
-  CreateBookingResult,
-  FindRequestResult,
-} from "./createBookingTypes";
+import type { CreateBookingInput, FindRequestResult } from "./createBookingTypes";
+import type { DetailsResult } from "./detailsTypes";
 import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } from "./unanswered";
 
 export type { BookingChoice };
-type Failed = Extract<CreateBookingResult, { ok: false }>;
+type Failed = Extract<DetailsResult, { ok: false }>;
 /** `checking`: nothing was sent, because an earlier request may have arrived. */
-export type Refused = Failed | { ok: false; reason: "checking"; stations: Failed["stations"] };
-export type Book = (input: CreateBookingInput) => Promise<CreateBookingResult>;
+export type Refused =
+  | Failed
+  /** `signIn`: the earlier request was sent signed in, and only signing in finds it. */
+  | { ok: false; reason: "checking"; stations: Failed["stations"]; signIn?: true };
+export type Book = (input: CreateBookingInput) => Promise<DetailsResult>;
 export type Find = (idempotencyKey: string) => Promise<FindRequestResult>;
 
 /** A call that far back is no longer on its way in, so "there is none" can be believed. */
@@ -35,6 +35,18 @@ interface Options {
   find: Find;
   /** Staff have a request. `isEarlier`: an earlier one, and this press sent nothing. */
   onSent: (id: string, isEarlier: boolean) => void;
+  /** Book answered that it needs a name, a phone or a sign-in: they are asked for elsewhere. */
+  onNeedsDetails?: () => void;
+  /** The keys of earlier presses, when they have to survive leaving the page. */
+  keys?: KeyStore;
+}
+
+/** One key for each choice. */
+export interface KeyStore {
+  get(signature: string): string | undefined;
+  set(signature: string, key: string): void;
+  delete(signature: string): void;
+  clear(): void;
 }
 
 /**
@@ -42,12 +54,13 @@ interface Options {
  * finds the first request instead of making another, and an unanswered request is settled before
  * a different one is sent. A refusal lasts until the choice changes.
  */
-export function useBookingRequest({ choice, book, find, onSent }: Options) {
+export function useBookingRequest(options: Options) {
+  const { choice, book, find, onSent, onNeedsDetails } = options;
   const signature = choice ? signatureOf(choice) : "";
   const [isSending, setSending] = useState(false);
   const [answer, setAnswer] = useState<(Refused & { signature: string }) | null>(null);
   if (answer && answer.signature !== signature) setAnswer(null);
-  const keys = useRef(new Map<string, string>());
+  const memory = useRef(new Map<string, string>());
   /* Also in memory, for a browser that keeps nothing. */
   const unanswered = useRef<Unanswered>(null);
   const busy = useRef(false);
@@ -57,36 +70,44 @@ export function useBookingRequest({ choice, book, find, onSent }: Options) {
     keepUnanswered(request);
   }
 
-  /** What became of an unanswered request for something else. */
-  async function settle(key: string) {
+  /** What became of an earlier request with this key. */
+  async function settle(key: string): Promise<FindRequestResult> {
     try {
       return await find(key);
     } catch {
-      return { status: "unavailable" } as const;
+      return { status: "unavailable" };
     }
   }
 
+  /** Nothing was sent: the answer while an earlier request may be there. */
+  function stillChecking(earlier: FindRequestResult): Refused {
+    const signIn = earlier.status === "unavailable" ? earlier.signIn : undefined;
+    return { ok: false, reason: "checking", stations: [], ...(signIn && { signIn }) };
+  }
+
+  function goToEarlier(id: string, keys: KeyStore): null {
+    keep(null);
+    keys.clear();
+    onSent(id, true);
+    return null;
+  }
+
   async function ask(wanted: BookingChoice): Promise<Refused | null> {
+    const keys: KeyStore = options.keys ?? memory.current;
     const held = unanswered.current ?? readUnanswered();
     const isRetry = held !== null && signatureOf(held.choice) === signature;
     if (held && !isRetry) {
       const earlier = await settle(held.key);
       // The first call can still be on its way in, before the server knows of its key.
       const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
-      if (earlier.status === "unavailable" || isTooSoon) {
-        return { ok: false, reason: "checking", stations: [] };
-      }
+      if (earlier.status === "unavailable" || isTooSoon) return stillChecking(earlier);
+      if (earlier.status === "found") return goToEarlier(earlier.id, keys);
       keep(null);
-      if (earlier.status === "found") {
-        keys.current.clear();
-        onSent(earlier.id, true);
-        return null;
-      }
     }
-    const key = (isRetry ? held.key : keys.current.get(signature)) ?? crypto.randomUUID();
-    keys.current.set(signature, key);
+    const key = (isRetry ? held.key : keys.get(signature)) ?? crypto.randomUUID();
+    keys.set(signature, key);
     keep({ key, at: Date.now(), choice: wanted });
-    let result: CreateBookingResult;
+    let result: DetailsResult;
     try {
       result = await book({ ...wanted, idempotencyKey: key });
     } catch {
@@ -95,15 +116,31 @@ export function useBookingRequest({ choice, book, find, onSent }: Options) {
     }
     if (result.ok) {
       keep(null);
-      keys.current.clear();
+      keys.clear();
       onSent(result.id, false);
       return null;
     }
-    // Signed out, a second try says nothing about whether the first one arrived.
-    const stillOpen =
-      result.reason === "unavailable" || (isRetry && result.reason === "sign_in_needed");
+    /* The key has a request that is not this one: maybe this customer's own, sent before a
+       session ended. It is dropped only when there is none to be found. */
+    if (result.reason === "key_reused") {
+      const earlier = await settle(key);
+      if (earlier.status === "found") return goToEarlier(earlier.id, keys);
+      if (earlier.status === "unavailable") return stillChecking(earlier);
+      keys.delete(signature);
+    }
+    // Another account is signed in now: the key is not for it.
+    if (result.reason === "account_changed") keys.delete(signature);
+    // Signed out, or with a field to fix, a second try says nothing about the first one.
+    const saysNothing = ["sign_in_needed", "invalid_details", "cookies_needed"].includes(
+      result.reason,
+    );
+    const stillOpen = result.reason === "unavailable" || (isRetry && saysNothing);
     if (!stillOpen) keep(null);
-    if (result.reason === "key_reused") keys.current.delete(signature);
+    const needsDetails = result.reason === "sign_in_needed" || result.reason === "details_needed";
+    if (needsDetails && onNeedsDetails) {
+      onNeedsDetails();
+      return null;
+    }
     return result;
   }
 
@@ -118,11 +155,19 @@ export function useBookingRequest({ choice, book, find, onSent }: Options) {
     if (refusal) setAnswer({ ...refusal, signature });
   }
 
+  /** Lets go of everything about earlier presses: they were somebody else's. */
+  function drop() {
+    keep(null);
+    (options.keys ?? memory.current).clear();
+    setAnswer(null);
+  }
+
   const refused = answer?.signature === signature ? answer : null;
   /* A request may be there, holding these very stations: they must not count against it. */
   const isUnsure = refused?.reason === "unavailable" || refused?.reason === "checking";
   return {
     send,
+    drop,
     isSending,
     refused,
     isUnsure,
