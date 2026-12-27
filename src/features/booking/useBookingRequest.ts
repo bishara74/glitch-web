@@ -70,13 +70,26 @@ export function useBookingRequest(options: Options) {
     keepUnanswered(request);
   }
 
-  /** What became of an unanswered request for something else. */
+  /** What became of an earlier request with this key. */
   async function settle(key: string): Promise<FindRequestResult> {
     try {
       return await find(key);
     } catch {
       return { status: "unavailable" };
     }
+  }
+
+  /** Nothing was sent: the answer while an earlier request may be there. */
+  function stillChecking(earlier: FindRequestResult): Refused {
+    const signIn = earlier.status === "unavailable" ? earlier.signIn : undefined;
+    return { ok: false, reason: "checking", stations: [], ...(signIn && { signIn }) };
+  }
+
+  function goToEarlier(id: string, keys: KeyStore): null {
+    keep(null);
+    keys.clear();
+    onSent(id, true);
+    return null;
   }
 
   async function ask(wanted: BookingChoice): Promise<Refused | null> {
@@ -87,16 +100,9 @@ export function useBookingRequest(options: Options) {
       const earlier = await settle(held.key);
       // The first call can still be on its way in, before the server knows of its key.
       const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
-      if (earlier.status === "unavailable" || isTooSoon) {
-        const signIn = earlier.status === "unavailable" ? earlier.signIn : undefined;
-        return { ok: false, reason: "checking", stations: [], ...(signIn && { signIn }) };
-      }
+      if (earlier.status === "unavailable" || isTooSoon) return stillChecking(earlier);
+      if (earlier.status === "found") return goToEarlier(earlier.id, keys);
       keep(null);
-      if (earlier.status === "found") {
-        keys.clear();
-        onSent(earlier.id, true);
-        return null;
-      }
     }
     const key = (isRetry ? held.key : keys.get(signature)) ?? crypto.randomUUID();
     keys.set(signature, key);
@@ -114,13 +120,20 @@ export function useBookingRequest(options: Options) {
       onSent(result.id, false);
       return null;
     }
+    /* The key has a request that is not this one: maybe this customer's own, sent before a
+       session ended. It is dropped only when there is none to be found. */
+    if (result.reason === "key_reused") {
+      const earlier = await settle(key);
+      if (earlier.status === "found") return goToEarlier(earlier.id, keys);
+      if (earlier.status === "unavailable") return stillChecking(earlier);
+      keys.delete(signature);
+    }
     // Signed out, or with a field to fix, a second try says nothing about the first one.
     const saysNothing = ["sign_in_needed", "invalid_details", "cookies_needed"].includes(
       result.reason,
     );
     const stillOpen = result.reason === "unavailable" || (isRetry && saysNothing);
     if (!stillOpen) keep(null);
-    if (result.reason === "key_reused") keys.delete(signature);
     const needsDetails = result.reason === "sign_in_needed" || result.reason === "details_needed";
     if (needsDetails && onNeedsDetails) {
       onNeedsDetails();

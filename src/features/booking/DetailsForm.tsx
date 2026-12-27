@@ -8,7 +8,7 @@ import { OfflineBar } from "@/ui/OfflineBar";
 import { useOffline } from "@/ui/useOffline";
 import { ContactFields, PcLogin } from "./DetailsFields";
 import type { DetailsInput, DetailsResult, DetailsStart } from "./detailsTypes";
-import { draftKeys, dropDraft } from "./draft";
+import { draftKeys } from "./draft";
 import { keepHold, leaveForBack, released } from "./ownHold";
 import { RefusalOffer } from "./RefusalOffer";
 import { firstWayId, SignInBlock, type SignInWays } from "./SignInBlock";
@@ -80,16 +80,16 @@ export function DetailsForm(props: DetailsFormProps) {
     onSent: (id, isEarlier) => {
       isSent.current = true;
       keepHold(null);
-      dropDraft();
+      // Nothing stays for whoever picks the phone up next.
+      form.clear();
       leaving.leave({ id, isEarlier });
     },
   });
 
-  /* What was typed stays; what came from the account goes with it. */
+  /* "Not you?": nothing of what is on the screen is for the next person. */
   async function notYou() {
-    const account = start.signedIn;
     const answer = await actions.signOut?.().catch(() => null);
-    if (answer?.ok && account) form.leaveAccount(account);
+    if (answer?.ok) form.clear();
   }
 
   async function back(taken: string[] = []) {

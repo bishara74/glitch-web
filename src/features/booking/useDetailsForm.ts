@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { checkDetails } from "./detailsRules";
 import type { DetailsField, DetailsStart } from "./detailsTypes";
-import { keepDraft, readDraft } from "./draft";
+import { dropDraft, keepDraft, ownerOf, takeDraft } from "./draft";
 
 type Values = {
   name: string;
@@ -13,13 +13,22 @@ type Values = {
   whatsapp: boolean;
 };
 
-/** What the customer types, kept in the tab, and what is wrong with it. */
+/** What was typed. Without a name or a phone here, the account's own shows. */
+type Typed = Omit<Values, "name" | "phone"> & { name?: string; phone?: string };
+
+const nothing: Typed = { username: "", password: "", whatsapp: true };
+
+/**
+ * What the customer types, kept in the tab, and what is wrong with it. What a guest types goes on
+ * through signing in; what is typed signed in is emptied when that account is no longer there.
+ */
 export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
-  const [values, setValues] = useState<Values>(() => {
-    const { name, phone, whatsapp, username } = readDraft();
+  const owner = ownerOf(signedIn?.label);
+  const [typed, setTyped] = useState<Typed>(() => {
+    const { name, phone, whatsapp, username } = takeDraft(owner);
     return {
-      name: name || (signedIn?.name ?? ""),
-      phone: phone || (signedIn?.phone ?? ""),
+      name: name || undefined,
+      phone: phone || undefined,
       whatsapp,
       username,
       password: "",
@@ -28,21 +37,34 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
   const [errors, setErrors] = useState<DetailsField[]>([]);
   const refs = useRef<Partial<Record<DetailsField, HTMLInputElement | null>>>({});
 
-  /* Signed in on this screen: what is still empty is filled in. */
-  const [seen, setSeen] = useState(signedIn?.label);
-  if (seen !== signedIn?.label) {
-    setSeen(signedIn?.label);
-    setValues((now) => ({
-      ...now,
-      name: now.name || (signedIn?.name ?? ""),
-      phone: now.phone || (signedIn?.phone ?? ""),
-    }));
+  const [seen, setSeen] = useState(owner);
+  if (seen !== owner) {
+    setSeen(owner);
+    setErrors([]);
+    // Signing in: what is still empty is filled in. Anything else empties the form.
+    setTyped((now) =>
+      seen === null
+        ? { ...now, name: now.name || undefined, phone: now.phone || undefined }
+        : nothing,
+    );
   }
+  const values: Values = {
+    ...typed,
+    name: typed.name ?? signedIn?.name ?? "",
+    phone: typed.phone ?? signedIn?.phone ?? "",
+  };
 
   useEffect(() => {
-    const { name, phone, whatsapp, username } = values;
-    keepDraft({ name, phone, whatsapp, username });
-  }, [values]);
+    const { name = "", phone = "", whatsapp, username } = typed;
+    keepDraft({ owner, name, phone, whatsapp, username });
+  }, [typed, owner]);
+
+  /** Empties every field and drops the draft: it was sent, or its owner is leaving. */
+  function clear() {
+    setTyped(nothing);
+    setErrors([]);
+    dropDraft();
+  }
 
   /** Marks the fields and takes the keyboard to the first. */
   function refuse(fields: DetailsField[]) {
@@ -51,18 +73,9 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
     if (first) refs.current[first]?.focus();
   }
 
-  /** Signed out: the account's name and phone go, unless they were changed. */
-  function leaveAccount(account: { name: string | null; phone: string | null }) {
-    setValues((now) => ({
-      ...now,
-      name: now.name === account.name ? "" : now.name,
-      phone: now.phone === account.phone ? "" : now.phone,
-    }));
-  }
-
   return {
     values,
-    leaveAccount,
+    clear,
     errors,
     /** For the field's `ref`, so that a mistake can take the keyboard there. */
     attach: (field: DetailsField) => (input: HTMLInputElement | null) => {
@@ -78,7 +91,7 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
       return wrong.length === 0;
     },
     set<Key extends keyof Values>(field: Key, value: Values[Key]) {
-      setValues((now) => ({ ...now, [field]: value }));
+      setTyped((now) => ({ ...now, [field]: value }));
       setErrors((now) => now.filter((each) => each !== field));
     },
   };

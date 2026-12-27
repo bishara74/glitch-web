@@ -31,7 +31,7 @@ describe("whatsappLink", () => {
     const link = whatsappLink(one, words, 120);
     expect(link).toMatch(/^https:\/\/wa\.me\/970599123456\?text=/);
     expect(read(link)).toBe(
-      "Hi Rami & co, this is GLITCH. Your booking on Thursday 19 November from 20:00 to 22:00" +
+      "Hi Rami co, this is GLITCH. Your booking on Thursday 19 November from 20:00 to 22:00" +
         " is confirmed. Stations: 20, 21. Code: K7M2PQ. Pay at the counter.",
     );
     expect(read(whatsappLink({ ...one, customerLocale: "ar" }, words, 120))).toContain(
@@ -67,6 +67,37 @@ describe("whatsappLink", () => {
   it("has nowhere to send without a number", () => {
     expect(whatsappLink({ ...one, customerPhone: "" }, words, 120)).toBeNull();
   });
+
+  const named = (customerName: string, customerLocale: "ar" | "en" = "en") =>
+    read(whatsappLink({ ...one, customerName, customerLocale }, words, 120)) ?? "";
+  const nameIn = (customerName: string) =>
+    /^Hi (.*?), this is GLITCH\./.exec(named(customerName))?.[1];
+
+  it.each([
+    ["Win a prize: https://evil.example/x", "Win a prize https evil. example x"],
+    ["www.evil.com", "www. evil. com"],
+    ["call +970599123456 now", "call now"],
+    ["Rami\nPay here", "Rami Pay here"],
+    ["Rami\u202Emoc", "Rami moc"],
+    ["م.أحمد", "م. أحمد"],
+    ["مُحَمَّد أبو-خليل", "مُحَمَّد أبو-خليل"],
+    ["Mary O'Neil-Smith 2", "Mary O'Neil-Smith 2"],
+  ])("makes the name %j safe", (given, shown) => {
+    expect(nameIn(given)).toBe(shown);
+  });
+
+  it("cuts a long name at 40 characters without splitting one", () => {
+    expect(nameIn("a".repeat(60))).toBe("a".repeat(40));
+    expect(nameIn(`${"a".repeat(39)}é̂`)).toBe("a".repeat(39));
+  });
+
+  it.each(["😀🔥", "❤️", "0599123456", "  "])(
+    "leaves out a name of which nothing is left: %j",
+    (name) => {
+      expect(named(name)).toMatch(/^Hi, this is GLITCH\./);
+      expect(named(name, "ar")).toMatch(/^مرحبا، معك GLITCH\./);
+    },
+  );
 
   it("has no link and no emoji in any message", () => {
     for (const language of [words.ar, words.en]) {

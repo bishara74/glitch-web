@@ -2,8 +2,13 @@
 import { z } from "zod";
 import type { KeyStore } from "./useBookingRequest";
 
-/* The password has no place here, so that it can't be kept by mistake. */
+/*
+ * Only what the customer typed, never what came from the account. The password has no place here,
+ * so that it can't be kept by mistake.
+ */
 const schema = z.object({
+  /** Who typed it: `ownerOf` the account that was signed in, or null for a guest. */
+  owner: z.string().nullable(),
   name: z.string(),
   phone: z.string(),
   whatsapp: z.boolean(),
@@ -14,7 +19,25 @@ const schema = z.object({
 export type Draft = z.output<typeof schema>;
 
 const storageName = "glitch.details-draft";
-const empty: Draft = { name: "", phone: "", whatsapp: true, username: "", keys: {} };
+const empty: Draft = {
+  owner: null,
+  name: "",
+  phone: "",
+  whatsapp: true,
+  username: "",
+  keys: {},
+};
+
+/** A short mark of an account, so that its address or number is not kept in the tab. */
+export function ownerOf(label: string | undefined): string | null {
+  if (label === undefined) return null;
+  let mark = 2166136261;
+  for (const letter of label) mark = Math.imul(mark ^ (letter.codePointAt(0) ?? 0), 16777619);
+  return (mark >>> 0).toString(36);
+}
+
+/** A guest's draft goes on with whoever signs in; an account's is for that account alone. */
+const isFor = (draft: Draft, owner: string | null) => draft.owner === null || draft.owner === owner;
 
 /* Storage can be switched off or full. The page then knows only what it has in memory. */
 export function readDraft(): Draft {
@@ -33,8 +56,21 @@ function write(draft: Draft): void {
   }
 }
 
+/** The draft, if it is for this owner; somebody else's is dropped. */
+export function takeDraft(owner: string | null): Draft {
+  const draft = readDraft();
+  if (isFor(draft, owner)) return draft;
+  dropDraft();
+  return { ...empty, keys: {} };
+}
+
 export function keepDraft(values: Omit<Draft, "keys">): void {
-  write({ ...values, keys: readDraft().keys });
+  const before = readDraft();
+  const keys = isFor(before, values.owner) ? before.keys : {};
+  const { name, phone, username, whatsapp } = values;
+  // Nothing typed and nothing pressed: there is no draft.
+  if (!name && !phone && !username && whatsapp && Object.keys(keys).length === 0) dropDraft();
+  else write({ ...values, keys });
 }
 
 export function dropDraft(): void {

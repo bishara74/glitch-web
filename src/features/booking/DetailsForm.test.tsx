@@ -105,6 +105,13 @@ const fill = () => {
   type(words.username, "rami_k");
   type(words.password, "secret-pc");
 };
+/** Nothing on screen, and nothing of anybody left in the tab. */
+const expectEmpty = () => {
+  for (const label of [words.name, words.phone, words.username, words.password]) {
+    expect(field(label).value).toBe("");
+  }
+  expect(readDraft()).toMatchObject({ name: "", phone: "", username: "" });
+};
 const confirm = () =>
   act(async () => void fireEvent.click(screen.getByRole("button", { name: words.confirm })));
 const said = () => document.querySelector("footer [role=status]")?.textContent;
@@ -167,7 +174,14 @@ describe("the form", () => {
   it("is one row when signed in, with name and phone filled in where empty", () => {
     window.sessionStorage.setItem(
       "glitch.details-draft",
-      JSON.stringify({ name: "Typed", phone: "", whatsapp: true, username: "", keys: {} }),
+      JSON.stringify({
+        owner: null,
+        name: "Typed",
+        phone: "",
+        whatsapp: true,
+        username: "",
+        keys: {},
+      }),
     );
     open({ start: { signedIn: { label: "r@example.test", name: "Acc", phone: "+970599000000" } } });
     expect(screen.getByText("r@example.test")).toBeTruthy();
@@ -273,21 +287,19 @@ describe("the hold", () => {
     expect(actions.book).not.toHaveBeenCalled();
   });
 
-  it("Not you?: signs out, keeps what was typed and drops what came from the account", async () => {
+  it("Not you?: signs out and empties the whole form and its draft", async () => {
     const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
     const signOut = vi.fn(async () => ({ ok: true }));
     const { again } = open({ start: { signedIn }, signOut });
     await act(async () => {});
-    type(words.phone, "0599123456");
+    fill();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: words.notYou }));
     });
     again({ signedIn: null });
     expect(signOut).toHaveBeenCalledTimes(1);
-    expect(field(words.name).value).toBe("");
-    expect(field(words.phone).value).toBe("0599123456");
+    expectEmpty();
     expect(screen.getByRole("button", { name: "Google" })).toBeTruthy();
-    expect(readDraft().name).toBe("");
   });
 
   it("is asked for again after signing in, and what was typed stays", async () => {
@@ -309,5 +321,124 @@ describe("the hold", () => {
     expect(actions.close).toHaveBeenCalled();
     expect(onBack).toHaveBeenCalled();
     expect(takeBack()).toMatchObject({ sheet: true, taken: [] });
+  });
+});
+
+describe("once staff have the request", () => {
+  it.each([
+    ["a new one", { ok: true, id: "abc" }],
+    ["an earlier one", undefined],
+  ] as const)("%s: empties every field, also after coming back", async (_, answer) => {
+    if (!answer) {
+      keepUnanswered({
+        key: crypto.randomUUID(),
+        at: Date.now(),
+        choice: { ...choice, stationIds: ["pc-01"] },
+      });
+    }
+    const { actions, onSent } = open({ answer });
+    actions.find.mockResolvedValue({ status: "found", id: "old" });
+    fill();
+    await confirm();
+    expect(onSent).toHaveBeenCalled();
+    expectEmpty();
+    const back = Object.assign(new Event("pageshow"), { persisted: true });
+    await act(async () => void window.dispatchEvent(back));
+    expectEmpty();
+  });
+
+  it("gives a signed-in customer their own account's details again", async () => {
+    const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
+    open({ start: { signedIn } });
+    fill();
+    await confirm();
+    expect(field(words.name).value).toBe("Acc Name");
+    expect(field(words.username).value).toBe("");
+    expect(field(words.password).value).toBe("");
+  });
+});
+
+describe("whose draft it is", () => {
+  const rami = { label: "r@example.test", name: "Rami", phone: "+970599000000" };
+  const lina = { label: "l@example.test", name: "Lina", phone: "+970599111111" };
+
+  it("saves what was typed, never the account's details", () => {
+    open({ start: { signedIn: rami } });
+    expect(readDraft()).toMatchObject({ name: "", phone: "" });
+    type(words.name, "Typed");
+    expect(readDraft()).toMatchObject({ name: "Typed", phone: "" });
+  });
+
+  it("keeps a guest's draft through signing in", () => {
+    const first = open();
+    fill();
+    first.unmount();
+    open({ start: { signedIn: rami } });
+    expect(field(words.name).value).toBe("Rami Khoury");
+    expect(field(words.username).value).toBe("rami_k");
+  });
+
+  it.each([
+    ["somebody else", lina],
+    ["signed out", null],
+  ] as const)("is not shown to %s on a fresh load", (_, next) => {
+    const first = open({ start: { signedIn: rami } });
+    fill();
+    first.unmount();
+    open({ start: { signedIn: next } });
+    expect(field(words.name).value).toBe(next?.name ?? "");
+    expect(field(words.phone).value).toBe(next?.phone ?? "");
+    expect(field(words.username).value).toBe("");
+    expect(readDraft()).toMatchObject({ name: "", phone: "", username: "" });
+  });
+
+  it.each([
+    ["somebody else", lina],
+    ["signed out", null],
+  ] as const)("is emptied when the open screen turns to %s", (_, next) => {
+    const { again } = open({ start: { signedIn: rami } });
+    fill();
+    again({ signedIn: next });
+    expect(field(words.name).value).toBe(next?.name ?? "");
+    expect(field(words.username).value).toBe("");
+    expect(field(words.password).value).toBe("");
+    expect(readDraft()).toMatchObject({ name: "", phone: "", username: "" });
+  });
+});
+
+describe("a key that was used for another request", () => {
+  const reused = { ok: false, reason: "key_reused", stations: [] } satisfies DetailsResult;
+  const keyOf = (actions: ReturnType<typeof open>["actions"], call: number) =>
+    actions.book.mock.calls[call]?.[0].idempotencyKey;
+
+  async function ask(found: Awaited<ReturnType<DetailsActions["find"]>>) {
+    const shown = open({ answer: reused });
+    shown.actions.find.mockResolvedValue(found);
+    fill();
+    await confirm();
+    expect(shown.actions.find).toHaveBeenCalledWith(keyOf(shown.actions, 0));
+    return shown;
+  }
+
+  it("found: goes to that request", async () => {
+    const { onSent } = await ask({ status: "found", id: "old" });
+    expect(onSent).toHaveBeenCalledWith("old", true, false);
+  });
+
+  it.each([
+    ["sent signed in", true, "checking_signed_in"],
+    ["not known yet", undefined, "checking"],
+  ] as const)("%s: says so and keeps the key", async (_, signIn, line) => {
+    const { actions } = await ask({ status: "unavailable", signIn });
+    expect(said()).toContain(t.refused[line]);
+    await confirm();
+    expect(keyOf(actions, 1)).toBe(keyOf(actions, 0));
+  });
+
+  it("none: says so, and the next press has a new key", async () => {
+    const { actions } = await ask({ status: "none" });
+    expect(said()).toContain(t.refused.key_reused);
+    await confirm();
+    expect(keyOf(actions, 1)).not.toBe(keyOf(actions, 0));
   });
 });
