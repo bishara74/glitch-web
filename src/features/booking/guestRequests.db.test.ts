@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Booking with the details screen, signed in or not: the actions and the readers, whole, on the test
 // database. Many at the same moment are in src/server/booking/races.db.test.ts.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestsData } from "@/features/admin/requests";
 import { customerRequest } from "@/server/booking/customer-request";
@@ -45,10 +45,13 @@ let broken = "";
 let start: Date;
 const logged = vi.fn();
 
-/** Somebody at a new browser, on an address of their own unless it says otherwise. */
+/** Somebody whose browser got its secret with the page, on an address of their own unless it says otherwise. */
 type Visitor = { jar: Map<string, Cookie>; ip: string };
 let addresses = 0;
-const visitor = (ip = `198.51.100.${++addresses}`): Visitor => ({ jar: new Map(), ip });
+const visitor = (ip = `198.51.100.${++addresses}`): Visitor => ({
+  jar: new Map([[browserCookie, { value: randomBytes(32).toString("base64url") }]]),
+  ip,
+});
 function goTo({ jar, ip }: Visitor) {
   here.jar = jar;
   here.headers = new Headers({
@@ -171,9 +174,46 @@ describe("a guest", () => {
     });
   });
 
-  it("books without a hold and without a cookie, when the seats are free", async () => {
+  it("books without a hold, when the seats are free", async () => {
     await sent();
-    expect(here.jar.has(browserCookie)).toBe(true);
+  });
+
+  it("without the cookie nothing is held, sent or counted, and the next press works", async () => {
+    const lina = visitor();
+    goTo(lina);
+    for (const [n, act] of [
+      () => openDetails(choice()),
+      () => bookWithDetails(details()),
+    ].entries()) {
+      // A browser that blocks cookies, however often it asks.
+      for (let press = 0; press < 25; press++) {
+        lina.jar.clear();
+        expect(await act()).toEqual(refused("cookies_needed"));
+      }
+      expect(await db.admin("select from public.station_occupancy")).toMatchObject({ rows: [] });
+      expect(await db.admin("select from public.bookings")).toMatchObject({ rows: [] });
+      expect(await db.admin("select from private.rate_limits")).toMatchObject({ rows: [] });
+      expect(await act()).toMatchObject({ ok: true });
+      if (n === 0) await db.admin(`${cleanSlate} delete from private.rate_limits;`);
+    }
+    // Signed in, too.
+    const omar = visitor();
+    omar.jar.clear();
+    signIn(await customer(), omar);
+    goTo(omar);
+    expect(await openDetails(choice(seats(2)))).toEqual(refused("cookies_needed"));
+    expect(await openDetails(choice(seats(2)))).toMatchObject({ ok: true });
+  });
+
+  it("whose first answer is lost can still send, and hears of the request", async () => {
+    const input = details();
+    // The answers never arrive, and with them no cookie.
+    const kept = new Map(here.jar);
+    await openDetails(choice());
+    expect(await bookWithDetails(input)).toMatchObject({ ok: true });
+    here.jar = kept;
+    expect(await findRequest(input.idempotencyKey)).toMatchObject({ status: "found" });
+    expect(await bookWithDetails(input)).toMatchObject({ ok: true });
   });
 
   it("gives the seats back by leaving, and only their own", async () => {
@@ -256,6 +296,85 @@ describe("a guest", () => {
     await openDetails(choice(seats(2)));
     expect(await findRequest(input.idempotencyKey)).toEqual({ status: "none" });
     expect(await bookWithDetails(input)).toEqual(refused("key_reused"));
+  });
+});
+
+describe("sent signed in, without an answer, and then the session ends", () => {
+  const unavailable = { status: "unavailable" };
+  const none = { status: "none" };
+  async function owner() {
+    const id = await customer();
+    const who = visitor();
+    signIn(id, who);
+    goTo(who);
+    return { id, who };
+  }
+
+  it("is not known while staff have it; signing in tells, and it ends with the booking", async () => {
+    const { id, who } = await owner();
+    const input = details();
+    const request = await sent(input);
+    who.jar.delete(sessionCookieName);
+    // Longer than the call could still land.
+    await db.admin("delete from private.rate_limits");
+    expect(await findRequest(input.idempotencyKey)).toEqual(unavailable);
+    signIn(id, who);
+    expect(await findRequest(input.idempotencyKey)).toEqual({ status: "found", id: request });
+
+    who.jar.delete(sessionCookieName);
+    await confirm(request);
+    expect(await findRequest(input.idempotencyKey)).toEqual(unavailable);
+    await db.as("server", "select public.cancel_booking($1, 'staff')", [request]);
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+  });
+
+  it("is `none` when the account is gone, and for any other browser", async () => {
+    const { id, who } = await owner();
+    const input = details();
+    await sent(input);
+    goTo(visitor());
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+    goTo(who);
+    who.jar.delete(sessionCookieName);
+    await db.admin("delete from auth.users where id = $1", [id]);
+    await db.admin("delete from private.rate_limits");
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+  });
+
+  it.each([
+    ["the details screen", (input: DetailsInput) => bookWithDetails(input)],
+    [
+      "the map",
+      ({ idempotencyKey }: DetailsInput) => createBooking({ ...choice(), idempotencyKey }),
+    ],
+  ])("is not known while the call from %s may still land, and no longer", async (_from, send) => {
+    const { who } = await owner();
+    const input = details();
+    broken = "/book_stations";
+    expect(await send(input)).toEqual(refused("unavailable"));
+    broken = "";
+    who.jar.delete(sessionCookieName);
+    expect(await findRequest(input.idempotencyKey)).toEqual(unavailable);
+    expect(await findRequest(input.idempotencyKey)).toEqual(unavailable);
+    await db.admin(
+      `update private.rate_limits
+       set hits = array(select hit - interval '31 seconds' from unnest(hits) as hit)`,
+    );
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+  });
+
+  it("is `none` at once after a clear no", async () => {
+    const { who } = await owner();
+    const input = details({ endsAt: new Date(start.getTime() + 23 * hour).toISOString() });
+    expect(await bookWithDetails(input)).toEqual(refused("length_not_allowed"));
+    who.jar.delete(sessionCookieName);
+    expect(await findRequest(input.idempotencyKey)).toEqual(none);
+  });
+
+  it("without a cookie and a session the second question has an answer", async () => {
+    here.jar.clear();
+    expect(await findRequest(randomUUID())).toEqual(unavailable);
+    expect(await findRequest(randomUUID())).toEqual(none);
   });
 });
 
@@ -571,10 +690,27 @@ describe("many people on one address", () => {
       }
       expect(await bookWithDetails(tooLong())).toEqual(refused("too_many_requests"));
     }
-    // Without a cookie from before: a new browser, on the same address.
-    goTo(visitor(wifi));
+    // A new browser, on the same address.
+    const late = visitor(wifi);
+    goTo(late);
     expect(await bookWithDetails(details())).toEqual(refused("too_many_requests"));
     expect(await openDetails(choice())).toMatchObject({ ok: true });
+    await closeDetails();
+    // Guests use up nothing of what the signed-in customers there have.
+    signIn(await customer(), late);
+    await sent();
+  }, 40_000);
+
+  it("guests who open the screen all the time don't stop a signed-in customer", async () => {
+    for (let n = 0; n < 120; n++) {
+      if (n % 20 === 0) goTo(visitor(wifi));
+      expect(await openDetails(choice())).not.toMatchObject({ reason: "too_many_requests" });
+    }
+    const late = visitor(wifi);
+    goTo(late);
+    expect(await openDetails(choice(seats(2)))).toEqual(refused("too_many_requests"));
+    signIn(await customer(), late);
+    expect(await openDetails(choice(seats(2)))).toMatchObject({ ok: true });
   }, 40_000);
 });
 
@@ -651,7 +787,8 @@ describe("the page of a request", () => {
 
     goTo(visitor());
     for (const secret of ["none", "of its own"]) {
-      if (secret !== "none") await openDetails(choice(seats(2)));
+      if (secret === "none") here.jar.clear();
+      else goTo(visitor());
       for (const each of [id, randomUUID(), "1", ""]) {
         expect(await customerRequest(each)).toEqual(signedOut);
       }

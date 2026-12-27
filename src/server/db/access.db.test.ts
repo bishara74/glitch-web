@@ -324,6 +324,7 @@ describe("bookings", () => {
       `select public.hold_stations(gen_random_uuid(), '{pc-01}', ${window}, 'c', null, 'a')`,
       "select public.release_hold(gen_random_uuid())",
       `select public.own_booking('${people.customer.id}', null, '${ids.own}')`,
+      "select public.sent_signed_in('b', gen_random_uuid())",
       `select public.cancel_booking('${ids.own}', 'customer')`,
       "select public.delete_expired_holds()",
     ];

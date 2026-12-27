@@ -4,7 +4,7 @@ import type { CreateBookingResult, FindRequestResult } from "@/features/booking/
 import type { Locale } from "@/i18n/locales";
 import { addressMark, type Browser } from "./browser";
 import { lockPassword } from "./login-secret";
-import { readOwnBooking, type OwnBooking } from "./own-booking";
+import { readOwnBooking, wasSentSignedIn, type OwnBooking } from "./own-booking";
 import { countRequest, requestKey, type Booker } from "./request-limits";
 import { bookStations } from "./store";
 
@@ -97,6 +97,21 @@ async function book(
   };
 }
 
+/**
+ * Leaves a mark that this browser sends the key for the account that is signed in, for when the
+ * session ends before the answer comes. Null: nothing may be sent.
+ */
+async function markBrowser(browser: Browser, idempotencyKey: string, signal: AbortSignal) {
+  const key = requestKey({ by: "browser", value: browser.mark }, idempotencyKey);
+  // `findRequest` has it for a moment.
+  for (let look = 0; !(await key.lock(signal)); look++) {
+    if (look === 7) return null;
+    await wait(200, undefined, { signal });
+  }
+  await key.markSent(signal).finally(() => key.unlock(AbortSignal.timeout(2000)).catch(() => {}));
+  return key;
+}
+
 /** The key has no booking yet, but another call with it may be making one. */
 async function bookOnce(
   input: RequestInput,
@@ -117,9 +132,15 @@ async function bookOnce(
     const verdict = await key.count(sender.ip, signal);
     if (verdict === "too_many") return refuse("too_many_requests");
     if (verdict === "unsure") return refuse("unavailable");
+    const other = sender.userId
+      ? await markBrowser(sender.browser, input.idempotencyKey, signal)
+      : undefined;
+    if (other === null) return refuse("unavailable");
     const result = await book(input, sender, details, signal);
     // The answer is known, so a fault here must not hide it. The key then only stays suspected.
-    if (!result.ok) await key.close(signal).catch(() => {});
+    if (!result.ok) {
+      await Promise.all([key.close(signal), other?.close(signal)]).catch(() => {});
+    }
     return result;
   } finally {
     // With its own time, because the deadline may have passed. Else the lock ends by itself.
@@ -151,7 +172,10 @@ export async function sendRequest(
   return book(input, sender, details, signal);
 }
 
-/** Whether a request with this key arrived. It may have been sent before they signed in. */
+/**
+ * Whether a request with this key arrived. It may have been sent before they signed in, or while they
+ * were. The latter is not told to whoever has the browser now, only that signing in settles it.
+ */
 export async function lookForRequest(
   idempotencyKey: string,
   { userId, browser }: { userId: string | null; browser: Browser | null },
@@ -177,5 +201,7 @@ export async function lookForRequest(
   // A call may have ended between the first look and the locks.
   const late = await readOwnBooking(viewer, { idempotencyKey }, signal);
   if (late) return { status: "found", id: late.id };
-  return { status: mayLand ? "unavailable" : "none" };
+  const isAccounts =
+    !userId && browser && (await wasSentSignedIn(browser.mark, idempotencyKey, signal));
+  return { status: mayLand || isAccounts ? "unavailable" : "none" };
 }

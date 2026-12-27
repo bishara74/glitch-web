@@ -98,6 +98,9 @@ create table private.pc_logins (
     check (state in ('waiting', 'preparing', 'ready', 'name_taken', 'failed')),
   -- A create went out and nobody knows what became of it. Then a name that exists is ours.
   tried             boolean not null default false,
+  -- What ggLeap said about the name a moment ago. One turn has one call, so the next one acts on it.
+  answer            text check (answer in ('free', 'there')),
+  answered_at       timestamptz,
   attempts          integer not null default 0,
   next_attempt_at   timestamptz,
   first_attempt_at  timestamptz,
@@ -131,7 +134,8 @@ begin
     where l.booking_id = new.id and l.state in ('waiting', 'preparing');
   elsif new.status = 'requested' then
     -- Staff are asked again (`back_to_request`).
-    update private.pc_logins l set state = 'waiting', next_attempt_at = null
+    update private.pc_logins l
+    set state = 'waiting', next_attempt_at = null, give_up_at = null, answer = null
     where l.booking_id = new.id and l.state = 'preparing';
   elsif old.status = 'requested' then
     update private.pc_logins l set state = 'preparing', next_attempt_at = clock_timestamp()
@@ -662,6 +666,25 @@ as $$
     and (b.profile_id = p_profile_id or (s.guest and s.browser = p_browser));
 $$;
 
+-- Whether this browser made a booking with this key for an account that can still sign in, and it is
+-- not over. It says no more than that, and once the booking is over not even that.
+create function public.sent_signed_in(p_browser text, p_idempotency_key uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select from public.bookings b
+    join private.booking_senders s on s.booking_id = b.id
+    join public.profiles p on p.id = b.profile_id
+    where b.idempotency_key = p_idempotency_key and not s.guest and s.browser = p_browser
+      and p.deleted_at is null and b.ends_at > now()
+      and b.status in ('requested', 'pending_sync', 'confirmed', 'checked_in')
+  );
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Making the accounts. The booking is in ggLeap by then, and nothing here can change it.
 -- ---------------------------------------------------------------------------
@@ -682,10 +705,10 @@ as $$
   );
 $$;
 
--- Takes the one account whose turn it is, for one sender alone, or null. Bookings go first: nothing
--- while the outbox has work within the next minute, and none in the minute of a later day's list. That
--- is read every three minutes while an account waits, and every ten while the center is closed, and
--- with it the background's ten calls are used up. Older than that, nobody reads it.
+-- Takes the one account whose turn it is, for one sender alone and one call, or null. The background
+-- has ten calls in a minute, and the lists of bookings and the look for a missing one go first: this
+-- one is made halfway between two of those lists, and only when nothing else needs the call that is
+-- left. The lists are read every minute, and every ten while the center is closed.
 create function public.claim_login(p_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -695,20 +718,36 @@ set search_path = ''
 as $$
 declare
   now_at constant timestamptz := coalesce(p_at, clock_timestamp());
-  read_ago constant interval := now_at - (select s.far_at from private.booking_sync s);
+  read_ago constant interval := now_at - (select s.near_at from private.booking_sync s);
+  -- A sign-in is one more call. The first call after five minutes makes it.
+  token_age constant interval := now_at - (select a.fetched_at from private.gg_auth a);
   task private.pc_logins;
 begin
-  if read_ago < interval '70 seconds'
-     or (read_ago > interval '165 seconds' and read_ago < interval '12 minutes') then
+  if read_ago < interval '15 seconds'
+     or (read_ago > interval '50 seconds' and read_ago < interval '70 seconds')
+     or (read_ago <= interval '50 seconds'
+         and (token_age < interval '35 seconds' or token_age > interval '4 minutes 25 seconds'))
+     or (read_ago > interval '9 minutes 30 seconds' and read_ago < interval '12 minutes') then
     return null;
   end if;
   if not (select s.sync_enabled from public.settings s) or exists (
     select from public.ggleap_outbox o
     where o.status = 'sending'
        or (o.status = 'queued' and o.next_attempt_at <= now_at + interval '1 minute')
+  ) or exists (
+    -- Missing in ggLeap: looked up in the next minute, or in this one. One that ggLeap never says
+    -- anything clear about does not stop the accounts for ever.
+    select from public.bookings b
+    where (b.status = 'confirmed' and b.ends_at > now_at
+           and (b.ggleap_misses >= 2
+                or (b.ggleap_misses = 1 and b.starts_at < now_at + interval '2 days'))
+           and b.ggleap_missing_since > now_at - interval '1 hour')
+       or (b.cancelled_by = 'ggleap' and b.cancelled_at > now_at - interval '50 seconds')
   ) then
     return null;
   end if;
+  -- One call at a time from here to the end, or two could both find that nobody has begun with a name.
+  perform private.lock_key('login', '');
 
   -- This customer has that very name from us already.
   update private.pc_logins l set state = 'ready', password = null, last_error = null
@@ -721,9 +760,10 @@ begin
       where r.state = 'ready' and lower(r.username) = lower(l.username)
         and private.is_same_sender(l.booking_id, r.booking_id)
     );
-  -- Out of time. One that may have landed gets a last look.
+  -- Out of time when its turn came: waiting for a turn uses up none of it. One that may have landed
+  -- gets a last look.
   update private.pc_logins l set state = 'failed', password = null
-  where l.state = 'preparing' and l.give_up_at <= now_at and not l.tried
+  where l.state = 'preparing' and l.give_up_at <= l.next_attempt_at and not l.tried
     and (l.claimed_until is null or l.claimed_until <= now_at);
 
   select l.* into task
@@ -739,21 +779,26 @@ begin
         and (l.first_attempt_at is null
              or (o.first_attempt_at, o.booking_id) < (l.first_attempt_at, l.booking_id))
     )
-  order by l.next_attempt_at, l.booking_id
+  -- One that has its answer goes on with it, before the answer is old.
+  order by (l.answer is not null and l.answered_at > now_at - interval '3 minutes') desc,
+           l.next_attempt_at, l.booking_id
   limit 1
   for update of l skip locked;
   if not found then return null; end if;
 
   update private.pc_logins l
   set claim = gen_random_uuid(), claimed_until = now_at + interval '45 seconds',
+      next_attempt_at = now_at + interval '45 seconds',
       attempts = l.attempts + 1, first_attempt_at = coalesce(l.first_attempt_at, now_at),
-      give_up_at = coalesce(l.give_up_at, now_at + interval '30 minutes')
+      give_up_at = coalesce(l.give_up_at + (now_at - l.next_attempt_at), now_at + interval '30 minutes'),
+      answer = case when l.answered_at > now_at - interval '3 minutes' then l.answer end
   where l.booking_id = task.booking_id
   returning * into task;
   return (
     select jsonb_build_object(
       'booking_id', b.id, 'claim', task.claim, 'idempotency_key', b.idempotency_key,
       'username', task.username, 'password', task.password, 'tried', task.tried,
+      'answer', task.answer,
       'look_only', now_at >= task.give_up_at,
       'customer_name', b.customer_name, 'customer_phone', b.customer_phone,
       -- Whether the account wants the id of its ggLeap user.
@@ -776,13 +821,14 @@ security definer
 set search_path = ''
 as $$
 begin
-  update private.pc_logins l set tried = true
+  update private.pc_logins l set tried = true, answer = null
   where l.booking_id = p_booking_id and l.claim = p_claim and l.state = 'preparing';
   return found;
 end;
 $$;
 
 -- What came of a try:
+--   free, there   the name is nobody's, or there and ours: another turn goes on from here
 --   made, found   it is there, and ours. `user_uuid` is ggLeap's id, when we know it
 --   taken         the name was somebody's before we tried
 --   refused       ggLeap does not want it
@@ -801,13 +847,16 @@ declare
   waits constant integer[] := '{30, 60, 120, 300}';
   now_at constant timestamptz := coalesce(p_at, clock_timestamp());
   result text := p_result ->> 'kind';
-  not_sent constant boolean := coalesce((p_result ->> 'not_sent')::boolean, false);
+  goes_on constant boolean := coalesce(result in ('free', 'there'), false);
+  -- No try that failed.
+  not_sent constant boolean := goes_on or coalesce((p_result ->> 'not_sent')::boolean, false);
   user_uuid constant uuid := (p_result ->> 'user_uuid')::uuid;
   booking public.bookings;
   task private.pc_logins;
   next_state text;
 begin
-  if result is null or result not in ('made', 'found', 'taken', 'refused', 'retry') then
+  if result is null or result not in
+     ('free', 'there', 'made', 'found', 'taken', 'refused', 'retry') then
     raise exception 'unknown result' using errcode = 'invalid_parameter_value';
   end if;
   select * into booking from public.bookings b where b.id = p_booking_id for no key update;
@@ -829,6 +878,7 @@ begin
     when task.state <> 'preparing' then task.state
     when result = 'taken' then 'name_taken'
     when result = 'refused' then 'failed'
+    when goes_on then 'preparing'
     when now_at >= task.give_up_at + case when not_sent then interval '10 minutes' else interval '0' end
       then 'failed'
     else 'preparing'
@@ -838,8 +888,10 @@ begin
       password = case when next_state in ('waiting', 'preparing') then l.password end,
       tried = case when result = 'retry' then coalesce((p_result ->> 'tried')::boolean, false)
               else l.tried end,
+      answer = case when goes_on then result end, answered_at = now_at,
       attempts = l.attempts - not_sent::integer,
-      next_attempt_at = case when next_state = 'preparing' then greatest(
+      next_attempt_at = case when goes_on and next_state = 'preparing' then now_at
+        when next_state = 'preparing' then greatest(
         now_at + make_interval(secs => waits[least(greatest(l.attempts - not_sent::integer, 1), 4)]),
         (p_result ->> 'retry_at')::timestamptz
       ) end,
@@ -856,45 +908,6 @@ begin
   end if;
   return next_state;
 end;
-$$;
-
--- As in 0010_booking_requests.sql. An account to make needs calls as an order in the outbox does.
-create or replace function public.booking_sync_context(p_at timestamptz)
-returns table (
-  sync_enabled boolean,
-  utc_offset_minutes integer,
-  hours jsonb,
-  closures text[],
-  horizon_days integer,
-  near_at timestamptz,
-  far_at timestamptz,
-  far_next text,
-  outbox_waits boolean,
-  -- When the requests begin that need a last look in ggLeap.
-  ended_requests timestamptz[]
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select c.sync_enabled, c.utc_offset_minutes, c.hours, c.closures, s.booking_horizon_days,
-         b.near_at, b.far_at, b.far_next::text,
-         exists (
-           select from public.ggleap_outbox o
-           where o.status = 'sending'
-              or (o.status = 'queued' and o.next_attempt_at <= p_at + interval '1 minute')
-         ) or exists (
-           select from private.pc_logins l join public.bookings r on r.id = l.booking_id
-           where l.state = 'preparing' and l.next_attempt_at <= p_at + interval '1 minute'
-             and r.status in ('confirmed', 'checked_in', 'completed')
-         ),
-         array(
-           select r.starts_at from public.bookings r
-           where r.status = 'requested' and r.request_expires_at <= p_at order by r.starts_at
-         )
-  from public.live_sync_context(p_at) c
-  cross join public.settings s cross join private.booking_sync b;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -994,6 +1007,7 @@ grant execute on function
     public.app_locale, boolean, text, text, boolean
   ),
   public.own_booking(uuid, text, uuid, uuid),
+  public.sent_signed_in(text, uuid),
   public.claim_login(timestamptz),
   public.login_goes_out(uuid, uuid),
   public.settle_login(uuid, uuid, jsonb, timestamptz)

@@ -45,3 +45,15 @@ export async function readOwnBooking(
     .throwOnError();
   return ownBooking.parse(data);
 }
+
+/** Whether this browser sent this key for an account, and staff or the center still have the booking. */
+export async function wasSentSignedIn(
+  browser: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { data } = await adminClient(signal)
+    .rpc("sent_signed_in", { p_browser: browser, p_idempotency_key: idempotencyKey })
+    .throwOnError();
+  return z.boolean().parse(data);
+}

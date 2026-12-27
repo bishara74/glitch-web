@@ -512,6 +512,7 @@ describe("whether a request arrived", () => {
 
   it("is not known without a session or a database, and bad input is none", async () => {
     expect(await findRequest(randomUUID())).toEqual(unavailable);
+    jar.clear();
     await signedIn();
     for (const path of ["/own_booking", "/hit_rate_limit", "/user"]) {
       broken = path;
