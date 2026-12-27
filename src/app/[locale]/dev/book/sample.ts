@@ -44,7 +44,14 @@ export const sampleOptions = z.object({
   booked: z.string().catch(""),
   /** What pressing Book gets back: signed out, unless said otherwise. */
   answer: z
-    .enum(["sent", "sign_in_needed", "too_many_requests", "unavailable", ...refusalReasons])
+    .enum([
+      "sent",
+      "found",
+      "sign_in_needed",
+      "too_many_requests",
+      "unavailable",
+      ...refusalReasons,
+    ])
     .catch("sign_in_needed"),
   named: z
     .string()

@@ -28,13 +28,14 @@ afterEach(() => {
 const t = messages.requestPage;
 type Shown = Exclude<SampleState, "loading">;
 
-const view = (answer: CustomerRequestAnswer) => (
+const view = (answer: CustomerRequestAnswer, isEarlier = false) => (
   <NextIntlClientProvider locale="en" messages={messages}>
     <RequestScreen
       answer={answer}
       payment={answer.status === "ready" ? paymentFor(answer.request, snapshot([]).prices) : null}
       utcOffsetMinutes={null}
       header={<header>site header</header>}
+      isEarlier={isEarlier}
     />
   </NextIntlClientProvider>
 );
@@ -108,11 +109,49 @@ describe("how a request stands", () => {
 });
 
 describe("keeping it true", () => {
+  const comeBack = (event: Event, on: Window | Document = window) =>
+    act(async () => void on.dispatchEvent(event));
+
+  it.each([
+    ["seen again", new Event("visibilitychange"), true],
+    ["online again", new Event("online"), false],
+    ["out of the back cache", new PageTransitionEvent("pageshow", { persisted: true }), false],
+  ])("booked, %s: asks at once", async (_name, event, onDocument) => {
+    render(view(sampleAnswer("confirmed")));
+    await comeBack(event, onDocument ? document : window);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("booked: stops asking once the booking has ended", async () => {
+    const answer = sampleAnswer("confirmed");
+    if (answer.status !== "ready") throw new Error("No sample request");
+    const ended = { ...answer.request, asOf: answer.request.endsAt };
+    render(view({ status: "ready", request: ended }));
+    await pass(300);
+    await comeBack(new Event("online"));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("booked, back without a line to the server: says that it may be old", async () => {
+    render(view(sampleAnswer("confirmed")));
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await comeBack(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(screen.getByText(t.stale)).toBeDefined();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says that the earlier request arrived, when the press was for something else", () => {
+    render(view(sampleAnswer("waiting"), true));
+    expect(screen.getByText(t.earlier)).toBeDefined();
+  });
+
   it.each([
     ["waiting", 10, true],
     ["expired", 10, false],
     ["expired", 60, true],
-    ["confirmed", 120, false],
+    ["confirmed", 60, true],
     ["refused", 120, false],
     ["notfound", 120, false],
     ["signedout", 120, false],

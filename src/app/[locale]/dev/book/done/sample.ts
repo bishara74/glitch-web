@@ -19,7 +19,10 @@ export const sampleStates = [
 ] as const;
 export type SampleState = (typeof sampleStates)[number];
 
-export const sampleDoneOptions = z.object({ state: z.enum(sampleStates).catch("waiting") });
+export const sampleDoneOptions = z.object({
+  state: z.enum(sampleStates).catch("waiting"),
+  earlier: z.string().catch(""),
+});
 
 const pc = (label: string) => ({ id: `pc-${label}`, label });
 

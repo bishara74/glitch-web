@@ -5,9 +5,9 @@ import { BookView } from "@/features/booking/BookView";
 import type { CreateBookingResult } from "@/features/booking/createBookingTypes";
 import { useRouter } from "@/i18n/navigation";
 
-export type SampleAnswer = Extract<CreateBookingResult, { ok: false }>["reason"] | "sent";
+export type SampleAnswer = Extract<CreateBookingResult, { ok: false }>["reason"] | "sent" | "found";
 
-type SampleBookingProps = Omit<ComponentProps<typeof BookView>, "book" | "onSent"> & {
+type SampleBookingProps = Omit<ComponentProps<typeof BookView>, "book" | "find" | "onSent"> & {
   /** What pressing Book answers here, where nothing is sent anywhere. */
   answer: SampleAnswer;
   /** The stations the answer names. */
@@ -20,11 +20,16 @@ export function SampleBooking({ answer, named, ...view }: SampleBookingProps) {
     <BookView
       {...view}
       book={async () =>
-        answer === "sent"
+        answer === "sent" || answer === "found"
           ? { ok: true, id: "sample" }
           : { ok: false, reason: answer, stations: named }
       }
-      onSent={() => router.push("/dev/book/done?state=waiting")}
+      find={async () =>
+        answer === "found" ? { status: "found", id: "sample" } : { status: "unavailable" }
+      }
+      onSent={(_id, isEarlier) =>
+        router.push(`/dev/book/done?state=waiting${isEarlier ? "&earlier=1" : ""}`)
+      }
     />
   );
 }

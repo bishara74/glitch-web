@@ -10,7 +10,10 @@ import { readMapSnapshot } from "@/server/map/readSnapshot";
 import { SiteHeader } from "@/ui/SiteHeader";
 
 /** How one request stands, where Book leads. */
-export default async function BookDonePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BookDonePage(props: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ earlier?: string | string[] }>;
+}) {
   const [t, { requestPage, details }] = await Promise.all([
     getTranslations("requestPage"),
     getMessages(),
@@ -19,7 +22,7 @@ export default async function BookDonePage({ params }: { params: Promise<{ id: s
     <div className="mx-auto flex min-h-dvh max-w-340 flex-col page-room">
       <NextIntlClientProvider messages={{ requestPage, details }}>
         <Suspense fallback={<RequestLoading label={t("loading")} />}>
-          <Request params={params} />
+          <Request {...props} />
         </Suspense>
       </NextIntlClientProvider>
     </div>
@@ -36,8 +39,8 @@ async function readSnapshotOrNull() {
   }
 }
 
-async function Request({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+async function Request(props: Parameters<typeof BookDonePage>[0]) {
+  const [{ id }, { earlier }] = await Promise.all([props.params, props.searchParams]);
   const answer = await customerRequest(id);
   const snapshot = answer.status === "ready" ? await readSnapshotOrNull() : null;
   return (
@@ -50,6 +53,7 @@ async function Request({ params }: { params: Promise<{ id: string }> }) {
       }
       utcOffsetMinutes={snapshot?.schedule.utcOffsetMinutes ?? null}
       header={<SiteHeader />}
+      isEarlier={earlier === "1"}
     />
   );
 }

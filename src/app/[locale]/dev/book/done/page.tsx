@@ -32,7 +32,7 @@ export default function RequestSamplePage({ searchParams }: { searchParams: Prom
 }
 
 async function Sample({ searchParams }: { searchParams: Promise<Address> }) {
-  const { state } = sampleDoneOptions.parse(await searchParams);
+  const { state, earlier } = sampleDoneOptions.parse(await searchParams);
   if (state === "loading") {
     const t = await getTranslations("requestPage");
     return <RequestLoading label={t("loading")} />;
@@ -47,6 +47,7 @@ async function Sample({ searchParams }: { searchParams: Promise<Address> }) {
         payment={answer.status === "ready" ? paymentFor(answer.request, prices) : null}
         utcOffsetMinutes={null}
         header={<SiteHeader />}
+        isEarlier={earlier === "1"}
       />
     </NextIntlClientProvider>
   );

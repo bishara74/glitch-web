@@ -108,6 +108,44 @@ for (const [locale, messages] of [
   });
 }
 
+/** A request for another station that nobody has answered, as a lost connection leaves it. */
+const leaveUnanswered = (page: Page) =>
+  page.addInitScript(() => {
+    const request = {
+      key: "00000000-0000-4000-8000-000000000002",
+      choice: { stationIds: ["pc-25"], startsAt: "", endsAt: "", controllers: null },
+    };
+    window.sessionStorage.setItem("glitch.unanswered-booking", JSON.stringify(request));
+  });
+
+for (const [locale, messages] of [
+  ["ar", ar],
+  ["en", en],
+] as const) {
+  test.describe(`an earlier request without an answer, ${locale}`, () => {
+    test.skip(({ isMobile }) => !isMobile, "The phone's sheet, at its smallest");
+
+    for (const [answer, line] of [
+      ["found", messages.requestPage.earlier],
+      ["unavailable", messages.details.refused.checking],
+    ] as const) {
+      test(`${answer}: says so, at 320px and 200% text`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setViewportSize({ width: 320, height: 640 });
+        await leaveUnanswered(page);
+        await page.goto(`/${locale}/dev/book?desk=1&d=pc&t=vip&s=20&at=20:00&answer=${answer}`);
+        await page.getByRole("button", { name: messages.book.continue, exact: true }).click();
+        await page.getByRole("button", { name: messages.details.bookStation, exact: true }).click();
+        await expect(page.getByText(line).filter({ visible: true })).toBeVisible();
+        expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+        await doubleText(page);
+        const layer = answer === "found" ? "main" : "dialog[open]";
+        expect(await lostText(page, layer)).toEqual([]);
+      });
+    }
+  });
+}
+
 const supabase = { tag: "@supabase" };
 
 test.describe("from Book to the staff's answer", supabase, () => {

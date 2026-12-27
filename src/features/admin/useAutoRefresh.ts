@@ -57,10 +57,14 @@ export function useAutoRefresh(
     const timer = window.setInterval(now, everyMs);
     document.addEventListener("visibilitychange", now);
     window.addEventListener("online", now);
+    // Out of the browser's back cache: as old as when it was left.
+    const restored = (event: PageTransitionEvent) => void (event.persisted && now());
+    window.addEventListener("pageshow", restored);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", now);
       window.removeEventListener("online", now);
+      window.removeEventListener("pageshow", restored);
     };
   }, [attempt, everyMs]);
 

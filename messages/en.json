@@ -180,7 +180,8 @@
       "not_cancellable": "This booking can't be changed any more.",
       "too_many_requests": "That's a lot of tries. Wait a few minutes, then try again.",
       "invalid": "We couldn't read this booking. Refresh the page and try again.",
-      "unavailable": "We don't know if your request arrived. Press again, it's safe."
+      "unavailable": "We don't know if your request arrived. Press again, it's safe.",
+      "checking": "We're still checking your earlier request. Press again in a moment."
     }
   },
   "checkout": {
@@ -441,6 +442,7 @@
     "bookAgain": "Book again",
     "floorGround": "ground floor",
     "floorFirst": "first floor",
-    "fromTo": "{start} to {end}"
+    "fromTo": "{start} to {end}",
+    "earlier": "Your earlier request did arrive, so the new one wasn't sent."
   }
 }

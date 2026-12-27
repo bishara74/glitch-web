@@ -1,7 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useAutoRefresh } from "@/features/admin/useAutoRefresh";
 import type { CustomerRequestAnswer } from "@/server/booking/customer-request";
@@ -18,6 +26,8 @@ interface RequestScreenProps {
   utcOffsetMinutes: number | null;
   /** The site's header: always there on a desktop, on a phone only where the account is needed. */
   header: ReactNode;
+  /** Reached by a press for something else, which was not sent: this request had arrived. */
+  isEarlier?: boolean;
 }
 
 /** "Booked", and every other way a request can stand (docs/design/Main-phone.dc.html, isDone). */
@@ -34,13 +44,20 @@ export function RequestScreen(props: RequestScreenProps) {
   const request = kept.status === "ready" ? kept.request : null;
   const key = request ? request.state : kept.status;
 
-  const everyMs = useRequestPace(key);
-  const refresh = () => startTransition(() => router.refresh());
-  const { stale } = useAutoRefresh(
+  const everyMs = useRequestPace({ state: key, endsAt: request?.endsAt, asOf: request?.asOf });
+  const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
+  const { stale, attempt } = useAutoRefresh(
     request?.asOf ?? null,
     everyMs === null ? undefined : refresh,
     everyMs ?? undefined,
   );
+  /* Next.js keeps a page that was left, and shows it again as it was. */
+  const wasShown = useRef(false);
+  const askAgain = useEffectEvent(() => void attempt());
+  useEffect(() => {
+    if (wasShown.current) askAgain();
+    wasShown.current = true;
+  }, []);
 
   const title = request
     ? t(`${request.state}Title`)
@@ -91,6 +108,7 @@ export function RequestScreen(props: RequestScreenProps) {
           <h1 ref={heading} tabIndex={-1} className="type-confirmation text-balance break-words">
             {title}
           </h1>
+          {props.isEarlier && request && <p className="type-text-strong pb-3">{t("earlier")}</p>}
           {lead && <p className="type-body pb-3">{lead}</p>}
           {request && <RequestWhen request={request} utcOffsetMinutes={props.utcOffsetMinutes} />}
         </div>

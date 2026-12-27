@@ -18,7 +18,7 @@ import { BookingSheet } from "./BookingSheet";
 import { DayButton } from "./DayButton";
 import { Legend } from "./Legend";
 import { useLeaveForRequest } from "./useLeaveForRequest";
-import { type Book, useBookingRequest } from "./useBookingRequest";
+import { type Book, type Find, useBookingRequest } from "./useBookingRequest";
 import { useBookingSheet } from "./useBookingSheet";
 import { useRefusalLine } from "./useRefusalLine";
 import { useSummary } from "./useSummary";
@@ -31,8 +31,10 @@ export interface BookViewProps extends FeedState {
   heading: ReactNode;
   /** `createBooking`, or a stand-in where there is no database. */
   book: Book;
+  /** Looks up a request that got no answer. */
+  find: Find;
   /** Staff have the request: go to the page that says how it stands. */
-  onSent: (id: string) => void;
+  onSent: (id: string, isEarlier: boolean) => void;
 }
 
 /**
@@ -67,11 +69,12 @@ export function BookView(props: BookViewProps) {
           }
         : null,
     book: props.book,
-    onSent: (id) => {
+    find: props.find,
+    onSent: (id, isEarlier) => {
       sheet.close();
       // They are booked over now: left picked, the map would say somebody else took them.
       map.drop(map.picked);
-      leaving.leave(id);
+      leaving.leave(id, isEarlier);
     },
   });
   const { picks, taken } = useTakenPicks(

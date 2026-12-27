@@ -36,6 +36,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  window.sessionStorage.clear();
   cleanup();
   vi.restoreAllMocks();
   replace(null, "", "/");
@@ -54,6 +55,7 @@ const view = (shown: MapSnapshot, isOffline = false) => (
       isOffline={isOffline}
       heading={null}
       book={async () => ({ ok: false, reason: "sign_in_needed", stations: [] })}
+      find={async () => ({ status: "none" })}
       onSent={() => {}}
     />
   </NextIntlClientProvider>

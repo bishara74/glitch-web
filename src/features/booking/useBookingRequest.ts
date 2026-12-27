@@ -1,11 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { CreateBookingInput, CreateBookingResult } from "./createBookingTypes";
+import type {
+  CreateBookingInput,
+  CreateBookingResult,
+  FindRequestResult,
+} from "./createBookingTypes";
+import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } from "./unanswered";
 
-export type BookingChoice = Omit<CreateBookingInput, "idempotencyKey">;
-export type Refused = Extract<CreateBookingResult, { ok: false }>;
+export type { BookingChoice };
+type Failed = Extract<CreateBookingResult, { ok: false }>;
+/** `checking`: nothing was sent, because an earlier request may have arrived. */
+export type Refused = Failed | { ok: false; reason: "checking"; stations: Failed["stations"] };
 export type Book = (input: CreateBookingInput) => Promise<CreateBookingResult>;
+export type Find = (idempotencyKey: string) => Promise<FindRequestResult>;
 
 /** The refusals that are about particular stations: those then show as taken. */
 const aboutStations: Refused["reason"][] = [
@@ -21,51 +29,91 @@ interface Options {
   /** What a press would ask for now; null while there is nothing to ask for. */
   choice: BookingChoice | null;
   book: Book;
-  /** Staff have the request. */
-  onSent: (id: string) => void;
+  find: Find;
+  /** Staff have a request. `isEarlier`: an earlier one, and this press sent nothing. */
+  onSent: (id: string, isEarlier: boolean) => void;
 }
 
 /**
  * Sends the choice to staff. One choice has one key, so that a second press after a lost answer
- * finds the first request instead of making another. A refusal lasts until the choice changes.
+ * finds the first request instead of making another, and an unanswered request is settled before
+ * a different one is sent. A refusal lasts until the choice changes.
  */
-export function useBookingRequest({ choice, book, onSent }: Options) {
+export function useBookingRequest({ choice, book, find, onSent }: Options) {
   const signature = choice ? signatureOf(choice) : "";
   const [isSending, setSending] = useState(false);
   const [answer, setAnswer] = useState<(Refused & { signature: string }) | null>(null);
   if (answer && answer.signature !== signature) setAnswer(null);
-  const made = useRef<{ signature: string; key: string }>(null);
+  const keys = useRef(new Map<string, string>());
+  /* Also in memory, for a browser that keeps nothing. */
+  const unanswered = useRef<Unanswered>(null);
   const busy = useRef(false);
 
-  async function send() {
-    if (!choice || busy.current) return;
-    busy.current = true;
-    if (made.current?.signature !== signature) {
-      made.current = { signature, key: crypto.randomUUID() };
+  function keep(request: Unanswered | null) {
+    unanswered.current = request;
+    keepUnanswered(request);
+  }
+
+  /** What became of an unanswered request for something else. */
+  async function settle(key: string) {
+    try {
+      return await find(key);
+    } catch {
+      return { status: "unavailable" } as const;
     }
-    setSending(true);
-    setAnswer(null);
+  }
+
+  async function ask(wanted: BookingChoice): Promise<Refused | null> {
+    const held = unanswered.current ?? readUnanswered();
+    const isRetry = held !== null && signatureOf(held.choice) === signature;
+    if (held && !isRetry) {
+      const earlier = await settle(held.key);
+      if (earlier.status === "unavailable") return { ok: false, reason: "checking", stations: [] };
+      keep(null);
+      if (earlier.status === "found") {
+        keys.current.clear();
+        onSent(earlier.id, true);
+        return null;
+      }
+    }
+    const key = (isRetry ? held.key : keys.current.get(signature)) ?? crypto.randomUUID();
+    keys.current.set(signature, key);
+    keep({ key, choice: wanted });
     let result: CreateBookingResult;
     try {
-      result = await book({ ...choice, idempotencyKey: made.current.key });
+      result = await book({ ...wanted, idempotencyKey: key });
     } catch {
       // The connection was lost, maybe after the request had arrived.
       result = { ok: false, reason: "unavailable", stations: [] };
     }
+    if (result.ok) {
+      keep(null);
+      keys.current.clear();
+      onSent(result.id, false);
+      return null;
+    }
+    // Signed out, a second try says nothing about whether the first one arrived.
+    const stillOpen =
+      result.reason === "unavailable" || (isRetry && result.reason === "sign_in_needed");
+    if (!stillOpen) keep(null);
+    if (result.reason === "key_reused") keys.current.delete(signature);
+    return result;
+  }
+
+  async function send() {
+    if (!choice || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setAnswer(null);
+    const refusal = await ask(choice);
     busy.current = false;
     setSending(false);
-    if (result.ok) {
-      made.current = null;
-      onSent(result.id);
-      return;
-    }
-    if (result.reason === "key_reused") made.current = null;
-    setAnswer({ ...result, signature });
+    if (refusal) setAnswer({ ...refusal, signature });
   }
 
   const refused = answer?.signature === signature ? answer : null;
-  /* The request may be there, holding these very stations: they must not count against it. */
-  const isUnsure = refused?.reason === "unavailable";
+  /* A request may be there, holding these very stations: they must not count against it. */
+  const isUnsure = refused?.reason === "unavailable" || refused?.reason === "checking";
   return {
     send,
     isSending,
@@ -74,7 +122,7 @@ export function useBookingRequest({ choice, book, onSent }: Options) {
     /** The selection stays as it is, whatever the map now says about it. */
     isHeld: isSending || refused !== null,
     refusedStations: refused && aboutStations.includes(refused.reason) ? refused.stations : [],
-    /** Forgets a refusal when the sheet closes. An unanswered request is kept for another try. */
+    /** Forgets a refusal when the sheet closes. That nobody answered stays said. */
     forget: () => setAnswer((now) => (now?.reason === "unavailable" ? now : null)),
   };
 }

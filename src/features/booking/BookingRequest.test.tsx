@@ -8,7 +8,7 @@ import messages from "../../../messages/en.json";
 import { BookView } from "./BookView";
 import type { CreateBookingResult } from "./createBookingTypes";
 import { night, snapshot } from "./testing";
-import type { Book } from "./useBookingRequest";
+import type { Book, Find } from "./useBookingRequest";
 
 /* The page's address is the window's, and the page draws again when it changes. */
 vi.mock("next/navigation", () => ({
@@ -38,6 +38,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  window.sessionStorage.clear();
   cleanup();
   vi.restoreAllMocks();
   replace(null, "", "/");
@@ -50,7 +51,13 @@ type Reason = Extract<CreateBookingResult, { ok: false }>["reason"];
 const answers = (reason: Reason, stations: string[] = []) =>
   vi.fn<Book>(async () => ({ ok: false, reason, stations }));
 
-function open(book: Book, { onSent = vi.fn(), busy = [] as MapSnapshot["busy"] } = {}) {
+const finds = (answer: Awaited<ReturnType<Find>>) => vi.fn<Find>(async () => answer);
+const none = finds({ status: "none" });
+
+function open(
+  book: Book,
+  { onSent = vi.fn(), busy = [] as MapSnapshot["busy"], find = none as Find } = {},
+) {
   replace(null, "", "/book?d=pc&t=vip&s=20,21");
   const view = (taken: MapSnapshot["busy"]) => (
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -62,6 +69,7 @@ function open(book: Book, { onSent = vi.fn(), busy = [] as MapSnapshot["busy"] }
         isOffline={false}
         heading={null}
         book={book}
+        find={find}
         onSent={onSent}
       />
     </NextIntlClientProvider>
@@ -100,7 +108,7 @@ describe("what Book is told", () => {
       endsAt: expect.stringMatching(/Z$/),
       controllers: null,
     });
-    expect(onSent).toHaveBeenCalledWith("abc");
+    expect(onSent).toHaveBeenCalledWith("abc", false);
     expect(location.search).not.toContain("s=");
   });
 
@@ -147,7 +155,7 @@ describe("what Book is told", () => {
   it("gives every refusal a different sentence, in both languages", async () => {
     const ar = (await import("../../../messages/ar.json")).default.details.refused;
     for (const words of [t.refused, ar]) {
-      expect(Object.keys(words).sort()).toEqual([...refusals].sort());
+      expect(Object.keys(words).sort()).toEqual([...refusals, "checking"].sort());
     }
   });
 
@@ -220,6 +228,114 @@ describe("the key of a choice", () => {
   });
 });
 
+describe("an earlier request that got no answer", () => {
+  const longer = () =>
+    fireEvent.click(panel().querySelector("[aria-label='Longer']") as HTMLElement);
+  const shorter = () =>
+    fireEvent.click(panel().querySelector("[aria-label='Shorter']") as HTMLElement);
+  const kept = () => window.sessionStorage.getItem("glitch.unanswered-booking");
+
+  /** Choice A goes out and nobody answers; then the customer changes to choice B. */
+  async function unansweredThenChanged(find: Find, second: CreateBookingResult) {
+    const book = vi.fn<Book>().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    book.mockResolvedValue(second);
+    const { onSent } = open(book, { find });
+    await press();
+    longer();
+    return { book, onSent };
+  }
+
+  it("found: opens the earlier request's page, and sends nothing", async () => {
+    const find = finds({ status: "found", id: "first" });
+    const { book, onSent } = await unansweredThenChanged(find, { ok: true, id: "second" });
+    await press();
+    expect(find).toHaveBeenCalledWith(sentKey(book as ReturnType<typeof answers>, 0));
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(onSent).toHaveBeenCalledWith("first", true);
+    expect(kept()).toBeNull();
+  });
+
+  it("none: sends the new choice with a key of its own", async () => {
+    const { book, onSent } = await unansweredThenChanged(none, { ok: true, id: "second" });
+    await press();
+    expect(book).toHaveBeenCalledTimes(2);
+    expect(book.mock.calls[1]?.[0].idempotencyKey).not.toBe(book.mock.calls[0]?.[0].idempotencyKey);
+    expect(onSent).toHaveBeenCalledWith("second", false);
+    expect(kept()).toBeNull();
+  });
+
+  it.each(["unavailable", "a lost connection"])(
+    "%s: sends nothing, says so, and asks again at the next press",
+    async (how) => {
+      const find = vi.fn<Find>();
+      if (how === "unavailable") find.mockResolvedValueOnce({ status: "unavailable" });
+      else find.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      find.mockResolvedValue({ status: "none" });
+      const { book } = await unansweredThenChanged(find, { ok: true, id: "second" });
+      await press();
+      expect(book).toHaveBeenCalledTimes(1);
+      expect(said()).toBe(t.refused.checking);
+      expect(bookButton().getAttribute("aria-disabled")).toBeNull();
+      expect(kept()).not.toBeNull();
+      await press();
+      expect(book).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("A, B, A: the first choice keeps its key", async () => {
+    const book = answers("unavailable");
+    open(book);
+    await press();
+    longer();
+    await press();
+    shorter();
+    await press();
+    expect(sentKey(book, 1)).not.toBe(sentKey(book, 0));
+    expect(sentKey(book, 2)).toBe(sentKey(book, 0));
+  });
+
+  it("is still known after a reload, with nothing else kept", async () => {
+    const before = answers("unavailable");
+    open(before);
+    await press();
+    expect(Object.keys(window.sessionStorage)).toEqual(["glitch.unanswered-booking"]);
+    expect(JSON.parse(kept() ?? "")).toEqual({
+      key: sentKey(before, 0),
+      choice: {
+        stationIds: ["pc-20", "pc-21"],
+        startsAt: expect.any(String),
+        endsAt: expect.any(String),
+        controllers: null,
+      },
+    });
+    cleanup();
+
+    const same = answers("unavailable");
+    open(same);
+    await press();
+    expect(sentKey(same, 0)).toBe(sentKey(before, 0));
+    cleanup();
+
+    const find = finds({ status: "found", id: "first" });
+    const other = answers("unavailable");
+    const { onSent } = open(other, { find });
+    longer();
+    await press();
+    expect(find).toHaveBeenCalledWith(sentKey(before, 0));
+    expect(other).not.toHaveBeenCalled();
+    expect(onSent).toHaveBeenCalledWith("first", true);
+  });
+
+  it("stays unanswered when a second try is met signed out", async () => {
+    const book = vi.fn<Book>().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    book.mockResolvedValue({ ok: false, reason: "sign_in_needed", stations: [] });
+    open(book);
+    await press();
+    await press();
+    expect(kept()).not.toBeNull();
+  });
+});
+
 it("in the sheet, calls nothing taken once the day has no start left", () => {
   replace(null, "", "/book?d=pc&t=vip&s=20,21&day=2026-11-19");
   render(
@@ -232,6 +348,7 @@ it("in the sheet, calls nothing taken once the day has no start left", () => {
         isOffline={false}
         heading={null}
         book={answers("unavailable")}
+        find={none}
         onSent={() => {}}
       />
     </NextIntlClientProvider>,
