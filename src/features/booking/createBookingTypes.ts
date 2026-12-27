@@ -45,4 +45,6 @@ export type CreateBookingResult =
         | "unavailable";
       /** The stations the reason is about; empty when it is about something else. */
       stations: string[];
+      /** Only with `request_waiting`: the customer's waiting request, when this browser may open its page. */
+      waitingId?: string;
     };
