@@ -383,6 +383,50 @@ describe("the calls to ggLeap", () => {
     expect(busy.ready).toBeGreaterThanOrEqual(3);
   }, 60_000);
 
+  it("go to the booking that starts first, and one that keeps failing does not hold up the others", async () => {
+    const world = setUp();
+    const day = 24 * 60 * MINUTE;
+    const { startsAt, endsAt } = world.evening;
+    const tomorrow = await world.ask("tomorrow.1", {
+      startsAt: new Date(startsAt.getTime() + day),
+      endsAt: new Date(endsAt.getTime() + day),
+    });
+    await world.confirmed(tomorrow.id);
+    world.clock.time += MINUTE;
+    const tonight = await world.ask("tonight.1", { stations: ["pc-02"] });
+    await world.confirmed(tonight.id);
+    // Tomorrow's has waited longer.
+    await world.db.admin(
+      "update private.pc_logins set next_attempt_at = next_attempt_at - interval '1 minute' where booking_id = $1",
+      [tomorrow.id],
+    );
+    await world.minute();
+    expect(await world.login(tonight.id)).toMatchObject(ready);
+    expect(await world.login(tomorrow.id)).toMatchObject({ state: "preparing", attempts: 0 });
+    await world.minute();
+    expect(await world.login(tomorrow.id)).toMatchObject(ready);
+
+    const [failing, later] = [
+      await world.ask("failing.1", { stations: ["pc-03"] }),
+      await world.ask("later.1", {
+        stations: ["pc-04"],
+        startsAt: new Date(startsAt.getTime() + day),
+        endsAt: new Date(endsAt.getTime() + day),
+      }),
+    ];
+    await world.confirmed(failing.id);
+    await world.confirmed(later.id);
+    // Only the first name breaks at ggLeap: the check of it never gets an answer.
+    const { checkUsername } = world.api;
+    world.api.checkUsername = (input, options) =>
+      input.Username === "failing.1"
+        ? Promise.resolve({ ok: false, error: { kind: "server", message: "never" } })
+        : checkUsername(input, options);
+    await world.minute(6);
+    expect(await world.login(failing.id)).toMatchObject({ state: "preparing" });
+    expect(await world.login(later.id)).toMatchObject(ready);
+  });
+
   it("wait for their turn without using up the 30 minutes of tries", async () => {
     const world = setUp();
     const { id } = await world.ask("lina.k");

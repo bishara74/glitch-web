@@ -779,9 +779,9 @@ begin
         and (l.first_attempt_at is null
              or (o.first_attempt_at, o.booking_id) < (l.first_attempt_at, l.booking_id))
     )
-  -- One that has its answer goes on with it, before the answer is old.
+  -- One that has its answer goes on with it, before the answer is old. Then whoever plays first.
   order by (l.answer is not null and l.answered_at > now_at - interval '3 minutes') desc,
-           l.next_attempt_at, l.booking_id
+           b.starts_at, l.next_attempt_at, l.booking_id
   limit 1
   for update of l skip locked;
   if not found then return null; end if;
