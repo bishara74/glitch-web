@@ -95,7 +95,11 @@ const staffTables = [
 async function readsOf(actor: Actor) {
   const reached: Record<string, number | string> = {};
   for (const name of staffTables)
-    reached[name] = await reach(actor, `select * from public.${name}`);
+    // Signed-in people read bookings by column: who of the staff decided is hidden.
+    reached[name] = await reach(
+      actor,
+      `select ${name === "bookings" ? "id, customer_name" : "*"} from public.${name}`,
+    );
   return reached;
 }
 const inEach = (rows: number) => Object.fromEntries(staffTables.map((name) => [name, rows]));
@@ -121,7 +125,73 @@ async function roleOf({ id }: Person): Promise<string | undefined> {
   return (await db.admin<{ role: string }>(sql, [id])).rows[0]?.role;
 }
 
+/** A customer's request that waits for staff, as the booking page leaves it. */
+async function newRequest(): Promise<string> {
+  const { rows } = await db.admin<{ id: string }>(
+    `insert into public.bookings (code, customer_name, customer_phone, device, station_ids,
+       starts_at, ends_at, idempotency_key, status, request_expires_at)
+     values (private.new_booking_code(), 'Lina', '+970591111111', 'pc', '{pc-02}',
+       '2030-01-01 18:00+00', '2030-01-01 20:00+00', gen_random_uuid(), 'requested',
+       now() + interval '20 minutes') returning id`,
+  );
+  return rows[0]?.id ?? "";
+}
+async function decide(actor: Actor, id: string, decision: string, ggleap: string | null = null) {
+  const sql = `select public.decide_request($1, $2, 'other', null, null, $3) as answer`;
+  return (await db.as<{ answer: string }>(actor, sql, [id, decision, ggleap])).rows[0]?.answer;
+}
+/** Everything a decision could touch, as the database's admin sees it. */
+const traces = async (id: string) =>
+  (
+    await db.admin(
+      `select to_jsonb(b) as booking,
+              (select count(*)::int from public.audit_log a where a.entity_id = b.id::text) as audits,
+              (select count(*)::int from public.ggleap_outbox o where o.booking_id = b.id) as orders
+       from public.bookings b where b.id = $1`,
+      [id],
+    )
+  ).rows;
+const readAudit = "select action from public.audit_log where entity_id = $1";
+const requestsPage = "select public.requests_page()";
+async function expectHiddenColumns(actor: Actor) {
+  for (const column of ["decided_by", "cancelled_by_id"]) {
+    expect(await reach(actor, `select ${column} from public.bookings`)).toBe(refused);
+  }
+}
+/** Neither staff's page nor their decisions, and the request stays as it is. */
+async function expectNoDecisions(person: Person) {
+  const id = await newRequest();
+  await db.admin(
+    "insert into public.audit_log (action, entity, entity_id) values ('test', 'booking', $1)",
+    [id],
+  );
+  const before = await traces(id);
+  for (const decision of ["confirm", "refuse", "same", "different"]) {
+    expect(await decide(person, id, decision, randomUUID())).toBe("forbidden");
+  }
+  expect(await traces(id)).toEqual(before);
+  expect(await reach(person, requestsPage)).toBe(refused);
+  expect(await reach(person, readAudit, [id])).toBe(0);
+  await expectHiddenColumns(person);
+}
+
 async function expectAllRights() {
+  for (const person of [staff, owner]) {
+    expect(await reach(person, requestsPage)).toBe(1);
+    for (const [decision, answer] of [
+      ["confirm", "approved"],
+      ["refuse", "refused"],
+    ] as const) {
+      const id = await newRequest();
+      expect(await decide(person, id, decision)).toBe(answer);
+      expect(await traces(id)).toMatchObject([{ booking: { decided_by: person.id }, audits: 1 }]);
+      // The audit log is for owners.
+      expect(await reach(staff, readAudit, [id])).toBe(0);
+      expect(await reach(owner, readAudit, [id])).toBe(1);
+      await db.admin("delete from public.bookings where id = $1", [id]);
+    }
+    await expectHiddenColumns(person);
+  }
   for (const person of [staff, owner]) {
     expect(await readsOf(person)).toEqual(inEach(1));
     expect(await reach(person, "select id from public.profiles")).toBeGreaterThanOrEqual(3);
@@ -140,6 +210,8 @@ async function expectNoRights() {
     ]);
     expect(await writesOf(person)).toEqual([0, 0, 0, 0, 0, refused, 0]);
     expect(await reach(person, changeRole, [customer.id])).toBe(refused);
+    await expectNoDecisions(person);
+    await db.admin("delete from public.bookings where id <> $1", [ownBooking]);
   }
   expect(await roleOf(customer)).toBe("customer");
 }
@@ -152,6 +224,7 @@ async function expectCustomerRights() {
   expect(await reach(customer, "select * from public.profiles")).toBe(1);
   expect(await reach(customer, "update public.profiles set full_name = 'Lina'")).toBe(1);
   expect(await reach(customer, changeRole, [customer.id])).toBe(refused);
+  await expectNoDecisions(customer);
 }
 
 const everybody = () => [customer, staff, owner];
