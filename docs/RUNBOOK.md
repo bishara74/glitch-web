@@ -38,11 +38,15 @@ Keep this order. It makes sure that nobody can sign up before addresses are conf
 
 Keep **Confirm email** on. The Google callback uses the confirmed address to identify owners on `OWNER_EMAILS`.
 
+Keep **Secure email change** on. Keep **Allow manual linking** off: staff rights depend on it.
+
 **Email codes**
 
 1. Configure custom SMTP with a verified sending domain. Supabase's default SMTP service sends only to project team addresses. Use the provider dashboard or the deployment secret store for credentials. [Supabase custom SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)
-2. In **Sign In / Providers**, enable **Email** and set OTP length to six digits and expiry to at most 600 seconds. Keep **Confirm email** on. In **Email Templates**, put `{{ .Token }}` in the **Magic link or OTP** and **Confirm sign up** templates so returning and new customers both receive a code. Remove sign-in links from both templates. [Supabase passwordless email setup](https://supabase.com/docs/guides/auth/auth-email-passwordless)
-3. In a staging environment, verify that the same confirmed address returns one account in either Google/email order, and that a password set before address confirmation cannot sign in after confirmed ownership is established. Confirm that the hosted project's authorization requires Google for staff data, including after a role change. [Supabase identity linking](https://supabase.com/docs/guides/auth/identities)
+2. Confirm that migration `0011_staff_google_only.sql` is applied before you enable email codes.
+3. In **Sign In / Providers**, enable **Email** and set OTP length to six digits and expiry to at most 600 seconds. Keep **Confirm email** on. In **Email Templates**, put `{{ .Token }}` in the **Magic link or OTP** and **Confirm sign up** templates so returning and new customers both receive a code. Remove sign-in links from both templates. [Supabase passwordless email setup](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+4. In a staging environment, verify that the same confirmed address returns one account in either Google/email order, and that a password set before address confirmation cannot sign in after confirmed ownership is established. [Supabase identity linking](https://supabase.com/docs/guides/auth/identities)
+5. Then sign in to a test staff account with its own Google account and check that the staff pages open, and still open after more than an hour. Sign in to the same account with an email code and check that no staff page or staff data opens. Keep Google the only OAuth provider, and keep **Allow manual linking** off: staff rights depend on both.
 
 **WhatsApp codes**
 
@@ -82,6 +86,10 @@ If the site is already open, ask for help before you delete: the account may hol
 5. In the project's settings, open **Deployment Protection**. Keep **Vercel Authentication** on, with **Standard Protection**. Every old deployment keeps its own address and its old `OWNER_EMAILS`. This setting closes those addresses to strangers.
 
 **Last, sign in once on the site with a real Google account.** Our tests use a stand-in for Google, so this is the only check of that part.
+
+## Give someone the staff or owner role
+
+**Before you give someone the staff or owner role:** the account must have an email address, and the person must have signed in once with their own Google account at that same address. In Supabase, under **Authentication**, then **Users**, check that the account shows Google. If a staff member loses access, check their Google identities: each one must have the account's address. One with another address removes staff rights until it is deleted. Find out how it got there before you delete it.
 
 ## Take the owner role from someone
 
