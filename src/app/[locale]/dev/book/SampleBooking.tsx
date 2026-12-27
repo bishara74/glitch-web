@@ -1,5 +1,6 @@
 "use client";
 
+import type { FindRequestResult } from "@/features/booking/createBookingTypes";
 import { useLocale } from "next-intl";
 import type { ComponentProps } from "react";
 import { BookView } from "@/features/booking/BookView";
@@ -22,7 +23,7 @@ type SampleBookingProps = Omit<
 /** Nothing is held here, so there is nothing to let go. */
 const release = async () => {};
 /** An earlier request of this tab, sent signed in. */
-const signedOut = { status: "unavailable" as const, signIn: true };
+const signedOut: FindRequestResult = { status: "unavailable", signIn: true };
 
 export function SampleBooking({ answer, named, ...view }: SampleBookingProps) {
   const router = useRouter();

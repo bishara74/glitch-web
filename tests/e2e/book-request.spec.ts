@@ -130,7 +130,7 @@ for (const [locale, messages] of [
 
     for (const [answer, line] of [
       ["found", messages.requestPage.earlier],
-      ["unavailable", messages.details.refused.checking],
+      ["unavailable", messages.details.refused.checking_signed_in],
     ] as const) {
       test(`${answer}: says so, at 320px and 200% text`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: "reduce" });

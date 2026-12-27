@@ -264,7 +264,7 @@ describe("the hold", () => {
       choice: { ...choice, stationIds: ["pc-01"] },
     });
     const { actions } = open();
-    const signedOut = { status: "unavailable" as const, signIn: true };
+    const signedOut = { status: "unavailable" as const, signIn: true as const };
     actions.find.mockResolvedValue(signedOut);
     fill();
     await confirm();

@@ -1,5 +1,6 @@
 "use client";
 
+import type { FindRequestResult } from "@/features/booking/createBookingTypes";
 import { useLocale } from "next-intl";
 import { type DetailsActions, type DetailsFormProps } from "@/features/booking/DetailsForm";
 import { DetailsScreen } from "@/features/booking/DetailsScreen";
@@ -13,7 +14,7 @@ type SampleDetailsProps = Omit<DetailsFormProps, "actions" | "onSent" | "onBack"
 };
 
 const nothing = () => new Promise<never>(() => {});
-const found = { status: "unavailable" as const, signIn: true };
+const found: FindRequestResult = { status: "unavailable", signIn: true };
 
 /** The details screen with no database: the address says what the server answers. */
 export function SampleDetails({ options, query, ...props }: SampleDetailsProps) {

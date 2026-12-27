@@ -71,11 +71,11 @@ export function useBookingRequest(options: Options) {
   }
 
   /** What became of an unanswered request for something else. */
-  async function settle(key: string) {
+  async function settle(key: string): Promise<FindRequestResult> {
     try {
       return await find(key);
     } catch {
-      return { status: "unavailable" } as const;
+      return { status: "unavailable" };
     }
   }
 
@@ -88,7 +88,7 @@ export function useBookingRequest(options: Options) {
       // The first call can still be on its way in, before the server knows of its key.
       const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
       if (earlier.status === "unavailable" || isTooSoon) {
-        const signIn = "signIn" in earlier && earlier.signIn === true;
+        const signIn = earlier.status === "unavailable" ? earlier.signIn : undefined;
         return { ok: false, reason: "checking", stations: [], ...(signIn && { signIn }) };
       }
       keep(null);

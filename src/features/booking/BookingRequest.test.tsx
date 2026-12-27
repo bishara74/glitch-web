@@ -192,7 +192,7 @@ describe("what Book is told", () => {
       at: Date.now(),
       choice: { stationIds: ["pc-01"], startsAt: "a", endsAt: "b", controllers: null },
     });
-    const signedOut = { status: "unavailable" as const, signIn: true };
+    const signedOut = { status: "unavailable" as const, signIn: true as const };
     const asked = vi.fn();
     document.addEventListener(openSignInEvent, asked);
     open(answers("unavailable"), { find: async () => signedOut });
