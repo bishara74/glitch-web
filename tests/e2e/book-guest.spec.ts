@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
+import { continueWithPick } from "./helpers/booking";
 import { createTestUser, deleteTestUser, queryStack, signIn, siteAddress } from "./helpers/sign-in";
 
 /* Booking without signing in, against the local stack: from Book to staff's answer. */
@@ -33,13 +34,7 @@ const tomorrow = () =>
 /** From the map to the request's page, as somebody with no account. Returns its address. */
 async function ask(page: Page, label: string, name: string): Promise<string> {
   const map = `/en/book?d=pc&t=regular&s=${label}&day=${tomorrow()}&at=17:00&len=60`;
-  const onward = page.getByRole("button", { name: en.book.continue, exact: true });
-  // For 3 seconds the page may share a map read from before this station was linked, and drop it.
-  await expect(async () => {
-    await page.goto(map);
-    await expect(onward).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 45_000 });
-  await onward.click();
+  await continueWithPick(page, map);
   await page.getByRole("button", { name: en.details.bookStation, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.title, { timeout: 20_000 });
   await page.getByLabel(t.name).fill(name);

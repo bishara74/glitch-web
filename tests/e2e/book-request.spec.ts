@@ -5,6 +5,7 @@ import ar from "../../messages/ar.json";
 import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
+import { continueWithPick } from "./helpers/booking";
 import { createTestUser, deleteTestUser, queryStack, signIn, siteAddress } from "./helpers/sign-in";
 import { doubleText, lostText } from "./helpers/text";
 
@@ -312,8 +313,7 @@ test.describe("from Book to the staff's answer", supabase, () => {
 
         const map = `/en/book?d=pc&t=regular&s=${seat.label}&day=${tomorrow()}&at=17:00&len=60`;
         await signIn(page, customer, map);
-        await page.goto(map);
-        await page.getByRole("button", { name: en.book.continue, exact: true }).click();
+        await continueWithPick(page, map);
         await page.getByRole("button", { name: en.details.bookStation, exact: true }).click();
         await expect(page).toHaveURL(/\/en\/book\/done\/[0-9a-f-]{36}$/, { timeout: 20_000 });
         const title = page.getByRole("heading", { level: 1 });
