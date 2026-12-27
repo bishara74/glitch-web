@@ -315,7 +315,7 @@
     "no": "No, different",
     "noFor": "No, different: {name}'s request",
     "clash": "Somebody else's booking is on one of the seats then, so this one can't be confirmed.",
-    "refuseTitle": "Refuse {name}'s request?",
+    "refuseTitle": "Refuse <name></name>'s request?",
     "customerSees": "The customer sees the reason you choose.",
     "why": "Why are you refusing?",
     "reasons": {

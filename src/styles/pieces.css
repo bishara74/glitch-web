@@ -231,3 +231,8 @@
     }
   }
 }
+
+/* A bar stuck to the foot of the booking requests must not hide the control that has the focus. */
+html:has(.request-bars p) {
+  scroll-padding-block-end: 9rem;
+}

@@ -30,7 +30,7 @@ export const isFinal = (result: DecisionResult | undefined) =>
 export const isProblem = (result: DecisionResult) =>
   !["confirmed", "sending", "refused", "in_ggleap", "noted"].includes(result);
 
-/** Every card on screen, including those that stopped waiting. The one that runs out first leads. */
+/** The one that runs out first leads. */
 export function inOrder(cards: Iterable<BookingRequest>): BookingRequest[] {
   return [...cards].sort(
     (a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || a.id.localeCompare(b.id),

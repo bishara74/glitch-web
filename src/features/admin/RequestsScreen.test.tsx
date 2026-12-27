@@ -363,3 +363,135 @@ describe("refreshing", () => {
     expect(screen.getByText(/What you see may be old/)).toBeVisible();
   });
 });
+
+const decided = (name: string, outcome: DecidedRequest["outcome"]): DecidedRequest => ({
+  id: name,
+  code: `C-${name}`,
+  customerName: name,
+  stationLabels: ["07"],
+  startsAt: at(300),
+  endsAt: at(420),
+  outcome,
+  refusalReason: null,
+  decidedBy: "Sara",
+  inGgleap: false,
+  decidedAt: at(1),
+});
+
+describe("newer truth", () => {
+  it.each([
+    ["sending", "failed", "ggLeap refused it"],
+    ["noted", "confirmed", "Confirmed"],
+    ["unavailable", "confirmed", "Confirmed"],
+  ] as const)("replaces %s once the request turns out %s", async (result, outcome, words) => {
+    const answer = answers(result);
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    await press("Confirm Lina's request");
+    const after = { ...data([], 15), recent: [decided("Lina", outcome)] };
+    rerender(tree(after, answer));
+    expect(card("Lina")).not.toHaveTextContent(messages.requestsPage.results[result]);
+    expect(card("Lina")).toHaveTextContent(words);
+    // Also when the page then can't be read, or the outcome drops out of the list.
+    rerender(tree(null, answer));
+    expect(card("Lina")).toHaveTextContent(words);
+    rerender(tree(data([], 30), answer));
+    expect(card("Lina")).toHaveTextContent(words);
+  });
+
+  it("gives the buttons back to an answered request that waits again", async () => {
+    const answer = answers("already_decided");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    await press("Confirm Lina's request");
+    rerender(tree(data([request("Lina", 20)], 15), answer));
+    expect(screen.getByRole("button", { name: "Confirm Lina's request" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Waiting for an answer 1" })).toBeVisible();
+    expect(card("Lina")).not.toHaveTextContent("Somebody answered");
+  });
+});
+
+describe("nothing moves under a thumb", () => {
+  const amber = () =>
+    screen.getAllByRole("button").filter((button) => button.className.includes("bg-amber"));
+  const names = () =>
+    screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+
+  it("keeps a card's height when it is answered", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.querySelector("a") ? 422 : 208;
+    });
+    render(tree(data([request("Lina", 20)]), answers("confirmed")));
+    await press("Confirm Lina's request");
+    expect(card("Lina").style.minHeight).toBe("422px");
+  });
+
+  it("puts every bar that can appear later after the list", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(tree({ ...data([request("Lina", 20)]), liveAt: null }, answers("confirmed")));
+    for (const words of [/You're offline\. You can look/, "Information from ggLeap is old."]) {
+      const bar = screen.getByText(words);
+      expect(card("Lina").compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+        0,
+      );
+    }
+  });
+
+  it("keeps the order the cards were first seen in, and moves only the amber", () => {
+    const [lina, rami] = [request("Lina", 10), request("Rami", 20)];
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([lina, rami]), answer));
+    const later = { ...lina, expiresAt: at(30) };
+    rerender(tree(data([request("Sami", 5), rami, later], 15), answer));
+    expect(names()).toEqual(["Lina", "Rami", "Sami"]);
+    expect(amber()).toHaveLength(1);
+    expect(card("Sami")).toContainElement(amber()[0] ?? null);
+  });
+
+  it("keeps Refuse in its place on a clash, and ignores a press for a moment", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    const refuse = screen.getByRole("button", { name: "Refuse Lina's request" });
+    rerender(tree(data([request("Lina", 20, { clash: true })], 15), answer));
+    expect(screen.getByRole("button", { name: "Refuse Lina's request" })).toBe(refuse);
+    expect(screen.queryByRole("button", { name: "Confirm Lina's request" })).toBeNull();
+    expect(refuse).not.toHaveAttribute("aria-disabled");
+    await press("Refuse Lina's request");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await pass(700);
+    await press("Refuse Lina's request");
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  it("ignores Yes for a moment when it took the place of Confirm", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    rerender(tree(data([request("Lina", 20, { lookalike: "gg-1" })], 15), answer));
+    await press("Yes, same: Lina's request");
+    expect(answer).not.toHaveBeenCalled();
+    await pass(700);
+    await press("Yes, same: Lina's request");
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("after the phone slept", () => {
+  it("counts the time the phone's own clock saw pass", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance", "Date"] });
+    render(tree(data([request("Lina", 20)]), answers("confirmed")));
+    // Only the wall clock went on.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(screen.getByText("10:00")).toBeVisible();
+  });
+});
+
+describe("the dialog's title", () => {
+  it("keeps the name apart from the sentence, without its direction marks", async () => {
+    render(tree(data([request("\u202eLina", 20)]), answers("refused")));
+    await press(/Refuse .* request/);
+    const title = within(screen.getByRole("dialog")).getByRole("heading");
+    expect(title.querySelector("bdi")?.textContent).toBe("Lina");
+  });
+});

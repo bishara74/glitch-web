@@ -37,6 +37,8 @@ for (const [locale, messages] of [
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
         expect(await smallTargets(page)).toEqual([]);
+        // The bars stick over the list, which scrolls under them: measure with them in the flow.
+        await page.addStyleTag({ content: ".request-bars { position: static }" });
         expect(await lostText(page, "main")).toEqual([]);
         await doubleText(page);
         expect(await lostText(page, "main")).toEqual([]);
@@ -53,7 +55,7 @@ for (const [locale, messages] of [
       const opener = page.getByRole("button", { name: words.refuseFor.replace("{name}", name) });
       await opener.click();
       const dialog = page.getByRole("dialog", {
-        name: words.refuseTitle.replace("{name}", name),
+        name: words.refuseTitle.replace("<name></name>", name),
       });
       await expect(dialog).toContainText(words.customerSees);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

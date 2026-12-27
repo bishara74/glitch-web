@@ -10,7 +10,11 @@ export function useServerNow(asOf: string): Date {
   const [clock, setClock] = useState({ asOf, elapsedMs: 0 });
   useEffect(() => {
     const start = performance.now();
-    const tick = () => setClock({ asOf, elapsedMs: performance.now() - start });
+    const wallStart = Date.now();
+    // performance.now can stand still while the phone sleeps; the phone's clock does not. Its
+    // reading may be wrong, but the time it counts between two looks is not.
+    const tick = () =>
+      setClock({ asOf, elapsedMs: Math.max(performance.now() - start, Date.now() - wallStart) });
     const timer = window.setInterval(tick, 1000);
     document.addEventListener("visibilitychange", tick);
     return () => {

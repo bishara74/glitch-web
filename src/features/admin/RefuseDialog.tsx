@@ -10,6 +10,8 @@ import type { BookingRequest } from "./requests";
 import { useWhen } from "./useWhen";
 
 /** Not the shared Dialog: the reasons are choices, not part of what is read out as its description. */
+const directionMarks = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 export function RefuseDialog({
   request,
   now,
@@ -42,7 +44,10 @@ export function RefuseDialog({
       <CutCard className="grid gap-4 text-ink">
         <div>
           <h2 id={`${id}-title`} className="type-sheet-title text-balance break-words">
-            {t("refuseTitle", { name: request.customerName })}
+            {t.rich("refuseTitle", {
+              // The name must not reorder the sentence around it.
+              name: () => <bdi>{request.customerName.replace(directionMarks, "")}</bdi>,
+            })}
           </h2>
           <div id={`${id}-body`} className="type-body mt-1 text-ink-muted">
             <p>
