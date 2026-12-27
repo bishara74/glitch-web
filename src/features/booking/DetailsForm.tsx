@@ -69,9 +69,7 @@ export function DetailsForm(props: DetailsFormProps) {
         name: values.name,
         phone: values.phone,
         whatsapp: values.whatsapp,
-        login: start.needsLogin
-          ? { username: values.username, password: values.password }
-          : null,
+        login: start.needsLogin ? { username: values.username, password: values.password } : null,
         locale,
       });
       if (!result.ok && result.reason === "invalid_details") form.refuse(result.fields);

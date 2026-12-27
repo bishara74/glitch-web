@@ -3,6 +3,7 @@
 import { useLocale } from "next-intl";
 import type { ComponentProps } from "react";
 import { BookView } from "@/features/booking/BookView";
+import { useOwnHold } from "@/features/booking/useOwnHold";
 import type { CreateBookingResult } from "@/features/booking/createBookingTypes";
 import { getPathname, useRouter } from "@/i18n/navigation";
 
@@ -18,12 +19,17 @@ type SampleBookingProps = Omit<
   named: string[];
 };
 
+/** Nothing is held here, so there is nothing to let go. */
+const release = async () => {};
+
 export function SampleBooking({ answer, named, ...view }: SampleBookingProps) {
   const router = useRouter();
   const locale = useLocale();
+  const own = useOwnHold(view.snapshot, release);
   return (
     <BookView
       {...view}
+      {...own}
       book={async () =>
         answer === "sent" || answer === "found"
           ? { ok: true, id: "sample" }

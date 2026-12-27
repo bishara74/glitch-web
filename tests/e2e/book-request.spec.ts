@@ -19,6 +19,8 @@ const states = {
   checking: "waitingTitle",
   confirmed: "confirmedTitle",
   racing: "confirmedTitle",
+  preparing: "confirmedTitle",
+  atcounter: "confirmedTitle",
   refused: "refusedTitle",
   expired: "expiredTitle",
   failed: "failedTitle",

@@ -431,7 +431,7 @@
     "liveOld": "Information from ggLeap is old.",
     "liveOldDo": "Check ggLeap itself before you confirm.",
     "whatsapp": "Send on WhatsApp",
-    "whatsappFor": "Send {name} the message on WhatsApp",
+    "whatsappFor": "Send on WhatsApp to {name}",
     "noWhatsapp": "This customer asked for no WhatsApp messages.",
     "pausedUntil": "This account is paused until {when}.",
     "loginTaken": "The PC username is taken. Make the PC login at the counter.",

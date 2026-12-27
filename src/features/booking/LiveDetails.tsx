@@ -6,7 +6,12 @@ import { bookWithDetails, closeDetails, findRequest, openDetails } from "./actio
 import type { DetailsFormProps } from "./DetailsForm";
 import { DetailsScreen } from "./DetailsScreen";
 
-const actions = { open: openDetails, close: closeDetails, book: bookWithDetails, find: findRequest };
+const actions = {
+  open: openDetails,
+  close: closeDetails,
+  book: bookWithDetails,
+  find: findRequest,
+};
 
 type LiveDetailsProps = Omit<DetailsFormProps, "actions" | "onSent" | "onBack"> & {
   /** The booking page's query, for the way back. */

@@ -62,8 +62,7 @@ export function SignInBlock(props: SignInBlockProps) {
     <section aria-labelledby="sign-in-title" className="grid gap-2.5">
       <div>
         <h2 id="sign-in-title" className="type-text-strong">
-          {t("signInTitle")}{" "}
-          <span className="font-normal text-ink-muted">{t("optional")}</span>
+          {t("signInTitle")} <span className="font-normal text-ink-muted">{t("optional")}</span>
         </h2>
         <p className="type-note text-ink-muted">
           {t(whatsappEnabled ? "signInLeadWhatsapp" : "signInLeadEmail")}

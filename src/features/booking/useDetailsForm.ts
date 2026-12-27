@@ -5,7 +5,13 @@ import { checkDetails } from "./detailsRules";
 import type { DetailsField, DetailsStart } from "./detailsTypes";
 import { keepDraft, readDraft } from "./draft";
 
-type Values = { name: string; phone: string; username: string; password: string; whatsapp: boolean };
+type Values = {
+  name: string;
+  phone: string;
+  username: string;
+  password: string;
+  whatsapp: boolean;
+};
 
 /** What the customer types, kept in the tab, and what is wrong with it. */
 export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
