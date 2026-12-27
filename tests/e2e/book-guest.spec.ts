@@ -32,8 +32,14 @@ const tomorrow = () =>
 
 /** From the map to the request's page, as somebody with no account. Returns its address. */
 async function ask(page: Page, label: string, name: string): Promise<string> {
-  await page.goto(`/en/book?d=pc&t=regular&s=${label}&day=${tomorrow()}&at=17:00&len=60`);
-  await page.getByRole("button", { name: en.book.continue, exact: true }).click();
+  const map = `/en/book?d=pc&t=regular&s=${label}&day=${tomorrow()}&at=17:00&len=60`;
+  const onward = page.getByRole("button", { name: en.book.continue, exact: true });
+  // For 3 seconds the page may share a map read from before this station was linked, and drop it.
+  await expect(async () => {
+    await page.goto(map);
+    await expect(onward).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
+  await onward.click();
   await page.getByRole("button", { name: en.details.bookStation, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.title, { timeout: 20_000 });
   await page.getByLabel(t.name).fill(name);

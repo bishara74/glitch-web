@@ -77,13 +77,14 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
       const live = { name: "live", ok: true, ms, calls: expect.any(Number) as unknown };
       const holds = { name: "holds", ok: true, ms, calls: 0 };
       const outbox = { name: "outbox", ok: true, ms, calls: 0 };
+      const logins = { name: "logins", ok: true, ms, calls: 0 };
       const answer = JSON.parse(content) as { status: string; jobs: { name: string }[] };
       expect(answer.status).toBe("done");
       // The bookings are due at every second tick.
       const others = answer.jobs.filter(({ name }) => name !== "bookings");
-      expect(others).toEqual([clock, live, holds, outbox]);
+      expect(others).toEqual([clock, live, holds, outbox, logins]);
       expect(answer.jobs.filter(({ name }) => name === "bookings")).toEqual(
-        answer.jobs.length > 4
+        answer.jobs.length > 5
           ? [{ name: "bookings", ok: true, ms, calls: expect.any(Number) as unknown }]
           : [],
       );
