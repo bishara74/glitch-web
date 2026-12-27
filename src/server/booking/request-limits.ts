@@ -6,8 +6,8 @@ import { adminClient } from "@/server/db/admin";
 
 const WINDOW = "10 minutes";
 const PER_CUSTOMER = 5;
-/** Higher, because everybody in the center has the same address. */
-const PER_ADDRESS = 20;
+/** Higher, because everybody in the center has the same address, and so do many phones. */
+const PER_ADDRESS = 60;
 /**
  * How often the details screen may ask for a hold. More than a request, because looking around and
  * coming back is normal, and `max_guests_per_address` limits what can be held.

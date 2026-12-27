@@ -14,7 +14,10 @@ alter table public.settings
   -- Browsers without an account that may hold seats or have a request waiting, for each address. Many
   -- customers share one: the center's Wi-Fi, and mobile networks.
   add column max_guests_per_address integer not null default 12
-    check (max_guests_per_address between 1 and 1000);
+    check (max_guests_per_address between 1 and 1000),
+  -- And the seats they hold or wait for there, together.
+  add column max_guest_seats_per_address integer not null default 24
+    check (max_guest_seats_per_address between 1 and 1000);
 
 -- ---------------------------------------------------------------------------
 -- profiles
@@ -212,30 +215,44 @@ begin
 end;
 $$;
 
--- Whether no more guests fit on this address. A browser with a place keeps it, also on another
--- address. The caller holds the lock of the address.
-create function private.address_is_full(p_browser text, p_address text, p_at timestamptz)
+-- Whether this choice of `p_seats` seats does not fit on this address any more: too many guests, or
+-- too many seats of guests. A browser with a place keeps it, also on another address, for as many
+-- seats as it holds. Of its own only the new choice counts. The caller holds the address's lock.
+create function private.address_is_full(
+  p_browser text, p_address text, p_seats integer, p_at timestamptz
+)
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
   with places as (
-    select h.browser, h.address from private.hold_senders h
+    select h.browser, h.address, held.seats
+    from private.hold_senders h
+    cross join lateral (
+      select count(*) as seats from public.station_occupancy o
+      where o.hold_key = h.hold_key and o.expires_at > p_at
+    ) held
     where h.address is not null and (h.address = p_address or h.browser = p_browser)
-      and exists (
-        select from public.station_occupancy o
-        where o.hold_key = h.hold_key and o.expires_at > p_at
-      )
-    union
-    select s.browser, s.address from private.booking_senders s
+      and held.seats > 0
+    union all
+    select s.browser, s.address, cardinality(b.station_ids) from private.booking_senders s
     join public.bookings b on b.id = s.booking_id
     where s.guest and (s.address = p_address or s.browser = p_browser)
       and b.status = 'requested' and b.request_expires_at > p_at
+  ),
+  now_there as (
+    select
+      coalesce(sum(p.seats) filter (where p.browser = p_browser), 0) as own_seats,
+      count(distinct p.browser)
+        filter (where p.browser <> p_browser and p.address = p_address) as other_guests,
+      coalesce(sum(p.seats)
+        filter (where p.browser <> p_browser and p.address = p_address), 0) as other_seats
+    from places p
   )
-  select not exists (select from places p where p.browser = p_browser)
-    and (select count(distinct p.browser) from places p where p.address = p_address)
-        >= (select s.max_guests_per_address from public.settings s);
+  select (n.own_seats = 0 and n.other_guests >= s.max_guests_per_address)
+      or (n.own_seats < p_seats and n.other_seats + p_seats > s.max_guest_seats_per_address)
+  from now_there n, public.settings s;
 $$;
 
 -- Everything of one customer takes turns, or two at the same moment would both be the last allowed.
@@ -309,7 +326,7 @@ begin
   refused := private.customer_refusal(p_profile_id, p_browser, now_at);
   if refused is not null then return refused; end if;
   if p_profile_id is null and p_address is not null
-     and private.address_is_full(p_browser, p_address, now_at) then
+     and private.address_is_full(p_browser, p_address, cardinality(ids), now_at) then
     return private.refusal('address_full');
   end if;
 
@@ -501,7 +518,7 @@ begin
   refused := private.customer_refusal(p_profile_id, p_browser, now_at);
   if refused is not null then return refused; end if;
   if p_profile_id is null and p_address is not null
-     and private.address_is_full(p_browser, p_address, now_at) then
+     and private.address_is_full(p_browser, p_address, cardinality(ids), now_at) then
     return private.refusal('address_full');
   end if;
 

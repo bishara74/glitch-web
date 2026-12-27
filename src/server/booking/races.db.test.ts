@@ -289,6 +289,18 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
     expect(reasons(answers)).toEqual(["address_full", "booked"]);
   });
 
+  it("eight guests on one address ask for four seats each: six get them, 24 in all", async () => {
+    const answers = await book(
+      Array.from({ length: 8 }, (_, n) => ({
+        address: "wifi",
+        stations: [1, 2, 3, 4].map((seat) => pc(n * 4 + seat)),
+      })),
+    );
+    expect(winners(answers)).toHaveLength(6);
+    expect(reasons(answers)).toEqual(["address_full", "booked"]);
+    expect(await counted("station_occupancy")).toBe(24);
+  });
+
   it("holds and requests of new browsers on one address share the 12 places", async () => {
     const statements = asksOf(() => ({ address: "wifi" })).map((ask, n) =>
       n % 2 ? bookCall(ask) : holdCall(randomUUID(), ask.stations, "wifi"),

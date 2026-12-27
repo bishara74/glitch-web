@@ -554,8 +554,8 @@ describe("the limits", () => {
     expect(rows).toEqual([{ seconds: 600 }]);
   });
 
-  it("let one address try twenty times, and another go on", async () => {
-    for (let person = 0; person < 4; person++) {
+  it("let one address try sixty times, and another go on", async () => {
+    for (let person = 0; person < 12; person++) {
       await signedIn();
       for (let n = 0; n < 5; n++) await createBooking(tooLong());
       // Refused for the customer, so the address does not pay for it.
@@ -565,7 +565,7 @@ describe("the limits", () => {
     expect(await createBooking(choice())).toEqual(refused("too_many_requests"));
     visitor.headers = new Headers({ "x-vercel-forwarded-for": "198.51.100.8" });
     expect(await createBooking(choice())).toMatchObject({ ok: true });
-  }, 20_000);
+  }, 40_000);
 
   it("keep neither the address nor the account readable", async () => {
     const lina = await signedIn();
@@ -712,7 +712,9 @@ describe("how it stands", () => {
       }
     }
     jar.clear();
-    expect(await customerRequest(id)).toEqual({ status: "not_found" });
+    for (const each of [id, randomUUID(), "1", ""]) {
+      expect(await customerRequest(each)).toEqual({ status: "signed_out" });
+    }
   });
 
   it("says so when the database can't be asked", async () => {

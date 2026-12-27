@@ -564,7 +564,7 @@ describe("many people on one address", () => {
 
   it("requests are still counted for each browser and each address", async () => {
     const tooLong = () => details({ endsAt: new Date(start.getTime() + 23 * hour).toISOString() });
-    for (let person = 0; person < 4; person++) {
+    for (let person = 0; person < 12; person++) {
       goTo(visitor(wifi));
       for (let n = 0; n < 5; n++) {
         expect(await bookWithDetails(tooLong())).toEqual(refused("length_not_allowed"));
@@ -575,11 +575,73 @@ describe("many people on one address", () => {
     goTo(visitor(wifi));
     expect(await bookWithDetails(details())).toEqual(refused("too_many_requests"));
     expect(await openDetails(choice())).toMatchObject({ ok: true });
+  }, 40_000);
+});
+
+describe("the seats of guests on one address", () => {
+  const wifi = "203.0.113.5";
+  const full = refused("address_full");
+  const some = (from: number, count: number) =>
+    Array.from({ length: count }, (_, n) => seats(from + n)).flat();
+
+  it("twelve guests with two seats each fit, and book them", async () => {
+    const people = Array.from({ length: 12 }, () => visitor(wifi));
+    for (const [n, each] of people.entries()) {
+      goTo(each);
+      expect(await openDetails(choice(some(n * 2 + 1, 2)))).toMatchObject({ ok: true });
+    }
+    for (const [n, each] of people.entries()) {
+      goTo(each);
+      await sent({ stationIds: some(n * 2 + 1, 2) });
+    }
   }, 30_000);
+
+  it("three with ten seats don't; a hold that changes counts only its new choice", async () => {
+    const [one, two, three] = [visitor(wifi), visitor(wifi), visitor(wifi)];
+    goTo(one);
+    expect(await openDetails(choice(some(1, 10)))).toMatchObject({ ok: true });
+    goTo(two);
+    expect(await openDetails(choice(some(11, 10)))).toMatchObject({ ok: true });
+    goTo(three);
+    expect(await openDetails(choice(some(21, 10)))).toEqual(full);
+    expect(await bookWithDetails(details({ stationIds: some(21, 5) }))).toEqual(full);
+    expect(await openDetails(choice(some(21, 4)))).toMatchObject({ ok: true });
+    expect(await openDetails(choice(some(21, 5)))).toEqual(full);
+    goTo(two);
+    expect(await openDetails(choice(some(25, 10)))).toMatchObject({ ok: true });
+    await sent({ stationIds: some(25, 10) });
+
+    // An account is not stopped, and takes none of the seats.
+    signIn(await customer(), three);
+    goTo(three);
+    expect(await openDetails(choice(some(11, 10)))).toMatchObject({ ok: true });
+  });
+
+  it("are free again after leaving, after the time, and after staff's answer", async () => {
+    await db.admin("update public.settings set max_guest_seats_per_address = 4");
+    const [one, two] = [visitor(wifi), visitor(wifi)];
+    const open = (who: Visitor, from: number, count: number) => {
+      goTo(who);
+      return openDetails(choice(some(from, count)));
+    };
+    expect(await open(one, 1, 4)).toMatchObject({ ok: true });
+    expect(await open(two, 5, 1)).toEqual(full);
+    goTo(one);
+    await closeDetails();
+    expect(await open(two, 5, 4)).toMatchObject({ ok: true });
+    expect(await open(one, 1, 1)).toEqual(full);
+    await db.admin("update public.station_occupancy set expires_at = now()");
+    expect(await open(one, 1, 4)).toMatchObject({ ok: true });
+    const id = await sent({ stationIds: some(1, 4) });
+    expect(await open(two, 5, 1)).toEqual(full);
+    await decide(await staff(), id, "refuse");
+    expect(await open(two, 5, 4)).toMatchObject({ ok: true });
+  });
 });
 
 describe("the page of a request", () => {
   const notFound = { status: "not_found" };
+  const signedOut = { status: "signed_out" };
 
   it("of a guest opens in that browser only, signed in or not", async () => {
     const lina = visitor();
@@ -588,9 +650,12 @@ describe("the page of a request", () => {
     expect(await customerRequest(id)).toMatchObject({ status: "ready", request: { login: null } });
 
     goTo(visitor());
-    expect(await customerRequest(id)).toEqual(notFound);
-    await openDetails(choice(seats(2)));
-    expect(await customerRequest(id)).toEqual(notFound);
+    for (const secret of ["none", "of its own"]) {
+      if (secret !== "none") await openDetails(choice(seats(2)));
+      for (const each of [id, randomUUID(), "1", ""]) {
+        expect(await customerRequest(each)).toEqual(signedOut);
+      }
+    }
     for (const role of ["customer", "staff", "owner"] as const) {
       const other = visitor();
       signIn((await db.createPerson(role)).id, other);
@@ -615,11 +680,11 @@ describe("the page of a request", () => {
     expect(await customerRequest(request)).toMatchObject({ status: "ready" });
     goTo(who);
     who.jar.delete(sessionCookieName);
-    expect(await customerRequest(request)).toEqual(notFound);
+    expect(await customerRequest(request)).toEqual(signedOut);
     // Nor when the account is gone and the booking belongs to nobody any more.
     await db.admin("delete from auth.users where id = $1", [id]);
     expect(await booking(request)).toMatchObject({ profile_id: null });
-    expect(await customerRequest(request)).toEqual(notFound);
+    expect(await customerRequest(request)).toEqual(signedOut);
   });
 
   it("tells about the login only after the yes, in words for the customer", async () => {

@@ -596,6 +596,7 @@ export type Database = {
           low_balance_threshold_ils: number;
           max_active_bookings: number;
           max_booking_minutes: number;
+          max_guest_seats_per_address: number;
           max_guests_per_address: number;
           max_stations_per_booking: number;
           min_booking_minutes: number;
@@ -631,6 +632,7 @@ export type Database = {
           low_balance_threshold_ils?: number;
           max_active_bookings?: number;
           max_booking_minutes?: number;
+          max_guest_seats_per_address?: number;
           max_guests_per_address?: number;
           max_stations_per_booking?: number;
           min_booking_minutes?: number;
@@ -665,6 +667,7 @@ export type Database = {
           low_balance_threshold_ils?: number;
           max_active_bookings?: number;
           max_booking_minutes?: number;
+          max_guest_seats_per_address?: number;
           max_guests_per_address?: number;
           max_stations_per_booking?: number;
           min_booking_minutes?: number;

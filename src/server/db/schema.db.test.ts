@@ -225,6 +225,7 @@ describe("the seed", () => {
       max_stations_per_booking: 10,
       max_active_bookings: 2,
       max_guests_per_address: 12,
+      max_guest_seats_per_address: 24,
       walkin_buffer_minutes: 60,
       strikes_enabled: false,
       strike_limit: 3,

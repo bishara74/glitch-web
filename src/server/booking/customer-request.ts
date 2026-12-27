@@ -43,7 +43,7 @@ export type CustomerRequestAnswer =
   | { status: "ready"; request: CustomerRequest }
   /** No such booking, or somebody else's: the caller can't tell which. */
   | { status: "not_found" }
-  /** No longer said. Kept until the pages stop asking for it. */
+  /** Nobody is signed in, and this browser did not send it. Says nothing about the id. */
   | { status: "signed_out" }
   | { status: "unavailable" };
 
@@ -121,18 +121,20 @@ async function read(
 
 /**
  * How a request stands, for the account it was made with, or the browser that made it without one. It
- * never throws. Nobody else learns that there is one, so without a session this is `not_found` too.
+ * never throws. Nobody else learns that there is one, so whoever is not signed in gets
+ * `signed_out` for every other id, also for one that does not exist or is no id at all.
  */
 export async function customerRequest(id: string): Promise<CustomerRequestAnswer> {
   // A page being prerendered stops here: this is never part of the build.
   await connection();
   try {
-    const bookingId = z.uuid().safeParse(id);
-    if (!bookingId.success) return { status: "not_found" };
     const [user, browser] = await Promise.all([currentUser(), thisBrowser()]);
+    const nothing = { status: user ? "not_found" : "signed_out" } as const;
+    const bookingId = z.uuid().safeParse(id);
+    if (!bookingId.success) return nothing;
     const viewer = { userId: user?.id ?? null, browser: browser?.mark ?? null };
     const request = await withDeadline(5000, (signal) => read(bookingId.data, viewer, signal));
-    return request ? { status: "ready", request } : { status: "not_found" };
+    return request ? { status: "ready", request } : nothing;
   } catch (error) {
     // Never the message: Postgres can repeat a name or a phone in it.
     console.error("Request not read:", error instanceof Error ? error.name : "unknown");
