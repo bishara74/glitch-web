@@ -256,3 +256,8 @@ One or two lines each, newest last.
 - 2026-12-27 · T-030: `settings.max_guest_seats_per_address` (24) limits the seats that guests hold or wait for on one address, with the same lock and reason. Of a browser that changes its hold or books it only the new choice counts, and it is never refused for as many seats as it holds.
 - 2026-12-27 · T-030: 60 booking requests in ten minutes for each address, not 20 as in T-028: twelve guests who try again with another choice already make 24.
 - 2026-12-27 · T-030: `next dev` does not log the arguments of server actions, because the details screen's hold a PC password.
+- 2026-12-27 · T-030 screens: PS5 controllers travel in the address as `c=`. An address whose start or length can't be booked any more goes back to the map.
+- 2026-12-27 · T-030 screens: the details screen keeps what was typed (never the password) and its idempotency keys in sessionStorage. The booking page hides this tab's own released hold for 15 seconds, as the map can be that old.
+- 2026-12-27 · T-030 screens: on a wide screen the details screen is a 480px panel under the logo and language switch, with no second sign-in control. Seats taken by somebody else go back to the map; other refusals are said above Confirm.
+- 2026-12-27 · T-030 screens: an empty field's error region is out of the flow, so it takes no gap. With WhatsApp codes on, their button takes its own row under Google and the email code.
+- 2026-12-27 · T-030 screens: the WhatsApp button sits under Clear and under each recent row, so it moves no other button, and ignores a pointer for 700ms after it appears or the list changes. Its texts are `staffMessage` in the message files, in the customer's language.
