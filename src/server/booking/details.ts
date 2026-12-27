@@ -49,7 +49,7 @@ export async function detailsStart(): Promise<DetailsStart> {
   const unsure: DetailsStart = { signedIn: null, needsLogin: true, unsure: true };
   // Not inside the try: a page being prerendered stops here.
   const user = await currentUser().catch((error: unknown) => {
-    if (error instanceof Error && error.name === "AuthUnavailableError") return "unsure";
+    if (error instanceof Error && error.name === "AuthUnavailableError") return "unsure" as const;
     throw error;
   });
   if (!user) return { signedIn: null, needsLogin: true };
