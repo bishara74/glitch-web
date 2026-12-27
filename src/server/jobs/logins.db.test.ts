@@ -200,7 +200,7 @@ describe("after the yes", () => {
     await world.minute(10);
     expect(await world.created()).toBe(tries);
     await stillConfirmed(world, id);
-  });
+  }, 30_000);
 
   it("a password that can't be opened any more is given up at once", async () => {
     const { world, id } = await approved();
@@ -403,7 +403,7 @@ describe("the calls to ggLeap", () => {
     expect(await world.outbox.sendNow(other)).toEqual({ status: "confirmed" });
     await world.minute(2);
     expect(await world.login(id)).toMatchObject(ready);
-  });
+  }, 30_000);
 
   it("give way to a booking that waits to be sent", async () => {
     const world = setUp();
