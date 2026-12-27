@@ -104,6 +104,27 @@ describe("what Book is told", () => {
     expect(location.search).not.toContain("s=");
   });
 
+  it("leaves once, quietly, when the map already shows our own booking", async () => {
+    let answer: (result: CreateBookingResult) => void = () => {};
+    const seen: string[] = [];
+    const onSent = vi.fn(() => seen.push(location.search));
+    const { update } = open(
+      vi.fn(
+        () =>
+          new Promise<CreateBookingResult>((done) => {
+            answer = done;
+          }),
+      ),
+      { onSent },
+    );
+    await press();
+    update(takenNow("pc-20"));
+    await act(async () => answer({ ok: true, id: "abc" }));
+    expect(onSent).toHaveBeenCalledTimes(1);
+    expect(seen[0]).not.toContain("s=");
+    expect(document.body.textContent).not.toMatch(/Someone just took/);
+  });
+
   it.each(["sign_in_needed", "details_needed"] as const)(
     "%s: says that booking opens soon",
     async (reason) => {

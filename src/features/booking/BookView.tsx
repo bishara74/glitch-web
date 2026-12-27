@@ -17,6 +17,7 @@ import { BookMap } from "./BookMap";
 import { BookingSheet } from "./BookingSheet";
 import { DayButton } from "./DayButton";
 import { Legend } from "./Legend";
+import { useLeaveForRequest } from "./useLeaveForRequest";
 import { type Book, useBookingRequest } from "./useBookingRequest";
 import { useBookingSheet } from "./useBookingSheet";
 import { useRefusalLine } from "./useRefusalLine";
@@ -54,6 +55,7 @@ export function BookView(props: BookViewProps) {
   const [first] = map.picked;
   const device = first === undefined ? map.device : deviceOf(first);
   const shown = device === "race" ? race : main;
+  const leaving = useLeaveForRequest(map.picked.length, props.onSent);
   const request = useBookingRequest({
     choice:
       shown.window && map.picked.length > 0
@@ -69,20 +71,20 @@ export function BookView(props: BookViewProps) {
       sheet.close();
       // They are booked over now: left picked, the map would say somebody else took them.
       map.drop(map.picked);
-      props.onSent(id);
+      leaving.leave(id);
     },
   });
   const { picks, taken } = useTakenPicks(
     map.picked,
     states,
     map.drop,
-    sheet.isOpen || request.isHeld,
+    sheet.isOpen || request.isHeld || leaving.isLeaving,
   );
   const summary = useSummary({ snapshot, now, filter: map, picks, states, ...shown });
 
   /* Picked stations to show as taken. A request on its way may itself be what holds them. */
   const lost =
-    shown.window && !request.isSending && !request.isUnsure
+    shown.window && !request.isSending && !request.isUnsure && !leaving.isLeaving
       ? map.picked.filter(
           (id) => states[id].kind !== "free" || request.refusedStations.includes(id),
         )

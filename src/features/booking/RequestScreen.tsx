@@ -5,8 +5,8 @@ import { type ReactNode, useEffect, useRef, useState, useTransition } from "reac
 import { useRouter } from "next/navigation";
 import { useAutoRefresh } from "@/features/admin/useAutoRefresh";
 import type { CustomerRequestAnswer } from "@/server/booking/customer-request";
-import mark from "@/ui/logo/glitch-mark.svg";
 import { Button, ButtonLink } from "@/ui/Button";
+import { Mark } from "@/ui/Mark";
 import { OfflineBar } from "@/ui/OfflineBar";
 import { useOffline } from "@/ui/useOffline";
 import { type Payment, RequestSummary, RequestWhen } from "./RequestSummary";
@@ -86,10 +86,7 @@ export function RequestScreen(props: RequestScreenProps) {
       <main
         className={`mx-auto flex w-full max-w-97.5 grow flex-col gap-7 pb-4 ${showsHeader ? "pt-7" : "pt-18 lg:pt-7"}`}
       >
-        {!showsHeader && (
-          /* eslint-disable-next-line @next/next/no-img-element -- a local SVG, shown as it is */
-          <img src={mark.src} width={mark.width} height={mark.height} alt="" className="size-16" />
-        )}
+        {!showsHeader && <Mark className="size-16" />}
         <div>
           <h1 ref={heading} tabIndex={-1} className="type-confirmation text-balance break-words">
             {title}
