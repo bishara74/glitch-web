@@ -198,6 +198,7 @@
     "codeInvalid": "Check the code and try again.",
     "rateLimited": "Too many codes requested. Wait 10 minutes and try again.",
     "verifyLimited": "Too many attempts to check a code. Wait 10 minutes and try again.",
+    "providerLimited": "Too many attempts. Try again shortly.",
     "browserTitle": "Open this page in your browser",
     "browserMenu": "Tap the menu or share button at the top or bottom of this page.",
     "browserChoose": "Choose Open in browser, Safari or Chrome.",
@@ -209,6 +210,7 @@
     "changeEmail": "Change email",
     "emailInvalid": "Enter a valid email address.",
     "captchaRequired": "Complete the security check, then send the code.",
+    "captchaFailed": "The security check didn’t finish. Try again or reload the page.",
     "phoneAlreadyVerified": "This number is already verified on another account. Try signing in with Google or an email code.",
     "emailCodeSent": "Check your inbox for a 6-digit code for",
     "phoneCodeSent": "Check WhatsApp for a 6-digit code for"

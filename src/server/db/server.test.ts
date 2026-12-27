@@ -29,6 +29,13 @@ vi.mock("next/headers", () => ({
 }));
 
 const profile = { id: person.id, role: "customer", locale: "en", full_name: "Lina" };
+const staff = { ...profile, role: "staff" };
+const googleUser = {
+  ...person,
+  email: "staff@example.test",
+  email_confirmed_at: "2026-12-26T00:00:00Z",
+  identities: [{ provider: "google", identity_data: { email: "staff@example.test" } }],
+};
 const fetchMock = vi.fn<typeof fetch>();
 
 /** Supabase's answers: one for the session, one for the profile. */
@@ -61,13 +68,6 @@ describe("currentUser", () => {
   it.each(["otp", "password", "oauth"])(
     "requires Google OAuth for an existing staff role (%s)",
     async (method) => {
-      const user = {
-        ...person,
-        email: "staff@example.test",
-        email_confirmed_at: "2026-12-26T00:00:00Z",
-        identities: [{ provider: "google", identity_data: { email: "staff@example.test" } }],
-      };
-      const staff = { ...profile, role: "staff" };
       const session = sessionEnding(3600);
       const [header, payload, signature] = session.access_token.split(".");
       const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as object;
@@ -79,12 +79,41 @@ describe("currentUser", () => {
         cookieValue({ ...session, access_token: [header, signed, signature].join(".") }),
       );
       answer(
-        () => Response.json(user),
+        () => Response.json(googleUser),
         () => Response.json([staff]),
       );
       expect(await currentUser()).toEqual(method === "oauth" ? staff : null);
     },
   );
+
+  it.each([
+    [
+      "network failure",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+    ["a 503 response", () => Response.json({}, { status: 503 })],
+    ["a 429 response", () => Response.json({}, { status: 429 })],
+  ])("keeps the staff session when the Google claims check sees %s", async (_case, failure) => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json(googleUser))
+      .mockResolvedValueOnce(Response.json([staff]))
+      .mockImplementationOnce(async () => failure());
+    const before = jar.get(sessionCookieName);
+    await expect(currentUser()).rejects.toBeInstanceOf(AuthUnavailableError);
+    expect(jar.get(sessionCookieName)).toBe(before);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns nobody when the Google claims check rejects the session", async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json(googleUser))
+      .mockResolvedValueOnce(Response.json([staff]))
+      .mockResolvedValueOnce(Response.json({}, { status: 403 }));
+    expect(await currentUser()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
 
   it("is nobody without a cookie, and asks nothing", async () => {
     jar.clear();

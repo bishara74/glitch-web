@@ -1,5 +1,6 @@
 import "server-only";
-import type { User } from "@supabase/supabase-js";
+import { isAuthError, type User } from "@supabase/supabase-js";
+import { AuthUnavailableError } from "./deadline";
 import type { userClient } from "./server";
 
 /** The Google identity belongs to the current session's verified OAuth subject. */
@@ -22,12 +23,19 @@ export async function isGoogleSession(
   ) {
     return false;
   }
-  const { data, error } = await client.auth.getClaims(accessToken);
-  return (
-    !error &&
-    data?.claims.sub === user.id &&
-    data.claims.amr?.some(
-      (entry) => (typeof entry === "string" ? entry : entry.method) === "oauth",
-    ) === true
-  );
+  try {
+    const { data, error } = await client.auth.getClaims(accessToken);
+    if (error) throw error;
+    return (
+      data?.claims.sub === user.id &&
+      data.claims.amr?.some(
+        (entry) => (typeof entry === "string" ? entry : entry.method) === "oauth",
+      ) === true
+    );
+  } catch (cause) {
+    // A refusal is conclusive. Rate limits and transport errors are temporary.
+    const status = isAuthError(cause) ? (cause.status ?? 0) : 0;
+    if (status >= 400 && status < 500 && status !== 429) return false;
+    throw new AuthUnavailableError("Could not check the Google session", { cause });
+  }
 }

@@ -17,6 +17,7 @@ export type SignInCopy = BrowserCopy & {
   changeEmail: string;
   emailInvalid: string;
   captchaRequired: string;
+  captchaFailed: string;
   phoneAlreadyVerified: string;
   phone: string;
   phoneHint: string;
@@ -36,4 +37,5 @@ export type SignInCopy = BrowserCopy & {
   codeInvalid: string;
   rateLimited: string;
   verifyLimited: string;
+  providerLimited: string;
 };
