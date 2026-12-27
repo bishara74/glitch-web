@@ -77,6 +77,52 @@ for (const [locale, messages] of [
       expect((await scrolling.analyze()).violations).toEqual([]);
     });
 
+    test("320px: a bar never scrolls the page after a tap", async ({ page, context }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(`/${locale}/dev/requests?state=mix`);
+      const name = new RegExp(`^${words.yesFor.split("{name}")[0]}`);
+      const yes = page.getByRole("button", { name });
+      await expect(yes).toBeVisible();
+      await yes.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      const where = () =>
+        page.evaluate(() => [
+          window.scrollY,
+          ...[...document.querySelectorAll("main li button")].map(
+            (button) => button.getBoundingClientRect().top,
+          ),
+        ]);
+      // A finger lands on the button and slides off: it has the focus, and nothing was sent.
+      const tap = async () => {
+        const box = await yes.boundingBox();
+        if (!box) throw new Error("not on screen");
+        await page.mouse.move(box.x + box.width / 2, box.y + 4);
+        await page.mouse.down();
+        await page.mouse.move(2, 2);
+        await page.mouse.up();
+        await expect(yes).toBeFocused();
+      };
+      await tap();
+      const before = await where();
+      await context.setOffline(true);
+      await expect(page.getByText(words.offline)).toBeVisible();
+      // Offline changes what the buttons say, not where the page is.
+      await page.waitForTimeout(300);
+      const offline = page.locator("main li button").filter({ hasText: words.offlineShort });
+      await expect(offline.first()).toBeVisible();
+      expect(await where()).toEqual(before);
+      // And a tap while the bar is there, on a button that shows only its top above it.
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      const [button, bars] = await Promise.all([
+        yes.boundingBox(),
+        page.locator(".request-bars").boundingBox(),
+      ]);
+      await page.evaluate((by) => window.scrollBy(0, by), (button?.y ?? 0) - (bars?.y ?? 0) + 12);
+      const covered = await where();
+      await tap();
+      await page.waitForTimeout(300);
+      expect(await where()).toEqual(covered);
+    });
+
     test("320px: a clash leaves Refuse where it was", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       const drop = async (state: string) => {

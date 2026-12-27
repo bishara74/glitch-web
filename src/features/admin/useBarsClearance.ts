@@ -3,7 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
 /**
- * Keeps the focused control clear of the bars stuck to the foot of the screen: the page scrolls as
+ * Keeps the control with the keyboard focus clear of the bars stuck to the foot of the screen: the page scrolls as
  * far as they are really tall. Answers whether their content has to scroll inside them.
  */
 export function useBarsClearance(ref: RefObject<HTMLDivElement | null>): boolean {
@@ -15,7 +15,10 @@ export function useBarsClearance(ref: RefObject<HTMLDivElement | null>): boolean
     const reveal = () => {
       const focused = document.activeElement;
       if (!(focused instanceof HTMLElement) || bars.contains(focused)) return;
-      if (focused === document.body || focused.closest("dialog")) return;
+      if (focused.closest("dialog")) return;
+      // Only for keyboard focus. After a tap the page never scrolls by itself: that would put
+      // another button under the finger.
+      if (!focused.matches(":focus-visible")) return;
       const control = focused.getBoundingClientRect();
       const top = bars.getBoundingClientRect().top;
       // A whole card can be taller than the room above the bars; scrolling to it would not help.
