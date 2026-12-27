@@ -50,9 +50,10 @@ const tree = (given: RequestsData | null, decide: Decide, refresh?: () => void) 
 const answers = (result: DecisionResult) =>
   vi.fn<Decide>(() => Promise.resolve<DecisionResult>(result));
 const card = (name: string) => screen.getByRole("listitem", { name });
-const press = async (name: string | RegExp) =>
+const press = async (name: string | RegExp, detail = 1) =>
   act(async () => {
-    fireEvent.click(screen.getByRole("button", { name }));
+    // A pointer counts its clicks; Enter and a screen reader send zero.
+    fireEvent.click(screen.getByRole("button", { name }), { detail });
   });
 const sent = (decide: ReturnType<typeof answers>, call = 0) =>
   Object.fromEntries(decide.mock.calls[call]?.[0] ?? []);
@@ -361,5 +362,173 @@ describe("refreshing", () => {
     render(tree(data([]), answers("confirmed"), vi.fn()));
     await pass(30_000);
     expect(screen.getByText(/What you see may be old/)).toBeVisible();
+  });
+});
+
+const decided = (name: string, outcome: DecidedRequest["outcome"]): DecidedRequest => ({
+  id: name,
+  code: `C-${name}`,
+  customerName: name,
+  stationLabels: ["07"],
+  startsAt: at(300),
+  endsAt: at(420),
+  outcome,
+  refusalReason: null,
+  decidedBy: "Sara",
+  inGgleap: false,
+  decidedAt: at(1),
+});
+
+describe("newer truth", () => {
+  it.each([
+    ["sending", "failed", "ggLeap refused it"],
+    ["noted", "confirmed", "Confirmed"],
+    ["unavailable", "confirmed", "Confirmed"],
+  ] as const)("replaces %s once the request turns out %s", async (result, outcome, words) => {
+    const answer = answers(result);
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    await press("Confirm Lina's request");
+    const after = { ...data([], 15), recent: [decided("Lina", outcome)] };
+    rerender(tree(after, answer));
+    expect(card("Lina")).not.toHaveTextContent(messages.requestsPage.results[result]);
+    expect(card("Lina")).toHaveTextContent(words);
+    // Also when the page then can't be read, or the outcome drops out of the list.
+    rerender(tree(null, answer));
+    expect(card("Lina")).toHaveTextContent(words);
+    rerender(tree(data([], 30), answer));
+    expect(card("Lina")).toHaveTextContent(words);
+  });
+
+  it("gives the buttons back to an answered request that waits again", async () => {
+    const answer = answers("already_decided");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    await press("Confirm Lina's request");
+    rerender(tree(data([request("Lina", 20)], 15), answer));
+    expect(screen.getByRole("button", { name: "Confirm Lina's request" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Waiting for an answer 1" })).toBeVisible();
+    expect(card("Lina")).not.toHaveTextContent("Somebody answered");
+  });
+});
+
+describe("nothing moves under a thumb", () => {
+  const amber = () =>
+    screen.getAllByRole("button").filter((button) => button.className.includes("bg-amber"));
+  const names = () =>
+    screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+
+  it("keeps a card's height when it is answered", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.querySelector("a") ? 422 : 208;
+    });
+    render(tree(data([request("Lina", 20)]), answers("confirmed")));
+    await press("Confirm Lina's request");
+    expect(card("Lina").style.minHeight).toBe("422px");
+  });
+
+  it("puts every bar that can appear later after the list", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(tree({ ...data([request("Lina", 20)]), liveAt: null }, answers("confirmed")));
+    for (const words of [/You're offline\. You can look/, "Information from ggLeap is old."]) {
+      const bar = screen.getByText(words);
+      expect(card("Lina").compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+        0,
+      );
+    }
+  });
+
+  it("keeps the order the cards were first seen in, and moves only the amber", () => {
+    const [lina, rami] = [request("Lina", 10), request("Rami", 20)];
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([lina, rami]), answer));
+    const later = { ...lina, expiresAt: at(30) };
+    rerender(tree(data([request("Sami", 5), rami, later], 15), answer));
+    expect(names()).toEqual(["Lina", "Rami", "Sami"]);
+    expect(amber()).toHaveLength(1);
+    expect(card("Sami")).toContainElement(amber()[0] ?? null);
+  });
+
+  it("keeps Refuse in its place on a clash, and ignores a press for a moment", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    const refuse = screen.getByRole("button", { name: "Refuse Lina's request" });
+    rerender(tree(data([request("Lina", 20, { clash: true })], 15), answer));
+    expect(screen.getByRole("button", { name: "Refuse Lina's request" })).toBe(refuse);
+    expect(screen.queryByRole("button", { name: "Confirm Lina's request" })).toBeNull();
+    expect(refuse).not.toHaveAttribute("aria-disabled");
+    await press("Refuse Lina's request");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await pass(700);
+    await press("Refuse Lina's request");
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  it("ignores Yes for a moment when it took the place of Confirm", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    rerender(tree(data([request("Lina", 20, { lookalike: "gg-1" })], 15), answer));
+    await press("Yes, same: Lina's request");
+    expect(answer).not.toHaveBeenCalled();
+    await pass(700);
+    await press("Yes, same: Lina's request");
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a press without a pointer", () => {
+  const focus = (name: string) => {
+    act(() => screen.getByRole("button", { name }).focus());
+  };
+
+  it("goes through at once when the focused button still means the same", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    focus("Refuse Lina's request");
+    rerender(tree(data([request("Lina", 20, { clash: true })], 15), answer));
+    await press("Refuse Lina's request", 0);
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  it("says what the focused button means now before it acts", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20, { lookalike: "gg-1" })]), answer));
+    focus("Yes, same: Lina's request");
+    rerender(tree(data([request("Lina", 20, { lookalike: "gg-2" })], 15), answer));
+    await press("Yes, same: Lina's request", 0);
+    expect(answer).not.toHaveBeenCalled();
+    expect(screen.getByText(/This button changed.*Yes, same: Lina's request/)).toBeInTheDocument();
+    await press("Yes, same: Lina's request", 0);
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it too when a screen reader presses a button that just appeared", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    rerender(tree(data([request("Lina", 20, { lookalike: "gg-1" })], 15), answer));
+    await press("Yes, same: Lina's request", 0);
+    expect(answer).not.toHaveBeenCalled();
+    expect(screen.getByText(/This button changed/)).toBeInTheDocument();
+  });
+});
+
+describe("after the phone slept", () => {
+  it("counts the time the phone's own clock saw pass", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance", "Date"] });
+    render(tree(data([request("Lina", 20)]), answers("confirmed")));
+    // Only the wall clock went on.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(screen.getByText("10:00")).toBeVisible();
+  });
+});
+
+describe("the dialog's title", () => {
+  it("keeps the name apart from the sentence, without its direction marks", async () => {
+    render(tree(data([request("\u202eLina", 20)]), answers("refused")));
+    await press(/Refuse .* request/);
+    const title = within(screen.getByRole("dialog")).getByRole("heading");
+    expect(title.querySelector("bdi")?.textContent).toBe("Lina");
   });
 });

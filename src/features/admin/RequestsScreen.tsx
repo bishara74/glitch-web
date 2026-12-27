@@ -6,15 +6,14 @@ import { countOf } from "@/i18n/format";
 import { liveIsStale } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { CutCard } from "@/ui/CutCard";
-import { OfflineBar } from "@/ui/OfflineBar";
 import { useOffline } from "@/ui/useOffline";
 import type { DecisionResult } from "./decision-result";
-import { LiveDataOld } from "./LiveDataOld";
 import { RecentRequests } from "./RecentRequests";
 import { RefuseDialog } from "./RefuseDialog";
 import type { Pending } from "./RequestAnswers";
+import { RequestBars } from "./RequestBars";
 import { RequestCard } from "./RequestCard";
-import { isFinal, secondsLeft } from "./requestView";
+import { inOrder, isFinal, secondsLeft } from "./requestView";
 import type { BookingRequest, RequestsData } from "./requests";
 import { useAutoRefresh } from "./useAutoRefresh";
 import { useRequestCards } from "./useRequestCards";
@@ -66,7 +65,8 @@ export function RequestsScreen({
 
   const answerable = cards.filter(({ gone, result }) => !gone && !isFinal(result));
   const open = answerable.filter(({ request }) => inTime(request));
-  const first = open[0];
+  // The cards keep their places, so the one that runs out first can be any of them.
+  const first = inOrder(open.map((card) => card.request))[0];
 
   function send(request: BookingRequest, decision: Pending, extra: Record<string, string> = {}) {
     if (offline || busy.current.has(request.id)) return;
@@ -97,18 +97,6 @@ export function RequestsScreen({
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
-      <OfflineBar offline={offline}>{t("offline")}</OfflineBar>
-      <div role="status">
-        {!offline && shown && (stale || !data) && (
-          <p className="type-text-strong flex flex-wrap items-center justify-between gap-3 bg-surface-raised p-3 inset-ring-2 inset-ring-danger">
-            {t("stale")}
-            <Button kind="secondary" onClick={() => void attempt()}>
-              {t("retry")}
-            </Button>
-          </p>
-        )}
-      </div>
-      <LiveDataOld old={shown !== null && liveIsStale(shown.liveAt, now)} />
       {!shown ? (
         <CutCard className="grid gap-4">
           <p role="alert" className="type-text-strong">
@@ -136,16 +124,16 @@ export function RequestsScreen({
               </CutCard>
             )}
             <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
-              {cards.map(({ request, gone, result }) => (
+              {cards.map(({ request, gone, result, outcome }) => (
                 <RequestCard
                   key={request.id}
                   request={request}
                   gone={gone}
                   result={result}
-                  outcome={shown.recent.find((one) => one.id === request.id)?.outcome}
+                  outcome={outcome}
                   now={now}
                   utcOffsetMinutes={shown.utcOffsetMinutes}
-                  main={request.id === first?.request.id}
+                  main={request.id === first?.id}
                   offline={offline}
                   pending={pending.get(request.id)}
                   onAnswer={(decision) =>
@@ -159,6 +147,7 @@ export function RequestsScreen({
                   }
                   onRefuse={() => !busy.current.has(request.id) && setRefusing(request)}
                   onClear={() => clear(request.id)}
+                  onSay={say}
                 />
               ))}
             </ul>
@@ -183,6 +172,12 @@ export function RequestsScreen({
           }}
         />
       )}
+      <RequestBars
+        offline={offline}
+        stale={shown !== null && (stale || !data)}
+        liveOld={shown !== null && liveIsStale(shown.liveAt, now)}
+        onRetry={() => void attempt()}
+      />
       <p role="status" className="sr-only">
         <span key={said.key}>{said.text}</span>
       </p>

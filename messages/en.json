@@ -342,7 +342,7 @@
     "no": "No, different",
     "noFor": "No, different: {name}'s request",
     "clash": "Somebody else's booking is on one of the seats then, so this one can't be confirmed.",
-    "refuseTitle": "Refuse {name}'s request?",
+    "refuseTitle": "Refuse <name></name>'s request?",
     "customerSees": "The customer sees the reason you choose.",
     "why": "Why are you refusing?",
     "reasons": {
@@ -354,6 +354,8 @@
     "chooseReason": "Choose a reason first",
     "refuseSubmit": "Refuse request",
     "back": "Go back",
+    "buttonChanged": "This button changed. It is now: {label}. Press again to use it.",
+    "notices": "Notices",
     "offlineShort": "You're offline",
     "offline": "You're offline. You can look, but not answer.",
     "stale": "Couldn't refresh. What you see may be old.",

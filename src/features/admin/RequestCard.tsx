@@ -24,13 +24,14 @@ type Props = AnswerProps & {
 
 export function RequestCard(props: Props) {
   const { request, now, gone, outcome, onClear } = props;
-  // It ran out, and then turned up confirmed in ggLeap: that is the news.
-  const overtaken = gone && outcome === "confirmed" && props.result === "expired";
+  // What the data says now beats what a press said before.
+  const overtaken = gone && outcome !== undefined && !agrees(props.result, outcome);
   const result = overtaken ? undefined : props.result;
   const t = useTranslations("requestsPage");
   const nameId = useId();
   const item = useRef<HTMLLIElement>(null);
   const held = useRef(false);
+  const tallest = useRef({ width: 0, height: 0 });
   const seconds = secondsLeft(request.expiresAt, now);
   const settled = gone || isFinal(props.result);
   const asking = !settled && seconds > 0 && request.lookalike !== null;
@@ -46,6 +47,18 @@ export function RequestCard(props: Props) {
   useLayoutEffect(() => {
     if (held.current && document.activeElement === document.body) item.current?.focus();
   }, [view]);
+
+  // A card never gets shorter, so the ones below stay where they are until it is cleared.
+  useLayoutEffect(() => {
+    const card = item.current;
+    if (!card) return;
+    if (card.offsetWidth !== tallest.current.width) {
+      card.style.minHeight = "";
+      tallest.current = { width: card.offsetWidth, height: 0 };
+    }
+    tallest.current.height = Math.max(tallest.current.height, card.offsetHeight);
+    card.style.minHeight = `${tallest.current.height}px`;
+  });
 
   const name = (
     <div className="min-w-0 flex-[1_1_8rem]">
@@ -63,7 +76,7 @@ export function RequestCard(props: Props) {
       ref={item}
       tabIndex={-1}
       aria-labelledby={nameId}
-      className="min-w-0"
+      className="grid min-w-0 grid-cols-1"
       onFocus={() => (held.current = true)}
       onBlur={(event) => {
         const to = event.relatedTarget;
@@ -71,7 +84,7 @@ export function RequestCard(props: Props) {
       }}
     >
       {settled ? (
-        <CutCard className="grid grid-cols-1 gap-3">
+        <CutCard className="grid grid-cols-1 content-start gap-3">
           {name}
           {result ? (
             <RequestResult result={result} />
@@ -90,7 +103,7 @@ export function RequestCard(props: Props) {
         </CutCard>
       ) : (
         <CutCard
-          className={`grid grid-cols-1 gap-4 ${asking ? "inset-ring-2 inset-ring-ink" : ""}`}
+          className={`grid grid-cols-1 content-start gap-4 ${asking ? "inset-ring-2 inset-ring-ink" : ""}`}
         >
           {asking && (
             <div className="-mx-4 -mt-4 bg-ink px-4 py-3 text-bg lg:-mx-6 lg:-mt-5.5 lg:px-6">
@@ -106,17 +119,21 @@ export function RequestCard(props: Props) {
             <RequestMeter seconds={seconds} total={totalSeconds(request)} />
           </div>
           <RequestFacts {...props} />
-          {result && <RequestResult result={result} />}
           {seconds > 0 ? (
             <RequestAnswers {...props} />
           ) : (
             <p className="type-text-strong p-3 inset-ring inset-ring-line">{t("timeUp")}</p>
           )}
+          {result && <RequestResult result={result} />}
         </CutCard>
       )}
     </li>
   );
 }
+
+/** The press's answer says the same as the outcome, in more words. */
+const agrees = (result: DecisionResult | undefined, outcome: DecidedRequest["outcome"]) =>
+  result === outcome || (result === "in_ggleap" && outcome === "confirmed");
 
 const totalSeconds = (request: BookingRequest) =>
   (Date.parse(request.expiresAt) - Date.parse(request.requestedAt)) / 1000;

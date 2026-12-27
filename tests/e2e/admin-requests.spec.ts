@@ -30,6 +30,115 @@ for (const [locale, messages] of [
 ] as const) {
   const words = messages.requestsPage;
   test.describe(`booking requests, ${locale}`, () => {
+    test("200% text with both bars: the focused control is never covered", async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(`/${locale}/dev/requests?state=old`);
+      await expect(page.getByText(words.liveOld)).toBeVisible();
+      await doubleText(page);
+      const bars = page.locator(".request-bars");
+      const starts = (label: string) => new RegExp(`^${label.split("{name}")[0]}`);
+      const controls = [words.refuseFor, words.noFor].map((label) =>
+        page.getByRole("button", { name: starts(label) }).first(),
+      );
+      const clear = async (control: (typeof controls)[number]) => {
+        await expect(async () => {
+          const [button, foot] = await Promise.all([control.boundingBox(), bars.boundingBox()]);
+          if (!button || !foot) throw new Error("not on screen");
+          expect(foot.height).toBeLessThanOrEqual(640 * 0.34);
+          expect(button.y).toBeGreaterThanOrEqual(0);
+          expect(button.y + button.height).toBeLessThanOrEqual(foot.y + 1);
+        }).toPass();
+      };
+      // The second bar arrives while a button low on the screen already has the focus.
+      for (const control of controls) {
+        await context.setOffline(false);
+        await control.evaluate((element) => {
+          element.blur();
+          element.scrollIntoView({ block: "end" });
+          element.focus({ preventScroll: true });
+        });
+        await context.setOffline(true);
+        await expect(page.getByText(words.offline)).toBeVisible();
+        await clear(control);
+      }
+      // And the focus arrives with both bars already there.
+      for (const control of controls) {
+        await control.evaluate((element) => {
+          element.blur();
+          element.scrollIntoView({ block: "end" });
+          element.focus();
+        });
+        await clear(control);
+      }
+      const scrolling = new AxeBuilder({ page }).withRules(["scrollable-region-focusable"]);
+      expect((await scrolling.analyze()).violations).toEqual([]);
+    });
+
+    test("320px: a bar never scrolls the page after a tap", async ({ page, context }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(`/${locale}/dev/requests?state=mix`);
+      const name = new RegExp(`^${words.yesFor.split("{name}")[0]}`);
+      const yes = page.getByRole("button", { name });
+      await expect(yes).toBeVisible();
+      await yes.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      const where = () =>
+        page.evaluate(() => [
+          window.scrollY,
+          ...[...document.querySelectorAll("main li button")].map(
+            (button) => button.getBoundingClientRect().top,
+          ),
+        ]);
+      // A finger lands on the button and slides off: it has the focus, and nothing was sent.
+      const tap = async () => {
+        const box = await yes.boundingBox();
+        if (!box) throw new Error("not on screen");
+        await page.mouse.move(box.x + box.width / 2, box.y + 4);
+        await page.mouse.down();
+        await page.mouse.move(2, 2);
+        await page.mouse.up();
+        await expect(yes).toBeFocused();
+      };
+      await tap();
+      const before = await where();
+      await context.setOffline(true);
+      await expect(page.getByText(words.offline)).toBeVisible();
+      // Offline changes what the buttons say, not where the page is.
+      await page.waitForTimeout(300);
+      const offline = page.locator("main li button").filter({ hasText: words.offlineShort });
+      await expect(offline.first()).toBeVisible();
+      expect(await where()).toEqual(before);
+      // And a tap while the bar is there, on a button that shows only its top above it.
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      const [button, bars] = await Promise.all([
+        yes.boundingBox(),
+        page.locator(".request-bars").boundingBox(),
+      ]);
+      await page.evaluate((by) => window.scrollBy(0, by), (button?.y ?? 0) - (bars?.y ?? 0) + 12);
+      const covered = await where();
+      await tap();
+      await page.waitForTimeout(300);
+      expect(await where()).toEqual(covered);
+    });
+
+    test("320px: a clash leaves Refuse where it was", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const drop = async (state: string) => {
+        await page.goto(`/${locale}/dev/requests?state=${state}`);
+        const card = page.getByRole("listitem").filter({ hasText: "K7QM4N" }).first();
+        const [phone, refuse] = await Promise.all([
+          card.locator('a[href^="tel:"]').boundingBox(),
+          card
+            .getByRole("button", { name: new RegExp(`^${words.refuseFor.split("{name}")[0]}`) })
+            .boundingBox(),
+        ]);
+        return Math.round((refuse?.y ?? 0) - (phone?.y ?? 0));
+      };
+      expect(await drop("clash")).toBe(await drop("mix"));
+    });
+
     for (const state of ["mix", "question", "clash", "late", "old", "empty", "error", "denied"]) {
       test(`${state}: axe, 320px and 200% text`, async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 640 });
@@ -37,6 +146,8 @@ for (const [locale, messages] of [
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
         expect(await smallTargets(page)).toEqual([]);
+        // The bars stick over the list, which scrolls under them: measure with them in the flow.
+        await page.addStyleTag({ content: ".request-bars { position: static }" });
         expect(await lostText(page, "main")).toEqual([]);
         await doubleText(page);
         expect(await lostText(page, "main")).toEqual([]);
@@ -53,7 +164,7 @@ for (const [locale, messages] of [
       const opener = page.getByRole("button", { name: words.refuseFor.replace("{name}", name) });
       await opener.click();
       const dialog = page.getByRole("dialog", {
-        name: words.refuseTitle.replace("{name}", name),
+        name: words.refuseTitle.replace("<name></name>", name),
       });
       await expect(dialog).toContainText(words.customerSees);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
