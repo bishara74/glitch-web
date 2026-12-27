@@ -35,6 +35,8 @@ vi.mock("@/server/db/google-session", () => ({ isGoogleSession: async () => true
 const db = inTurns(setUpTestDatabase());
 const { clock, decide, occupied } = bookingCalls(db);
 let broken = "";
+/** Runs before `book_stations` reaches the database. */
+let beforeBooking = async () => {};
 const calls: string[] = [];
 const logged = vi.fn();
 
@@ -43,6 +45,7 @@ let start: Date;
 
 beforeEach(async () => {
   broken = "";
+  beforeBooking = async () => {};
   calls.length = 0;
   jar.clear();
   visitor.headers = new Headers({ "x-vercel-forwarded-for": "198.51.100.7" });
@@ -52,8 +55,9 @@ beforeEach(async () => {
     secretKey: testEnv.SUPABASE_SECRET_KEY,
     unreachable: (path) => broken !== "" && path.endsWith(broken),
   });
-  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     calls.push(new URL(input).pathname);
+    if (input.endsWith("/book_stations")) await beforeBooking();
     return api(input, init);
   });
   vi.spyOn(console, "error").mockImplementation(logged);
@@ -308,7 +312,93 @@ describe("the same key", () => {
   });
 });
 
+describe("a request that may be on its way", () => {
+  const useUp = async (count: number) => {
+    for (let n = 0; n < count; n++) await createBooking(tooLong());
+  };
+  const bookingCallsMade = () => calls.filter((path) => path.endsWith("/book_stations")).length;
+
+  it("is never called too many, and is made by a retry that does not count", async () => {
+    await signedIn();
+    await useUp(4);
+    const input = choice();
+    broken = "/book_stations";
+    expect(await createBooking(input)).toEqual(refused("unavailable"));
+    expect(await createBooking(input)).toEqual(refused("unavailable"));
+    // The same sheet with another seat is a new try, but the first may still land.
+    expect(await createBooking({ ...input, stationIds: ["pc-02"] })).toEqual(
+      refused("unavailable"),
+    );
+    expect(await createBooking(choice())).toEqual(refused("too_many_requests"));
+    broken = "";
+    expect(await createBooking(input)).toMatchObject({ ok: true });
+    expect(await bookings()).toMatchObject([{ station_ids: ["pc-01"] }]);
+  });
+
+  it("is waited for by the second tap", async () => {
+    await signedIn();
+    await useUp(4);
+    beforeBooking = () => new Promise((done) => setTimeout(done, 1000));
+    const input = choice();
+    const [first, second] = await Promise.all([createBooking(input), createBooking(input)]);
+    expect(first).toMatchObject({ ok: true });
+    expect(second).toEqual(first);
+  });
+
+  it("is `unavailable` for the second tap when it takes too long", async () => {
+    await signedIn();
+    await useUp(4);
+    let land = () => {};
+    beforeBooking = () => new Promise((done) => (land = done));
+    const input = choice();
+    const first = createBooking(input);
+    expect(await createBooking(input)).toEqual(refused("unavailable"));
+    land();
+    const answer = await first;
+    expect(answer).toMatchObject({ ok: true });
+    expect(await createBooking(input)).toEqual(answer);
+  }, 15_000);
+
+  it("can be retried ten times with one key, and then costs no more booking calls", async () => {
+    await signedIn();
+    const input = choice();
+    broken = "/book_stations";
+    for (let n = 0; n < 12; n++) {
+      expect(await createBooking(input)).toEqual(refused("unavailable"));
+    }
+    expect(bookingCallsMade()).toBe(10);
+  });
+
+  it("is not suspected after a clear no: then too many is said", async () => {
+    await signedIn();
+    const { idempotencyKey } = choice();
+    for (let n = 1; n <= 5; n++) {
+      const other = { ...tooLong(), idempotencyKey, stationIds: [`pc-0${n}`] };
+      expect(await createBooking(other)).toEqual(refused("length_not_allowed"));
+    }
+    const input = choice({ idempotencyKey });
+    expect(await createBooking(input)).toEqual(refused("too_many_requests"));
+    // Refused by the limit, so it was not counted and gets no free retry.
+    expect(await createBooking(input)).toEqual(refused("too_many_requests"));
+    expect(await bookings()).toEqual([]);
+  });
+});
+
 describe("the limits", () => {
+  it("count a used key with another choice", async () => {
+    await signedIn();
+    const input = choice();
+    await made(input);
+    calls.length = 0;
+    for (let n = 0; n < 8; n++) {
+      expect(await createBooking({ ...input, stationIds: ["pc-02"] })).toEqual(
+        refused("key_reused"),
+      );
+    }
+    expect(calls.filter((path) => path.endsWith("/book_stations"))).toHaveLength(4);
+    expect(await createBooking(choice())).toEqual(refused("too_many_requests"));
+  });
+
   it("let a customer try five times, and forget it after ten minutes", async () => {
     await signedIn();
     for (let n = 0; n < 5; n++) {
@@ -320,7 +410,7 @@ describe("the limits", () => {
     expect(await createBooking(tooLong())).toEqual(refused("length_not_allowed"));
     const { rows } = await db.admin<{ seconds: number }>(
       `select distinct round(extract(epoch from expires_at - hits[cardinality(hits)]))::int as seconds
-       from private.rate_limits`,
+       from private.rate_limits where key ~ '^booking:(account|ip):'`,
     );
     expect(rows).toEqual([{ seconds: 600 }]);
   });
@@ -342,9 +432,8 @@ describe("the limits", () => {
     const lina = await signedIn();
     await made();
     const { rows } = await db.admin<{ key: string }>("select key from private.rate_limits");
-    expect(rows).toHaveLength(2);
     for (const { key } of rows) {
-      expect(key).toMatch(/^booking:(account|ip):[\da-f]{64}$/);
+      expect(key).toMatch(/^booking:(account|ip|tries|lock|open|counted):[\da-f]{64}$/);
       expect(key).not.toContain(lina.id);
     }
   });

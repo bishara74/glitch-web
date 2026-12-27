@@ -4,8 +4,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { otpClientAddress } from "@/features/account/otpLimits";
-import { countRequest } from "@/server/booking/request-limits";
-import { bookStations, type Choice } from "@/server/booking/store";
+import { countRequest, requestKey } from "@/server/booking/request-limits";
+import { bookStations } from "@/server/booking/store";
 import { withDeadline } from "@/server/db/deadline";
 import { currentUser, userClient } from "@/server/db/server";
 import type { CreateBookingInput, CreateBookingResult } from "./createBookingTypes";
@@ -63,14 +63,65 @@ async function readEarlier(client: Client, userId: string, key: string): Promise
   return earlierSchema.parse(data);
 }
 
-function isSame(earlier: NonNullable<Earlier>, input: Input): boolean {
-  const wanted = [...new Set(input.stationIds)].sort().join();
-  return (
-    [...earlier.station_ids].sort().join() === wanted &&
-    earlier.starts_at.getTime() === input.startsAt.getTime() &&
-    earlier.ends_at.getTime() === input.endsAt.getTime() &&
-    earlier.controllers === input.controllers
+const choiceText = (seats: string[], from: Date, to: Date, controllers: number | null) =>
+  JSON.stringify([[...new Set(seats)].sort(), from.getTime(), to.getTime(), controllers]);
+const wantedText = (input: Input) =>
+  choiceText(input.stationIds, input.startsAt, input.endsAt, input.controllers);
+const isSame = (earlier: NonNullable<Earlier>, input: Input) =>
+  wantedText(input) ===
+  choiceText(earlier.station_ids, earlier.starts_at, earlier.ends_at, earlier.controllers);
+
+type Customer = { id: string; name: string; phone: string };
+
+async function book(input: Input, customer: Customer, signal: AbortSignal) {
+  const answer = await bookStations(
+    {
+      idempotencyKey: input.idempotencyKey,
+      stationIds: input.stationIds,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      controllers: input.controllers ?? undefined,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      profileId: customer.id,
+    },
+    signal,
   );
+  return answer.ok
+    ? ({ ok: true, id: answer.id } as const)
+    : refuse(answer.reason, answer.stations);
+}
+
+/** The key has no booking yet, but another call with it may be making one. */
+async function bookOnce(
+  client: Client,
+  input: Input,
+  customer: Customer,
+  ip: string,
+  signal: AbortSignal,
+): Promise<CreateBookingResult> {
+  const booker = { by: "account", value: customer.id } as const;
+  const key = requestKey(booker, input.idempotencyKey, wantedText(input));
+  const mayTry = await key.mayTry(signal);
+  // About three seconds for the other call to end.
+  for (let look = 0; !(mayTry && (await key.lock(signal))); look++) {
+    const twin = await readEarlier(client, customer.id, input.idempotencyKey);
+    if (twin) return isSame(twin, input) ? { ok: true, id: twin.id } : refuse("key_reused");
+    if (!mayTry || look === 7) return refuse("unavailable");
+    await wait(400, undefined, { signal });
+  }
+  try {
+    const verdict = await key.count(ip, signal);
+    if (verdict === "too_many") return refuse("too_many_requests");
+    if (verdict === "unsure") return refuse("unavailable");
+    const result = await book(input, customer, signal);
+    // The answer is known, so a fault here must not hide it. The key then only stays suspected.
+    if (!result.ok) await key.close(signal).catch(() => {});
+    return result;
+  } finally {
+    // With its own time, because the deadline may have passed. Else the lock ends by itself.
+    await key.unlock(AbortSignal.timeout(2000)).catch(() => {});
+  }
 }
 
 async function request(
@@ -79,7 +130,7 @@ async function request(
   signal: AbortSignal,
 ): Promise<CreateBookingResult> {
   const client = await userClient(signal);
-  const [earlier, profile] = await Promise.all([
+  const [earlier, found] = await Promise.all([
     readEarlier(client, userId, input.idempotencyKey),
     client
       .from("profiles")
@@ -91,34 +142,18 @@ async function request(
   // Also when the name, the phone or the rules changed since.
   if (earlier && isSame(earlier, input)) return { ok: true, id: earlier.id };
 
-  const { full_name: customerName, phone_e164: customerPhone } = profileSchema.parse(profile.data);
-  if (!customerName || !customerPhone) return refuse("details_needed");
+  const { full_name: name, phone_e164: phone } = profileSchema.parse(found.data);
+  if (!name || !phone) return refuse("details_needed");
+  const customer = { id: userId, name, phone };
+  const ip = otpClientAddress(await headers());
+  if (!ip) throw new Error("The host did not say who is calling");
+  if (!earlier) return bookOnce(client, input, customer, ip, signal);
 
-  // With an earlier booking `book_stations` only compares, so there is nothing to count.
-  if (!earlier) {
-    const ip = otpClientAddress(await headers());
-    if (!ip) throw new Error("The host did not say who is calling");
-    if (!(await countRequest({ by: "account", value: userId }, ip, signal))) {
-      // The other tap may have used the last one, and be about to make the booking.
-      await wait(400, undefined, { signal });
-      const twin = await readEarlier(client, userId, input.idempotencyKey);
-      return twin && isSame(twin, input) ? { ok: true, id: twin.id } : refuse("too_many_requests");
-    }
+  // Over the limit this is still true, and "too many" would hide that they have a request.
+  if (!(await countRequest({ by: "account", value: userId }, ip, signal))) {
+    return refuse("key_reused");
   }
-
-  const choice: Choice = input;
-  const answer = await bookStations(
-    {
-      ...choice,
-      idempotencyKey: input.idempotencyKey,
-      customerName,
-      customerPhone,
-      profileId: userId,
-      controllers: input.controllers ?? undefined,
-    },
-    signal,
-  );
-  return answer.ok ? { ok: true, id: answer.id } : refuse(answer.reason, answer.stations);
+  return book(input, customer, signal);
 }
 
 /**
