@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { signInCopy } from "@/features/account/buildSignInCopy";
 import { SignInLauncher } from "@/features/account/SignInLauncher";
 import type { SignInCopy } from "@/features/account/signInCopy";
 import { Link } from "@/i18n/navigation";
@@ -46,44 +47,7 @@ export async function SiteHeader() {
     getTranslations("nav"),
     getTranslations("signIn"),
   ]);
-  const copy: SignInCopy = {
-    welcome: s("welcome"),
-    close: s("close"),
-    whatsapp: s("whatsapp"),
-    google: s("google"),
-    emailCode: s("emailCode"),
-    email: s("email"),
-    sendCode: s("sendCode"),
-    back: s("back"),
-    changeEmail: s("changeEmail"),
-    emailInvalid: s("emailInvalid"),
-    captchaRequired: s("captchaRequired"),
-    captchaFailed: s("captchaFailed"),
-    phoneAlreadyVerified: s("phoneAlreadyVerified"),
-    phone: s("phone"),
-    phoneHint: s("phoneHint"),
-    code: s("code"),
-    emailCodeSent: s("emailCodeSent"),
-    phoneCodeSent: s("phoneCodeSent"),
-    verify: s("verify"),
-    resend: s("resend"),
-    resendCountdown: s("resendCountdown", { seconds: "{seconds}" }),
-    changeNumber: s("changeNumber"),
-    sending: s("sending"),
-    verifying: s("verifying"),
-    returning: s("returning"),
-    failed: s("failed"),
-    signedIn: s("signedIn"),
-    phoneInvalid: s("phoneInvalid"),
-    codeInvalid: s("codeInvalid"),
-    rateLimited: s("rateLimited"),
-    verifyLimited: s("verifyLimited"),
-    providerLimited: s("providerLimited"),
-    browserTitle: s("browserTitle"),
-    browserMenu: s("browserMenu"),
-    browserChoose: s("browserChoose"),
-    browserCopy: s("browserCopy"),
-  };
+  const copy = signInCopy(s);
   const account = t("account");
   const label = t("signIn");
   return (

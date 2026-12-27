@@ -5,19 +5,19 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 /** How long the change of page may take before the request's page is loaded from scratch. */
 const patience = 10_000;
 
-interface Options {
-  /** Opens the request's page; `byLoad` as a full page load. */
-  go: (id: string, isEarlier: boolean, byLoad: boolean) => void;
+interface Options<Target> {
+  /** Opens the next page; `byLoad` as a full page load. */
+  go: (target: Target, byLoad: boolean) => void;
   /** The customer is back on the booking page: nothing of the sent booking is left on it. */
   reset: () => void;
 }
 
 /**
- * From "staff have it" until the request's page shows. The booking page holds still meanwhile:
+ * From "staff have it", or "we need your details", until the next page shows. The booking page holds still meanwhile:
  * any change of its address would cancel the change of page.
  */
-export function useLeaveForRequest({ go, reset }: Options) {
-  const [sent, setSent] = useState<{ id: string; isEarlier: boolean } | null>(null);
+export function useLeaveForRequest<Target>({ go, reset }: Options<Target>) {
+  const [sent, setSent] = useState<{ target: Target } | null>(null);
   const wasHidden = useRef(false);
 
   const comeBack = useEffectEvent(() => {
@@ -25,7 +25,7 @@ export function useLeaveForRequest({ go, reset }: Options) {
     setSent(null);
     reset();
   });
-  const load = useEffectEvent((id: string, isEarlier: boolean) => go(id, isEarlier, true));
+  const load = useEffectEvent((target: Target) => go(target, true));
 
   // Next.js keeps a page that was left, with its effects undone, and the browser can as well.
   useEffect(() => {
@@ -40,15 +40,15 @@ export function useLeaveForRequest({ go, reset }: Options) {
 
   useEffect(() => {
     if (!sent) return;
-    const timer = window.setTimeout(() => load(sent.id, sent.isEarlier), patience);
+    const timer = window.setTimeout(() => load(sent.target), patience);
     return () => window.clearTimeout(timer);
   }, [sent]);
 
   return {
     isLeaving: sent !== null,
-    leave(id: string, isEarlier: boolean) {
-      setSent({ id, isEarlier });
-      go(id, isEarlier, false);
+    leave(target: Target) {
+      setSent({ target });
+      go(target, false);
     },
   };
 }

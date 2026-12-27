@@ -12,6 +12,8 @@ interface FieldProps extends Omit<ComponentProps<"input">, "aria-invalid" | "ari
   leftToRight?: boolean;
   /** Set in Chakra Petch, as the canvas does for the PC username. Other fields use IBM Plex. */
   brandFont?: boolean;
+  /** The hint comes before the error, as on the PC password of the details screen. */
+  hintFirst?: boolean;
 }
 
 export function Field({
@@ -20,12 +22,18 @@ export function Field({
   error,
   leftToRight = false,
   brandFont = false,
+  hintFirst = false,
   className = "",
   ...input
 }: FieldProps) {
   const ownId = useId();
   const id = input.id ?? ownId;
   const described = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
+  const helper = hint && (
+    <p id={`${id}-hint`} className="type-helper text-ink-muted">
+      {hint}
+    </p>
+  );
   return (
     <div className={`grid min-w-0 gap-1.5 ${className}`}>
       <label htmlFor={id} className="type-label">
@@ -42,6 +50,7 @@ export function Field({
           error ? "inset-ring-2 inset-ring-danger" : "inset-ring inset-ring-line"
         } ${leftToRight ? "rtl:text-end" : ""} ${brandFont ? "font-ui" : ""}`}
       />
+      {hintFirst && helper}
       {/* Red words on charcoal are 4.49:1, too little: there the red edge says it and the words are
           white. The region is always there, so a screen reader is already listening when an error arrives. */}
       <div aria-live="polite" className="-mt-1.5 not-empty:mt-0">
@@ -51,11 +60,7 @@ export function Field({
           </p>
         )}
       </div>
-      {hint && (
-        <p id={`${id}-hint`} className="type-helper text-ink-muted">
-          {hint}
-        </p>
-      )}
+      {!hintFirst && helper}
     </div>
   );
 }
