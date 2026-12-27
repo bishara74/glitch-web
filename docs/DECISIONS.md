@@ -228,3 +228,8 @@ One or two lines each, newest last.
 - 2026-12-27 · Staff requests page: the refuse dialog has no reason chosen in advance, except "seats not available" on a clash. The lookalike question is a white band, so it stands out without amber.
 - 2026-12-27 · Staff requests page: before refreshing it asks the server for a small file, because Next.js reloads the whole page when a refresh can't get through. "May be old" shows when that fails or a refresh brings nothing new.
 - 2026-12-27 · Staff requests page: ggLeap data older than 2 minutes, or never read, shows a bar and leaves confirming possible. A request past its time is listed without buttons and is not counted as waiting.
+- 2026-12-27 · T-028: `createBooking` first looks for the customer's own booking with the same key and choice and returns it, without counting it in the limits, also when their name or the rules changed since. The same key with another choice is `key_reused`.
+- 2026-12-27 · T-028: the customer's limit is counted before the address's, so one who is over their own uses up nothing of everybody's. Refusals by the rules count too. The keys are HMACs, and IPv6 counts by /64, as for sign-in codes.
+- 2026-12-27 · T-028: without Vercel's address header, on Vercel, a request is refused as `unavailable`; anywhere else all requests share one address budget of 20 in 10 minutes.
+- 2026-12-27 · T-028: `customerRequest` shows only bookings made while signed in, to staff too. Matching a guest's booking by a verified phone comes with T-030.
+- 2026-12-27 · T-028: `expiresAt` is null once staff said yes, although it still reads `waiting` until ggLeap has it. With seats in two zones the names are joined with " + " and `floor` is that of the first seat.

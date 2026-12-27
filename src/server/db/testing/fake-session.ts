@@ -5,18 +5,16 @@ export const sessionCookieName = "sb-localhost-auth-token";
 const base64url = (value: object | string) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
-export function sessionEnding(inSeconds: number, refreshToken = "old-token") {
+export function sessionEnding(inSeconds: number, refreshToken = "old-token", id = person.id) {
   const exp = Math.floor(Date.now() / 1000) + inSeconds;
-  const token = [{ alg: "HS256", typ: "JWT" }, { sub: person.id, exp }, {}]
-    .map(base64url)
-    .join(".");
+  const token = [{ alg: "HS256", typ: "JWT" }, { sub: id, exp }, {}].map(base64url).join(".");
   return {
     access_token: token,
     refresh_token: refreshToken,
     expires_at: exp,
     expires_in: inSeconds,
     token_type: "bearer",
-    user: person,
+    user: { ...person, id },
   };
 }
 
