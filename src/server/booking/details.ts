@@ -44,26 +44,27 @@ async function readLabel(signal: AbortSignal): Promise<string> {
   return email || (phone ? `+${phone.replace(/^\+/, "")}` : "");
 }
 
-/** Who the details screen is for. It never throws; signed out when unsure. */
+/** Who the details screen is for. It never throws. */
 export async function detailsStart(): Promise<DetailsStart> {
-  const signedOut: DetailsStart = { signedIn: null, needsLogin: true };
+  const unsure: DetailsStart = { signedIn: null, needsLogin: true, unsure: true };
   // Not inside the try: a page being prerendered stops here.
   const user = await currentUser().catch((error: unknown) => {
-    if (error instanceof Error && error.name === "AuthUnavailableError") return null;
+    if (error instanceof Error && error.name === "AuthUnavailableError") return "unsure" as const;
     throw error;
   });
-  if (!user) return signedOut;
+  if (!user) return { signedIn: null, needsLogin: true };
+  if (user === "unsure") return unsure;
   try {
     return await withDeadline(4000, async (signal) => {
       const [{ needsLogin, name, phone }, label] = await Promise.all([
         readContact(user.id, signal),
         readLabel(signal),
       ]);
-      return { signedIn: { label, name, phone }, needsLogin };
+      return { signedIn: { id: user.id, label, name, phone }, needsLogin };
     });
   } catch (error) {
     // Never the message: it can repeat a name or a phone.
     console.error("Details not read:", error instanceof Error ? error.name : "unknown");
-    return signedOut;
+    return unsure;
   }
 }
