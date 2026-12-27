@@ -7,11 +7,11 @@ import type { DetailsFormState } from "./useDetailsForm";
 /** Name, mobile and the WhatsApp box. */
 export function ContactFields({ form }: { form: DetailsFormState }) {
   const t = useTranslations("details.signup");
-  const { values, errors, refs, set } = form;
+  const { values, errors, attach, set } = form;
   return (
     <div className="grid gap-3.5">
       <Field
-        ref={(input) => void (refs.current.name = input)}
+        ref={attach("name")}
         label={t("name")}
         placeholder={t("namePlaceholder")}
         autoComplete="name"
@@ -22,7 +22,7 @@ export function ContactFields({ form }: { form: DetailsFormState }) {
         onChange={(event) => set("name", event.target.value)}
       />
       <Field
-        ref={(input) => void (refs.current.phone = input)}
+        ref={attach("phone")}
         label={t("phone")}
         placeholder="+970 5X XXX XXXX"
         type="tel"
@@ -51,7 +51,7 @@ export function ContactFields({ form }: { form: DetailsFormState }) {
 /** The username and password for the PCs at the center. */
 export function PcLogin({ form }: { form: DetailsFormState }) {
   const t = useTranslations("details.signup");
-  const { values, errors, refs, set } = form;
+  const { values, errors, attach, set } = form;
   return (
     <section aria-labelledby="pc-login" className="cut cut-lg grid gap-3.5 bg-surface p-4">
       <div data-surface="">
@@ -62,7 +62,7 @@ export function PcLogin({ form }: { form: DetailsFormState }) {
       </div>
       <div data-surface="" className="grid gap-3.5">
         <Field
-          ref={(input) => void (refs.current.username = input)}
+          ref={attach("username")}
           label={t("username")}
           placeholder="rami_k"
           autoComplete="username"
@@ -78,7 +78,7 @@ export function PcLogin({ form }: { form: DetailsFormState }) {
           onChange={(event) => set("username", event.target.value)}
         />
         <Field
-          ref={(input) => void (refs.current.password = input)}
+          ref={attach("password")}
           label={t("password")}
           hint={t("passwordHint")}
           hintFirst

@@ -44,7 +44,10 @@ type Translate = (key: Key, values?: { seconds: string }) => string;
 /** The sign-in sheet's words, from the `signIn` messages. */
 export function signInCopy(t: Translate): SignInCopy {
   return {
-    ...(Object.fromEntries(keys.map((key) => [key, t(key)])) as Omit<SignInCopy, "resendCountdown">),
+    ...(Object.fromEntries(keys.map((key) => [key, t(key)])) as Omit<
+      SignInCopy,
+      "resendCountdown"
+    >),
     resendCountdown: t("resendCountdown", { seconds: "{seconds}" }),
   };
 }

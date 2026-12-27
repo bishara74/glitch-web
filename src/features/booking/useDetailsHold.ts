@@ -27,15 +27,12 @@ export function useDetailsHold(options: Options) {
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [wanted] = useState(options.choice);
 
-  const take = useEffectEvent(async (isStale: () => boolean) => {
+  const take = useEffectEvent(() => {
     // A request for these seats may already have arrived, and be what holds them.
     const earlier = readUnanswered();
-    if (earlier && same(earlier.choice, wanted)) return;
+    if (earlier && same(earlier.choice, wanted)) return null;
     holding(wanted);
-    const answer = await options.open(wanted).catch(() => null);
-    // Not knowing is said by nobody: the press on Confirm tells.
-    if (isStale() || !answer || (!answer.ok && answer.reason === "unavailable")) return;
-    setRefusal(answer.ok ? null : answer);
+    return options.open(wanted).catch(() => null);
   });
   const letGo = useEffectEvent(() => {
     if (options.isSent.current) return;
@@ -47,7 +44,11 @@ export function useDetailsHold(options: Options) {
 
   useEffect(() => {
     let stale = false;
-    void take(() => stale);
+    void take()?.then((answer) => {
+      // Not knowing is said by nobody: the press on Confirm tells.
+      if (stale || !answer || (!answer.ok && answer.reason === "unavailable")) return;
+      setRefusal(answer.ok ? null : answer);
+    });
     return () => {
       stale = true;
       letGo();

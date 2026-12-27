@@ -182,7 +182,7 @@
       "unavailable": "We don't know if your request arrived. Press again, it's safe.",
       "checking": "We're still checking your earlier request. Press again in a moment.",
       "request_waiting": "You already have a request waiting for an answer. You can send another once staff answer it.",
-      "address_full": "Many people are booking from this internet connection right now. Sign in, or ask at the counter."
+      "address_full": "A lot is being booked from this internet connection right now. Sign in, or ask at the counter."
     },
     "signup": {
       "title": "One last step.",

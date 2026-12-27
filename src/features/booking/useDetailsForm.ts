@@ -54,7 +54,10 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
   return {
     values,
     errors,
-    refs,
+    /** For the field's `ref`, so that a mistake can take the keyboard there. */
+    attach: (field: DetailsField) => (input: HTMLInputElement | null) => {
+      refs.current[field] = input;
+    },
     refuse,
     /** True when nothing is wrong. */
     check() {

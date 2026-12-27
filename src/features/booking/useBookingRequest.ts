@@ -1,11 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type {
-  CreateBookingInput,
-  CreateBookingResult,
-  FindRequestResult,
-} from "./createBookingTypes";
+import type { CreateBookingInput, FindRequestResult } from "./createBookingTypes";
 import type { DetailsResult } from "./detailsTypes";
 import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } from "./unanswered";
 
