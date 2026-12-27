@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { checkDetails, type DetailsValues } from "./detailsRules";
+import { checkDetails } from "./detailsRules";
 import type { DetailsField, DetailsStart } from "./detailsTypes";
 import { keepDraft, readDraft } from "./draft";
 
-type Values = DetailsValues & { whatsapp: boolean };
+type Values = { name: string; phone: string; username: string; password: string; whatsapp: boolean };
 
 /** What the customer types, kept in the tab, and what is wrong with it. */
 export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
@@ -52,7 +52,9 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
     refuse,
     /** True when nothing is wrong. */
     check() {
-      const wrong = checkDetails(values, needsLogin);
+      const { name, phone, username, password } = values;
+      const login = needsLogin ? { username, password } : null;
+      const wrong = checkDetails({ name, phone, login }, needsLogin);
       refuse(wrong);
       return wrong.length === 0;
     },

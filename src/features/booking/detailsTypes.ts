@@ -19,8 +19,7 @@ export type DetailsResult =
   | { ok: false; reason: "invalid_details"; fields: DetailsField[]; stations: [] };
 
 export type HoldResult =
-  | { ok: true; expiresAt: string }
-  | Extract<CreateBookingResult, { ok: false }>;
+  { ok: true; expiresAt: string } | Extract<CreateBookingResult, { ok: false }>;
 
 /** What the server knows when the screen opens. */
 export type DetailsStart = {

@@ -33,10 +33,6 @@ export type CreateBookingResult =
       ok: false;
       reason:
         | BookingRefusal
-        /** This customer's earlier request still waits for staff. */
-        | "request_waiting"
-        /** Too many people without an account book from this connection. */
-        | "address_full"
         /** Nobody is signed in. */
         | "sign_in_needed"
         /** The profile has no name or no phone. */

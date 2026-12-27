@@ -26,6 +26,8 @@ export type CustomerRequest = {
   startsAt: string;
   endsAt: string;
   controllers: number | null;
+  /** The PC login of this booking. Null until staff said yes, and when none was asked for. */
+  login: { state: "preparing" | "ready" | "at_counter"; username: string } | null;
   /**
    * Until when staff can answer. In the past while we look in ggLeap a last time. Null once they have
    * said yes, also while it is still `waiting` for ggLeap, and when it is no longer open.
@@ -123,6 +125,7 @@ async function read(
     startsAt: booking.starts_at,
     endsAt: booking.ends_at,
     controllers: booking.controllers,
+    login: null,
     expiresAt: booking.status === "requested" ? booking.request_expires_at : null,
     asOf,
   };

@@ -13,6 +13,7 @@ import type {
   CreateBookingResult,
   FindRequestResult,
 } from "./createBookingTypes";
+import type { DetailsInput, DetailsResult, HoldResult } from "./detailsTypes";
 
 /** A moment Postgres can read. Whether it can be booked is for `book_stations`. */
 const moment = z.iso
@@ -214,4 +215,21 @@ export async function findRequest(idempotencyKey: string): Promise<FindRequestRe
     console.error("Request not looked up:", error instanceof Error ? error.name : "unknown");
     return { status: "unavailable" };
   }
+}
+
+/** Takes the hold, and gives the browser its secret if it has none. Call it when the screen opens. */
+export async function openDetails(
+  _choice: Omit<CreateBookingInput, "idempotencyKey">,
+): Promise<HoldResult> {
+  // Stand-in, until the server half of T-030 is here.
+  return { ok: false, reason: "unavailable", stations: [] };
+}
+
+/** Releases this browser's hold. Never throws. */
+export async function closeDetails(): Promise<void> {}
+
+/** Books with the typed details, signed in or not. */
+export async function bookWithDetails(_input: DetailsInput): Promise<DetailsResult> {
+  // Stand-in, as above.
+  return { ok: false, reason: "unavailable", stations: [] };
 }
