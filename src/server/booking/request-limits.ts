@@ -67,7 +67,7 @@ export async function countRequest(
  * - `open`: a call with this key went to `book_stations`, and no clear no came back.
  * - `counted`: this key with this very choice is counted already.
  */
-export function requestKey(booker: Booker, idempotencyKey: string, choice: string) {
+export function requestKey(booker: Booker, idempotencyKey: string, choice = "") {
   const id = JSON.stringify([booker.by, booker.value, idempotencyKey.toLowerCase()]);
   const lock = limitKey("lock", id);
   const open = limitKey("open", id);
@@ -91,6 +91,14 @@ export function requestKey(booker: Booker, idempotencyKey: string, choice: strin
       if (!openedHere) return "unsure";
       await clear(signal, open);
       return "too_many";
+    },
+
+    /** Only with the lock: whether an earlier call may still land. */
+    async mayLand(signal: AbortSignal): Promise<boolean> {
+      if (!(await hit(signal, open, 1))) return true;
+      // Looking marked it.
+      await clear(signal, open);
+      return false;
     },
 
     /** Only with the lock, after a clear no. An earlier call without an answer stays open. */

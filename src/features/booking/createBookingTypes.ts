@@ -14,6 +14,15 @@ export type CreateBookingInput = {
   controllers: number | null;
 };
 
+/** Whether a request with this key arrived. */
+export type FindRequestResult =
+  /** The customer's own, in whatever state it is. */
+  | { status: "found"; id: string }
+  /** None was made, and none is on its way. */
+  | { status: "none" }
+  /** Not known: an earlier try may still land, nobody is signed in, or no answer. */
+  | { status: "unavailable" };
+
 export type CreateBookingResult =
   /**
    * The request was made. It is not a confirmed booking, and when the key is used again it may have
