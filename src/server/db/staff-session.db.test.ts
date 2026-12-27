@@ -263,6 +263,19 @@ const ownAccounts: [string, Change][] = [
       await link(id, email.toUpperCase());
     },
   ],
+  [
+    "its own, and an email identity with another address",
+    async (id) => {
+      const sub = randomUUID();
+      const identity = JSON.stringify({ sub, email: `${sub}@example.test` });
+      await db.admin(
+        `insert into auth.identities
+           (provider_id, user_id, identity_data, provider, created_at, updated_at)
+         values ($1, $2, $3::jsonb, 'email', now(), now())`,
+        [sub, id, identity],
+      );
+    },
+  ],
 ];
 const otherAccounts: [string, Change][] = [
   ["none", unlink],
@@ -286,6 +299,14 @@ const otherAccounts: [string, Change][] = [
   [
     "one, but the account has no address",
     (id) => db.admin("update auth.users set email = null where id = $1", [id]),
+  ],
+  [
+    "one without an address, and the account has none either",
+    async (id, email) => {
+      await unlink(id, email);
+      await linkGoogle(db.admin, id);
+      await db.admin("update auth.users set email = null where id = $1", [id]);
+    },
   ],
 ];
 const changeAll = (change: Change) => async () => {
