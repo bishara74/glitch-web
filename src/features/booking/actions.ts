@@ -45,6 +45,7 @@ const detailsSchema = inputSchema.extend({
   whatsapp: z.boolean(),
   login: z.strictObject({ username: typed, password: typed }).nullable(),
   locale: z.enum(["ar", "en"]),
+  account: z.uuid().nullish(),
 });
 
 /** Never the message: Postgres can repeat a name or a phone in it. */
@@ -109,8 +110,12 @@ export async function bookWithDetails(input: DetailsInput): Promise<DetailsResul
     const parsed = detailsSchema.safeParse(input);
     if (!parsed.success) return refuse("invalid");
     if (!(await hasCookie())) return refuse("cookies_needed");
-    const { name, phone, whatsapp, login, locale, ...choice } = parsed.data;
+    const { name, phone, whatsapp, login, locale, account, ...choice } = parsed.data;
     const user = await currentUser();
+    // The details on the screen may be somebody else's. Without a session they are a guest's.
+    if (user && account !== undefined && account !== user.id) {
+      return { ok: false, reason: "account_changed", stations: [] };
+    }
     const sender = await readSender(user?.id ?? null);
     return await withDeadline(8000, async (signal) => {
       const needsLogin = user ? (await readContact(user.id, signal)).needsLogin : true;

@@ -425,6 +425,47 @@ describe("sent signed in, without an answer, and then the session ends", () => {
   });
 });
 
+describe("the account that the screen showed", () => {
+  it("is another one now: nothing is sent, counted or saved, whatever else is wrong", async () => {
+    const [shown, now] = [await customer(), await customer("full_name = 'Sami'")];
+    const who = visitor();
+    signIn(now, who);
+    goTo(who);
+    await openDetails(choice());
+    const before = await everythingStored();
+    for (const account of [shown, null]) {
+      for (const changes of [{}, { name: "", phone: "", login: null }]) {
+        expect(await bookWithDetails(details({ account, ...changes }))).toEqual(
+          refused("account_changed"),
+        );
+      }
+    }
+    expect(await everythingStored()).toBe(before);
+    expect(await sent({ account: now })).toEqual(expect.any(String));
+    expect(await profile(shown)).toMatchObject({ full_name: "Omar", contact_phone_e164: null });
+  });
+
+  it("is not compared when the screen was unsure, or when nobody is signed in", async () => {
+    const id = await customer();
+    const who = visitor();
+    signIn(id, who);
+    goTo(who);
+    expect(await booking(await sent())).toMatchObject({ profile_id: id });
+    for (const [n, account] of [id, null, undefined].entries()) {
+      goTo(visitor());
+      const request = await sent({ account, stationIds: seats(n + 2) });
+      expect(await booking(request)).toMatchObject({ profile_id: null });
+    }
+  });
+
+  it("is an id, null or left out", async () => {
+    for (const account of ["", "1", 1, {}]) {
+      const input = { ...details(), account } as DetailsInput;
+      expect(await bookWithDetails(input)).toEqual(refused("invalid"));
+    }
+  });
+});
+
 /** Every row of every table of ours, as text. */
 async function everythingStored(): Promise<string> {
   const { rows } = await db.admin<{ name: string }>(
@@ -983,10 +1024,16 @@ describe("what the details screen starts with", () => {
     const signedOut = { signedIn: null, needsLogin: true };
     expect(await detailsStart()).toEqual(signedOut);
     const who = visitor();
-    signIn(await customer("full_name = 'Omar', contact_phone_e164 = '+970591111111'"), who);
+    const account = await customer("full_name = 'Omar', contact_phone_e164 = '+970591111111'");
+    signIn(account, who);
     goTo(who);
-    expect(await detailsStart()).toMatchObject({
-      signedIn: { name: "Omar", phone: "+970591111111" },
+    expect(await detailsStart()).toEqual({
+      signedIn: {
+        id: account,
+        label: expect.any(String),
+        name: "Omar",
+        phone: "+970591111111",
+      },
       needsLogin: true,
     });
     await db.admin("update public.profiles set ggleap_user_uuid = gen_random_uuid()");
@@ -996,8 +1043,12 @@ describe("what the details screen starts with", () => {
     expect(await login(id)).toBeUndefined();
     for (const path of ["/user", "/profiles"]) {
       broken = path;
-      expect(await detailsStart()).toEqual(signedOut);
+      expect(await detailsStart()).toEqual({ ...signedOut, unsure: true });
     }
+    // Supabase refuses this session: that is an answer.
+    broken = "";
+    signIn(randomUUID(), who);
+    expect(await detailsStart()).toEqual(signedOut);
   });
 
   it("a contact phone is enough for booking from the sheet, and the proven one comes first", async () => {
