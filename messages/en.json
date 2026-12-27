@@ -429,7 +429,13 @@
     "arrivedMany": "New booking requests: {digits}",
     "fromTo": "{start}–{end}",
     "liveOld": "Information from ggLeap is old.",
-    "liveOldDo": "Check ggLeap itself before you confirm."
+    "liveOldDo": "Check ggLeap itself before you confirm.",
+    "whatsapp": "Send on WhatsApp",
+    "whatsappFor": "Send {name} the message on WhatsApp",
+    "noWhatsapp": "This customer asked for no WhatsApp messages.",
+    "pausedUntil": "This account is paused until {when}.",
+    "loginTaken": "The PC username is taken. Make the PC login at the counter.",
+    "loginFailed": "The PC login could not be made. Make it at the counter."
   },
   "requestPage": {
     "loading": "Getting your booking",
@@ -478,5 +484,16 @@
     "loginReady": "Your PC login is ready: <name></name>",
     "loginPreparing": "We're setting up your PC login.",
     "loginCounter": "For your PC login, tell the counter."
+  },
+  "staffMessage": {
+    "confirmed": "Hi {name}, this is GLITCH. Your booking on {day} from {start} to {end} is confirmed. Seats: {seats}. Code: {code}. Pay at the counter.",
+    "refused": "Hi {name}, this is GLITCH. We can't take your booking on {day} from {start} to {end}, seats {seats}. {reason} You can choose another time on our site.",
+    "seatsBetween": ", ",
+    "reasons": {
+      "seats_not_available": "The seats aren't available.",
+      "center_closed": "The center is closed at that time.",
+      "phone_unreachable": "We couldn't reach you on the phone.",
+      "other": "We couldn't take the booking this time."
+    }
   }
 }

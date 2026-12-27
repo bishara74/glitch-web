@@ -10,6 +10,7 @@ export const sampleOptions = z.object({
       "clash",
       "late",
       "old",
+      "paused",
       "empty",
       "loading",
       "error",
@@ -67,6 +68,8 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
     device: "pc",
     stations: pc("07", "08", "09"),
     zone: { ar: "PC عادي", en: "PC, regular" },
+    // ?state=paused
+    pausedUntil: state === "paused" ? at(3 * 24 * 60) : null,
   });
   const asked = request(1, 17, {
     code: "M2XD8R",
@@ -92,6 +95,7 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
   const waiting: Partial<Record<SampleState, BookingRequest[]>> = {
     mix: [urgent, asked, ps5],
     old: [urgent, asked, ps5],
+    paused: [urgent, ps5],
     question: [{ ...asked, expiresAt: at(9), requestedAt: at(-21) }, ps5],
     clash: [clashing, ps5],
     late: [{ ...urgent, expiresAt: at(-1), requestedAt: at(-31) }, ps5],
@@ -149,6 +153,20 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
               decidedBy: "سارة",
             }),
             done(5, 210, { code: "J5ZE7P", customerName: "فادي حنا", outcome: "expired" }),
+            done(6, 240, {
+              code: "R3KD8M",
+              customerName: "Dana Saleh",
+              outcome: "confirmed",
+              customerLocale: "en",
+              login: "name_taken",
+            }),
+            done(7, 260, {
+              code: "W2PX6T",
+              customerName: "كريم داود",
+              outcome: "confirmed",
+              whatsappOptIn: false,
+              login: "failed",
+            }),
           ],
     asOf: now.toISOString(),
     utcOffsetMinutes: 120,

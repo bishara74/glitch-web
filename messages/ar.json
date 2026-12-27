@@ -429,7 +429,13 @@
     "arrivedMany": "وصلت طلبات حجز جديدة: {digits}",
     "fromTo": "من {start} لـ {end}",
     "liveOld": "معلومات ggLeap قديمة.",
-    "liveOldDo": "تأكّد من ggLeap نفسه قبل ما تأكّد الطلب."
+    "liveOldDo": "تأكّد من ggLeap نفسه قبل ما تأكّد الطلب.",
+    "whatsapp": "ابعت على واتساب",
+    "whatsappFor": "ابعت الرسالة لـ {name} على واتساب",
+    "noWhatsapp": "الزبون ما بدّه رسائل على واتساب.",
+    "pausedUntil": "هالحساب موقوف لحد {when}.",
+    "loginTaken": "اسم المستخدم للأجهزة محجوز. اعملوا الحساب على الكاونتر.",
+    "loginFailed": "ما قدرنا نعمل حساب الأجهزة. اعملوه على الكاونتر."
   },
   "requestPage": {
     "loading": "عم نجيب حجزك",
@@ -478,5 +484,16 @@
     "loginReady": "حسابك على الأجهزة جاهز: <name></name>",
     "loginPreparing": "عم نحضّر حسابك على الأجهزة.",
     "loginCounter": "لحساب الأجهزة، خبّر الكاونتر."
+  },
+  "staffMessage": {
+    "confirmed": "مرحبا {name}، معك GLITCH. تأكّد حجزك يوم {day} من {start} لـ {end}. المقاعد: {seats}. الرمز: {code}. الدفع على الكاونتر.",
+    "refused": "مرحبا {name}، معك GLITCH. ما قدرنا نأكّد حجزك يوم {day} من {start} لـ {end}، المقاعد: {seats}. {reason} بتقدر تختار وقت ثاني على الموقع.",
+    "seatsBetween": "، ",
+    "reasons": {
+      "seats_not_available": "المقاعد مش متاحة.",
+      "center_closed": "المركز مسكّر بهداك الوقت.",
+      "phone_unreachable": "ما قدرنا نوصلك على التلفون.",
+      "other": "ما قدرنا ناخد الحجز هالمرة."
+    }
   }
 }

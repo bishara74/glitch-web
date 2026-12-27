@@ -46,7 +46,7 @@ const data = (waiting: BookingRequest[], seconds = 0): RequestsData => ({
 
 const tree = (given: RequestsData | null, decide: Decide, refresh?: () => void) => (
   <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Hebron">
-    <RequestsScreen data={given} decide={decide} refresh={refresh} />
+    <RequestsScreen words={words} data={given} decide={decide} refresh={refresh} />
   </NextIntlClientProvider>
 );
 
@@ -143,7 +143,11 @@ describe("times, old ggLeap data and requests that ran out", () => {
   it("writes a time as from and to in Arabic, on the card and in the dialog", async () => {
     render(
       <NextIntlClientProvider locale="ar" messages={ar} timeZone="Asia/Hebron">
-        <RequestsScreen data={data([request("Lina", 20)])} decide={answers("refused")} />
+        <RequestsScreen
+          words={words}
+          data={data([request("Lina", 20)])}
+          decide={answers("refused")}
+        />
       </NextIntlClientProvider>,
     );
     // 12:00 UTC plus five hours, at UTC+2.
@@ -371,6 +375,8 @@ describe("refreshing", () => {
     expect(screen.getByText(/What you see may be old/)).toBeVisible();
   });
 });
+
+const words = { ar: ar.staffMessage, en: messages.staffMessage };
 
 const decided = (name: string, outcome: DecidedRequest["outcome"]): DecidedRequest => ({
   id: name,

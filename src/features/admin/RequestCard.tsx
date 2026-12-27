@@ -5,12 +5,14 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { Button } from "@/ui/Button";
 import { CutCard } from "@/ui/CutCard";
 import type { DecisionResult } from "./decision-result";
+import { DecidedExtras } from "./DecidedExtras";
 import { RequestAnswers, type AnswerProps } from "./RequestAnswers";
 import { RequestFacts } from "./RequestFacts";
 import { RequestResult } from "./RequestResult";
 import { RequestMeter, RequestTimeLeft } from "./RequestTimeLeft";
 import { isFinal, secondsLeft } from "./requestView";
 import type { BookingRequest, DecidedRequest } from "./requests";
+import type { MessageWords } from "./whatsapp";
 
 type Props = AnswerProps & {
   now: Date;
@@ -20,6 +22,9 @@ type Props = AnswerProps & {
   gone: boolean;
   outcome: DecidedRequest["outcome"] | undefined;
   onClear: () => void;
+  /** How the recent list tells it, once it does. */
+  decided: DecidedRequest | undefined;
+  words: MessageWords;
 };
 
 export function RequestCard(props: Props) {
@@ -100,6 +105,14 @@ export function RequestCard(props: Props) {
           >
             {t("clear")}
           </Button>
+          {/* Below Clear, so that its arriving moves nothing. */}
+          {gone && props.decided && (
+            <DecidedExtras
+              one={props.decided}
+              words={props.words}
+              utcOffsetMinutes={props.utcOffsetMinutes}
+            />
+          )}
         </CutCard>
       ) : (
         <CutCard

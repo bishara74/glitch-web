@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import ar from "../../../messages/ar.json";
+import en from "../../../messages/en.json";
+import type { DecidedRequest } from "./requests";
+import { whatsappLink } from "./whatsapp";
+
+const words = { ar: ar.staffMessage, en: en.staffMessage };
+
+const one: DecidedRequest = {
+  id: "1",
+  code: "K7M2PQ",
+  customerName: "Rami & co",
+  customerPhone: "+970 599-123456",
+  customerLocale: "en",
+  whatsappOptIn: true,
+  login: null,
+  stationLabels: ["20", "21"],
+  startsAt: "2026-11-19T18:00:00.000Z",
+  endsAt: "2026-11-19T20:00:00.000Z",
+  outcome: "confirmed",
+  refusalReason: null,
+  decidedBy: null,
+  inGgleap: false,
+  decidedAt: "2026-11-19T17:00:00.000Z",
+};
+
+const read = (link: string | null) => new URL(link ?? "").searchParams.get("text");
+
+describe("whatsappLink", () => {
+  it("writes the confirmation in the customer's language, to their number", () => {
+    const link = whatsappLink(one, words, 120);
+    expect(link).toMatch(/^https:\/\/wa\.me\/970599123456\?text=/);
+    expect(read(link)).toBe(
+      "Hi Rami & co, this is GLITCH. Your booking on Thursday 19 November from 20:00 to 22:00" +
+        " is confirmed. Seats: 20, 21. Code: K7M2PQ. Pay at the counter.",
+    );
+    expect(read(whatsappLink({ ...one, customerLocale: "ar" }, words, 120))).toContain(
+      "من 20:00 لـ 22:00. المقاعد: 20، 21",
+    );
+  });
+
+  it("gives a refusal its reason, and has one for a refusal without any", () => {
+    const refused = { ...one, outcome: "refused" as const };
+    const why = words.en.reasons;
+    expect(
+      read(whatsappLink({ ...refused, refusalReason: "center_closed" }, words, 120)),
+    ).toContain(why.center_closed);
+    expect(read(whatsappLink(refused, words, 120))).toContain(why.other);
+  });
+
+  it.each(["sending", "expired", "cancelled", "failed"] as const)("%s: no message", (outcome) => {
+    expect(whatsappLink({ ...one, outcome }, words, 120)).toBeNull();
+  });
+
+  it("has nowhere to send without a number", () => {
+    expect(whatsappLink({ ...one, customerPhone: "" }, words, 120)).toBeNull();
+  });
+
+  it("has no link and no emoji in any message", () => {
+    for (const language of [words.ar, words.en]) {
+      expect(JSON.stringify(language)).not.toMatch(/https?:|www\.|\p{Extended_Pictographic}/u);
+    }
+  });
+});
