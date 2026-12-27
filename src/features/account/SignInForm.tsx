@@ -12,8 +12,10 @@ import {
   verifyWhatsAppCode,
 } from "./actions";
 import { CodeCaptcha } from "./CodeCaptcha";
+import { normalizeCodeEmail, normalizeCodePhone, westernDigits } from "./codeRecipient";
 import type { SignInCopy } from "./signInCopy";
 import { useCaptchaToken } from "./useCaptchaToken";
+import { useCodeDetails } from "./useCodeDetails";
 import { useResendCountdown, type CodeMethod } from "./useResendCountdown";
 
 type Work = "send" | "verify" | "resend";
@@ -22,6 +24,7 @@ type NoticeCode = AppErrorCode | "captcha_failed";
 export function SignInForm({
   method,
   open,
+  sheetOpen,
   visit,
   captchaSiteKey,
   copy,
@@ -30,35 +33,43 @@ export function SignInForm({
 }: {
   method: CodeMethod;
   open: boolean;
+  sheetOpen: boolean;
   visit: number;
   captchaSiteKey: string;
   copy: SignInCopy;
   onSuccess: () => void;
   onBack: () => void;
 }) {
-  const [recipient, setRecipient] = useState("");
-  const [delivery, setDelivery] = useState<{ recipient: string; challenge: string } | null>(null);
-  const [code, setCode] = useState("");
+  const details = useCodeDetails(sheetOpen);
+  const { recipient, delivery, code } = details;
   const [notice, setNotice] = useState<{ code: NoticeCode; visit: number } | null>(null);
   const error = notice?.visit === visit ? notice.code : null;
   const [captchaCycle, setCaptchaCycle] = useState(0);
+  const [scriptAttempt, setScriptAttempt] = useState(0);
+  const scriptFailed = useRef(false);
   const { onToken, onError, waitForToken, consume } = useCaptchaToken(open);
   const captchaReady = useCallback(
     (token: string) => {
       onToken(token);
-      if (token)
-        setNotice((old) =>
-          old?.code === "captcha_failed" || old?.code === "captcha_required" ? null : old,
-        );
+      if (token) setNotice((old) => (old?.code === "captcha_failed" ? null : old));
     },
     [onToken],
   );
+  const scriptError = useCallback(() => {
+    scriptFailed.current = true;
+    onError();
+  }, [onError]);
   const [work, setWork] = useState<Work | null>(null);
   const locked = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const countdown = useResendCountdown(method);
   const phone = method === "whatsapp";
+  const normalize = phone ? normalizeCodePhone : normalizeCodeEmail;
+  const seconds = countdown.seconds(delivery?.recipient ?? normalize(recipient));
+  const resendLabel = seconds
+    ? copy.resendCountdown.replace("{seconds}", String(seconds))
+    : undefined;
   const changeRecipient = phone ? copy.changeNumber : copy.changeEmail;
 
   useEffect(() => {
@@ -87,11 +98,19 @@ export function SignInForm({
   }
 
   function send(resend = false) {
+    const address = resend && delivery ? delivery.recipient : recipient;
+    if (details.expiresAt && Date.now() >= details.expiresAt) return details.clear();
+    if (countdown.seconds(normalize(address), Date.now())) return;
     void run(resend ? "resend" : "send", async () => {
+      if (scriptFailed.current) {
+        scriptFailed.current = false;
+        consume();
+        setScriptAttempt((attempt) => attempt + 1);
+      }
       const token = captchaSiteKey ? await waitForToken() : null;
       if (token === undefined) return;
       if (!token) return report("captcha_failed");
-      const address = resend && delivery ? delivery.recipient : recipient;
+      if (details.expiresAt && Date.now() >= details.expiresAt) return;
       const result = await (
         phone ? requestWhatsAppCode(address, token) : requestEmailCode(address, token)
       ).finally(() => {
@@ -99,17 +118,18 @@ export function SignInForm({
         setCaptchaCycle((cycle) => cycle + 1);
       });
       if (!result.ok) return report(result.error.code);
-      setDelivery({
-        recipient: "phone" in result.data ? result.data.phone : result.data.email,
+      const sentTo = "phone" in result.data ? result.data.phone : result.data.email;
+      details.delivered(recipient || address, {
+        recipient: sentTo,
         challenge: result.data.challenge,
       });
-      setCode("");
-      countdown.start();
+      countdown.start(sentTo);
     });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (details.expiresAt && Date.now() >= details.expiresAt) return details.clear();
     if (!delivery) return send();
     void run("verify", async () => {
       const verify = phone ? verifyWhatsAppCode : verifyEmailCode;
@@ -158,12 +178,7 @@ export function SignInForm({
             autoComplete="one-time-code"
             error={error === "code_invalid" ? copy.codeInvalid : undefined}
             onChange={(event) => {
-              setCode(
-                event.target.value
-                  .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15))
-                  .replace(/\D/g, "")
-                  .slice(0, 6),
-              );
+              details.typeCode(westernDigits(event.target.value).replace(/\D/g, "").slice(0, 6));
               setNotice(null);
             }}
           />
@@ -178,13 +193,7 @@ export function SignInForm({
             <Button
               kind="quiet"
               busy={work === "resend"}
-              unavailable={
-                countdown.seconds
-                  ? copy.resendCountdown.replace("{seconds}", String(countdown.seconds))
-                  : busy && work !== "resend"
-                    ? copy.resend
-                    : undefined
-              }
+              unavailable={resendLabel ?? (busy && work !== "resend" ? copy.resend : undefined)}
               onClick={() => send(true)}
             >
               {copy.resend}
@@ -193,8 +202,7 @@ export function SignInForm({
               kind="quiet"
               unavailable={busy ? changeRecipient : undefined}
               onClick={() => {
-                setDelivery(null);
-                setCode("");
+                details.changeRecipient();
                 setNotice(null);
               }}
             >
@@ -216,19 +224,21 @@ export function SignInForm({
             maxLength={phone ? 32 : 254}
             error={fieldError}
             onChange={(event) => {
-              setRecipient(event.target.value);
+              details.typeRecipient(event.target.value);
               setNotice(null);
             }}
           />
-          <Button type="submit" busy={work === "send"}>
+          <Button type="submit" busy={work === "send"} unavailable={resendLabel}>
             {copy.sendCode}
           </Button>
         </>
       )}
-      {open && captchaSiteKey && (!delivery || !countdown.seconds) && (
+      {open && captchaSiteKey && !seconds && (
         <CodeCaptcha
           key={captchaCycle}
           siteKey={captchaSiteKey}
+          scriptAttempt={scriptAttempt}
+          onScriptError={scriptError}
           onToken={captchaReady}
           onError={onError}
         />

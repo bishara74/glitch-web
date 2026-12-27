@@ -335,6 +335,157 @@ test.describe("Sign-in follow-up", { tag: "@auth-stand-in" }, () => {
     return dialog;
   }
 
+  test("keeps the server CAPTCHA refusal visible when the next token arrives", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.route("https://challenges.cloudflare.com/turnstile/**", (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: `
+        let widgets = 0;
+        window.turnstile = { render(host, options) {
+          const count = ++widgets;
+          queueMicrotask(() => {
+            host.dataset.testChallenge = String(count);
+            options.callback(count === 1 ? "refused-locally" : "stand-in-captcha-" + crypto.randomUUID());
+          });
+          return String(count);
+        }, remove() {} };
+      `,
+      }),
+    );
+    const dialog = await emailForm(page, isMobile, languages[1], "captcha-refusal@example.test");
+    await expect(dialog.locator("[data-test-challenge='1']")).toBeAttached();
+    await dialog.getByRole("button", { name: "Send code" }).click();
+    await expect(dialog.locator("[data-test-challenge='2']")).toBeAttached();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Complete the security check, then send the code.",
+    );
+    await dialog.getByRole("textbox", { name: "Email address" }).fill("captcha-retry@example.test");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Send code" }).click();
+    await expect(dialog.getByRole("textbox", { name: "6-digit code" })).toBeVisible();
+  });
+
+  test("retries a failed Turnstile script on the next Send", async ({ page, isMobile }) => {
+    let requests = 0;
+    const { promise: failFirst, resolve: fail } = Promise.withResolvers<void>();
+    await page.route("https://challenges.cloudflare.com/turnstile/**", async (route) => {
+      if (++requests === 1) {
+        await failFirst;
+        return route.abort("failed");
+      }
+      return route.fulfill({
+        contentType: "application/javascript",
+        body: 'window.turnstile = { render(host, options) { queueMicrotask(() => options.callback("stand-in-captcha-" + crypto.randomUUID())); return "stub"; }, remove() {} };',
+      });
+    });
+    const dialog = await emailForm(page, isMobile, languages[1], "script-retry@example.test");
+    const send = dialog.getByRole("button", { name: "Send code" });
+    try {
+      await send.click();
+      await expect(send).toHaveAttribute("aria-busy", "true");
+    } finally {
+      fail();
+    }
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "The security check didn’t finish. Try again or reload the page.",
+    );
+    expect(requests).toBe(1);
+    await send.click();
+    await expect(dialog.getByRole("textbox", { name: "6-digit code" })).toBeVisible();
+    expect(requests).toBe(2);
+  });
+
+  for (const method of ["email", "whatsapp"] as const) {
+    const phone = method === "whatsapp";
+    const address = phone ? "0599123464" : "retention@example.test";
+    const alias = phone ? "+970 599 123 464" : "RETENTION@example.test";
+    const other = phone ? "0599123465" : "other-recipient@example.test";
+    const methodName = phone ? "WhatsApp code" : "Email code";
+    const field = phone ? "Mobile number" : "Email address";
+
+    async function openMethod(page: Page, isMobile: boolean) {
+      await page.clock.install();
+      await page.goto("/en/dev/book");
+      await openSheet(page, isMobile, languages[1]);
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: methodName }).click();
+      return dialog;
+    }
+
+    test(
+      "clears " + method + " details on close, idle and visibility deadlines",
+      async ({ page, isMobile }) => {
+        test.skip(phone && !whatsappEnabled, "WhatsApp is disabled");
+        const dialog = await openMethod(page, isMobile);
+        const input = dialog.getByRole("textbox", { name: field });
+        await input.fill(address);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await openSheet(page, isMobile, languages[1]);
+        await expect(input).toHaveValue("");
+
+        await input.fill(address);
+        await page.clock.fastForward(590_000);
+        await expect(input).toHaveValue(address);
+        await input.fill(other);
+        await page.clock.fastForward(590_000);
+        await expect(input).toHaveValue(other);
+        await page.clock.fastForward(11_000);
+        await expect(input).toHaveValue("");
+
+        await input.fill(address);
+        await expect(dialog.locator("[data-test-challenge]")).toBeAttached();
+        await dialog.getByRole("button", { name: "Send code" }).click();
+        const code = dialog.getByRole("textbox", { name: "6-digit code" });
+        await code.fill("123");
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await page.clock.fastForward(590_000);
+        const hiddenCode = page.locator('dialog input[autocomplete="one-time-code"]');
+        await expect(hiddenCode).toHaveValue("123");
+        await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 12_000);
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await expect(hiddenCode).toHaveCount(0);
+        await openSheet(page, isMobile, languages[1]);
+        await expect(input).toHaveValue("");
+        await expect(code).toHaveCount(0);
+      },
+    );
+
+    test(
+      "keeps each " + method + " recipient’s resend cooldown when editing",
+      async ({ page, isMobile }) => {
+        test.skip(phone && !whatsappEnabled, "WhatsApp is disabled");
+        const dialog = await openMethod(page, isMobile);
+        const input = dialog.getByRole("textbox", { name: field });
+        const send = dialog.getByRole("button", { name: "Send code" });
+        const change = dialog.getByRole("button", {
+          name: phone ? "Change number" : "Change email",
+        });
+        const waiting = dialog.getByRole("button", { name: /Resend in/ });
+        await input.fill(address);
+        await expect(dialog.locator("[data-test-challenge]")).toBeAttached();
+        await send.click();
+        await change.click();
+        await input.fill(alias);
+        await expect(waiting).toBeDisabled();
+        await input.press("Enter");
+        await expect(input).toBeVisible();
+        await input.fill(other);
+        await expect(send).toBeEnabled();
+        await send.click();
+        await change.click();
+        await input.fill(address);
+        await expect(waiting).toBeDisabled();
+        await page.clock.fastForward(phone ? 201_000 : 61_000);
+        await expect(send).toBeEnabled();
+      },
+    );
+  }
+
   test("keeps email and WhatsApp at 60 and 200 seconds across the methods screen", async ({
     page,
     isMobile,
@@ -397,6 +548,9 @@ test.describe("Sign-in follow-up", { tag: "@auth-stand-in" }, () => {
             await page.keyboard.press("Escape");
             await expect(dialog).toBeHidden();
             await openSheet(page, isMobile, language);
+            const input = dialog.getByRole("textbox", { name: language.email });
+            await expect(input).toHaveValue("");
+            await input.fill("captcha-reopen@example.test");
             await expect(send).toBeEnabled();
             await send.click();
           }

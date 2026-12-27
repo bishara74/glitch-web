@@ -1,8 +1,7 @@
 "use client";
 
-import Script from "next/script";
 import { useLocale } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 type Turnstile = {
   render: (
@@ -26,70 +25,89 @@ function turnstile() {
   return (window as Window & { turnstile?: Turnstile }).turnstile;
 }
 
+let scriptLoad: Promise<Turnstile> | undefined;
+let scriptFailed = false;
+
+function loadTurnstile(retry: boolean): Promise<Turnstile> {
+  if (scriptLoad && !(retry && scriptFailed)) return scriptLoad;
+  scriptFailed = false;
+  const script = document.createElement("script");
+  script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  script.async = true;
+  scriptLoad = new Promise<Turnstile>((resolve, reject) => {
+    script.onload = () => {
+      const api = turnstile();
+      if (api) resolve(api);
+      else reject(new Error("Turnstile API is missing"));
+    };
+    script.onerror = () => reject(new Error("Turnstile did not load"));
+    document.head.append(script);
+  }).catch((error: unknown) => {
+    script.remove();
+    scriptFailed = true;
+    throw error;
+  });
+  return scriptLoad;
+}
+
 /** A fresh single-use challenge for each send, including resends. */
 export function CodeCaptcha({
   siteKey,
+  scriptAttempt,
   onToken,
   onError,
+  onScriptError,
 }: {
   siteKey: string;
+  scriptAttempt: number;
   onToken: (token: string) => void;
   onError: () => void;
+  onScriptError: () => void;
 }) {
   const locale = useLocale();
   const host = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const api = turnstile();
-    if (!ready || !api || !host.current) return;
-    let id: string;
+    const element = host.current;
+    if (!element) return;
+    let widget: { api: Turnstile; id: string } | undefined;
     let active = true;
-    try {
-      id = api.render(host.current, {
-        sitekey: siteKey,
-        action: "account-otp",
-        appearance: "interaction-only",
-        theme: "dark",
-        size: window.matchMedia("(max-width: 331px)").matches ? "compact" : "normal",
-        language: locale,
-        callback: (token) => {
-          if (active) onToken(token);
-        },
-        "expired-callback": () => {
-          if (active) onToken("");
-        },
-        "error-callback": () => {
-          if (active) onError();
-          return true;
-        },
-      });
-    } catch {
-      onError();
-      return;
-    }
+    void loadTurnstile(scriptAttempt > 0).then(
+      (api) => {
+        if (!active) return;
+        try {
+          const id = api.render(element, {
+            sitekey: siteKey,
+            action: "account-otp",
+            appearance: "interaction-only",
+            theme: "dark",
+            size: window.matchMedia("(max-width: 331px)").matches ? "compact" : "normal",
+            language: locale,
+            callback: (token) => {
+              if (active) onToken(token);
+            },
+            "expired-callback": () => {
+              if (active) onToken("");
+            },
+            "error-callback": () => {
+              if (active) onError();
+              return true;
+            },
+          });
+          widget = { api, id };
+        } catch {
+          onError();
+        }
+      },
+      () => {
+        if (active) onScriptError();
+      },
+    );
     return () => {
       active = false;
-      api.remove(id);
+      if (widget) widget.api.remove(widget.id);
     };
-  }, [ready, siteKey, locale, onToken, onError]);
+  }, [scriptAttempt, siteKey, locale, onToken, onError, onScriptError]);
 
-  function scriptReady() {
-    if (turnstile()) setReady(true);
-  }
-
-  return (
-    <div ref={host} className="empty:hidden">
-      <Script
-        id="glitch-turnstile"
-        src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-        onLoad={() => {
-          if (turnstile()) scriptReady();
-          else onError();
-        }}
-        onReady={scriptReady}
-        onError={onError}
-      />
-    </div>
-  );
+  return <div ref={host} className="empty:hidden" />;
 }

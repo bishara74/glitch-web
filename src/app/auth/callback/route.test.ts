@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { testEnv } from "../../../../tests/e2e/test-env";
 import { AuthUnavailableError } from "@/server/db/deadline";
@@ -60,6 +61,18 @@ it("trades the code for a session, then goes to the page asked for", async () =>
 it("does not promote an existing Google identity from an email OTP session", async () => {
   claims.mockResolvedValue({ data: { claims: { sub: user.id, amr: [{ method: "otp" }] } } });
   await visit({ code: "abc" });
+  expect(promote).not.toHaveBeenCalled();
+});
+
+it("finishes the sign-in without promoting the owner when Google session verification is unavailable", async () => {
+  claims.mockResolvedValue({
+    data: null,
+    error: new AuthRetryableFetchError("fetch failed", 0),
+  });
+  expect(await visit({ code: "abc", next: "/en/book?day=1" })).toBe(
+    "http://localhost:3000/en/book?day=1",
+  );
+  expect(claims).toHaveBeenCalledWith("fake");
   expect(promote).not.toHaveBeenCalled();
 });
 

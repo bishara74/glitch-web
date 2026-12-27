@@ -145,6 +145,7 @@ export function SignInSheet({
           <div key={method} hidden={!selected}>
             <SignInForm
               open={open && selected}
+              sheetOpen={open}
               visit={visit}
               captchaSiteKey={captchaSiteKey}
               method={method}
