@@ -20,8 +20,8 @@ export type CustomerRequest = {
   stations: { id: string; label: string }[];
   /** Seats in two zones: both names, joined with " + ". */
   zone: { ar: string; en: string };
-  /** Of the first station. */
-  floor: number;
+  /** Null when the seats are on both floors. */
+  floor: number | null;
   /** All times are ISO texts in UTC. */
   startsAt: string;
   endsAt: string;
@@ -119,7 +119,7 @@ async function read(
       ar: zones.map(({ name_ar }) => name_ar).join(" + "),
       en: zones.map(({ name_en }) => name_en).join(" + "),
     },
-    floor: first.floor,
+    floor: zones.every(({ floor }) => floor === first.floor) ? first.floor : null,
     startsAt: booking.starts_at,
     endsAt: booking.ends_at,
     controllers: booking.controllers,

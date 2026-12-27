@@ -409,13 +409,21 @@ describe("how it stands", () => {
     expect(left / 60_000).toBeCloseTo(30, 0);
   });
 
-  it("joins the names of two zones, and the floor is that of the first seat", async () => {
+  it("joins the names of two zones, and names no floor when they are on two", async () => {
     await signedIn();
     const id = await made(choice({ stationIds: ["ps-6", "ps-1"], controllers: 1 }));
     expect(await request(id)).toMatchObject({
       zone: { ar: "PS5 عادي + غرفة PS5 VIP 1", en: "PS5 + VIP PS5 room 1" },
-      floor: 0,
+      floor: null,
     });
+    const upstairs = await made(choice({ stationIds: ["ps-7"], controllers: 1 }));
+    expect(await request(upstairs)).toMatchObject({ floor: 1 });
+  });
+
+  it("two zones on one floor keep the floor", async () => {
+    await signedIn();
+    const id = await made(choice({ stationIds: ["pc-01", "pc-15"] }));
+    expect(await request(id)).toMatchObject({ zone: { en: "PC + VIP room 1" }, floor: 0 });
   });
 
   it("a yes of staff is not a booking until ggLeap has it, but its time no longer runs", async () => {

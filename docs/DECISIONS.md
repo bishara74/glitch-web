@@ -232,4 +232,4 @@ One or two lines each, newest last.
 - 2026-12-27 · T-028: the customer's limit is counted before the address's, so one who is over their own uses up nothing of everybody's. Refusals by the rules count too. The keys are HMACs, and IPv6 counts by /64, as for sign-in codes.
 - 2026-12-27 · T-028: without Vercel's address header, on Vercel, a request is refused as `unavailable`; anywhere else all requests share one address budget of 20 in 10 minutes.
 - 2026-12-27 · T-028: `customerRequest` shows only bookings made while signed in, to staff too. Matching a guest's booking by a verified phone comes with T-030.
-- 2026-12-27 · T-028: `expiresAt` is null once staff said yes, although it still reads `waiting` until ggLeap has it. With seats in two zones the names are joined with " + " and `floor` is that of the first seat.
+- 2026-12-27 · T-028: `expiresAt` is null once staff said yes, although it still reads `waiting` until ggLeap has it. With seats in two zones the names are joined with " + " and `floor` is null when they are on both floors.
