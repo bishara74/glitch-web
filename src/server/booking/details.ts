@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { cleanName } from "@/features/booking/detailsRules";
 import type { DetailsStart } from "@/features/booking/detailsTypes";
 import { withDeadline } from "@/server/db/deadline";
 import { currentUser, userClient } from "@/server/db/server";
@@ -26,7 +27,8 @@ export async function readContact(userId: string, signal: AbortSignal) {
     .throwOnError();
   const row = contactRow.parse(data);
   return {
-    name: row.full_name,
+    /** Google and older pages gave names as they were. Null: nothing to see in it. */
+    name: cleanName(row.full_name ?? "") || null,
     phone: row.phone_e164 ?? row.contact_phone_e164,
     needsLogin: row.ggleap_user_uuid === null,
     /** Null: they were never asked. */

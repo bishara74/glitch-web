@@ -266,3 +266,4 @@ One or two lines each, newest last.
 - 2026-12-27 · T-030: guests and signed-in customers have separate budgets for each address, 60 requests and 120 openings each.
 - 2026-12-27 · T-030: `signOut` ends the session of this browser only and keeps its booking secret. It succeeds when the session cookie is gone, also when Supabase gave no answer.
 - 2026-12-27 · T-030 screens: a `key_reused` answer asks `findRequest` before the key is dropped. In the staff's WhatsApp message a name is only letters, marks, spaces, apostrophes, hyphens, up to 4 digits in a row and dots followed by a space, 40 characters at most; without one the greeting has no name.
+- 2026-12-27 · T-030: a typed name is cleaned, not refused (`cleanName`): line breaks and control characters become spaces, direction controls and invisible characters go, U+200C and U+200D stay. Bookings, profiles and later ggLeap get only that name. A name with nothing visible counts as empty.

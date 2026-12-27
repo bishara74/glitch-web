@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { checkDetails } from "./detailsRules";
+import { checkDetails, cleanName } from "./detailsRules";
 
 const good = {
   name: "لينا خوري",
@@ -11,6 +11,51 @@ const withName = (name: string) => checkDetails({ ...good, name }, true);
 const withPhone = (phone: string) => checkDetails({ ...good, phone }, true);
 const withLogin = (login: Partial<typeof good.login>) =>
   checkDetails({ ...good, login: { ...good.login, ...login } }, true);
+
+describe("cleanName", () => {
+  it("turns line breaks, tabs and control characters into one space", () => {
+    const between = [
+      "\n",
+      "\r\n",
+      "\t",
+      "\0",
+      "\x1b",
+      "\x7f",
+      "\x85",
+      "\u2028",
+      "\u2029",
+      "\u00a0",
+      "   ",
+    ];
+    for (const each of between) {
+      expect(cleanName(`${each}Lina${each} ${each}Khoury${each}`)).toBe("Lina Khoury");
+    }
+  });
+
+  it("removes what changes the direction or can't be seen", () => {
+    const removed = [
+      ..."\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200e\u200f\u061c\ufeff\u200b",
+    ];
+    expect(removed).toHaveLength(14);
+    for (const each of removed)
+      expect(cleanName(`${each}لي${each}نا${each} ${each}K`)).toBe("لينا K");
+  });
+
+  it("leaves real names as they are, also with joiners, marks and emoji", () => {
+    for (const name of [
+      "Rami Khoury",
+      "علی\u200cرضا",
+      "क्\u200dष",
+      "لِينَا",
+      "Zoë O'Neil-Å",
+      "👨\u200d👩\u200d👧",
+    ]) {
+      expect(cleanName(name)).toBe(name);
+    }
+    // Half a character stays, so that `checkDetails` refuses it.
+    expect(cleanName("Lina\ud83c")).toBe("Lina\ud83c");
+  });
+});
 
 describe("checkDetails", () => {
   it("finds nothing wrong with good details", () => {
@@ -31,7 +76,19 @@ describe("checkDetails", () => {
   it("a name has 1 to 100 characters after trimming", () => {
     expect(withName(` ${"x".repeat(100)} `)).toEqual([]);
     expect(withName("🎮".repeat(100))).toEqual([]);
-    for (const name of ["", " \n ", "x".repeat(101), "Lina\0", "Lina\ud83c"]) {
+    for (const name of ["", " \n ", "x".repeat(101), "Lina\ud83c"]) {
+      expect(withName(name)).toEqual(["name"]);
+    }
+  });
+
+  it("a name is measured as it is kept", () => {
+    expect(withName(`\u202e${"x\u200f".repeat(100)}\ufeff\n\0`)).toEqual([]);
+    for (const name of [
+      "\u202e\u2066",
+      "\ufeff\u200b \0\t",
+      "\u200d\u200c",
+      "\u3164\u00ad\ufe0f",
+    ]) {
       expect(withName(name)).toEqual(["name"]);
     }
   });

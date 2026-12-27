@@ -256,6 +256,42 @@ describe("a guest", () => {
     expect(await db.admin("select from public.bookings")).toMatchObject({ rows: [] });
   });
 
+  it("has a clean name everywhere, and a retry is the same request with either spelling", async () => {
+    const [typed, clean] = ["\u202eLina\r\n\u200fK\u200b\t", "Lina K"];
+    const account = await customer();
+    for (const [n, signedIn] of [false, true].entries()) {
+      const who = visitor();
+      if (signedIn) signIn(account, who);
+      goTo(who);
+      const input = details({ name: typed, stationIds: seats(n + 1) });
+      const both = await Promise.all([
+        bookWithDetails(input),
+        bookWithDetails({ ...input, name: clean }),
+      ]);
+      expect(both[0]).toMatchObject({ ok: true });
+      expect(both[1]).toEqual(both[0]);
+      expect(await booking(both[0].ok ? both[0].id : "")).toMatchObject({ customer_name: clean });
+      expect(await profile(account)).toMatchObject({ full_name: signedIn ? clean : "Omar" });
+    }
+    const input = details({ name: "\u202e\u200b", stationIds: seats(3) });
+    expect(await bookWithDetails(input)).toMatchObject({ fields: ["name"] });
+  });
+
+  it("whose account came with an unclean name books with the clean one", async () => {
+    const who = visitor();
+    signIn(await customer("full_name = E'Lina\\n\\u202EK', phone_e164 = '+970599000002'"), who);
+    goTo(who);
+    const answer = await createBooking({ ...choice(), idempotencyKey: randomUUID() });
+    expect(await booking(answer.ok ? answer.id : "")).toMatchObject({ customer_name: "Lina K" });
+
+    const empty = visitor();
+    signIn(await customer("full_name = E'\\u202E', phone_e164 = '+970599000003'"), empty);
+    goTo(empty);
+    expect(await createBooking({ ...choice(seats(2)), idempotencyKey: randomUUID() })).toEqual(
+      refused("details_needed"),
+    );
+  });
+
   it("can't take the name of a booking, by which staff find it", async () => {
     const taken = await booking(await sent());
     goTo(visitor());
