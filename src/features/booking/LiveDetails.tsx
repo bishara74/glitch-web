@@ -27,6 +27,7 @@ export function LiveDetails({ query, ...props }: LiveDetailsProps) {
       {...props}
       actions={{
         ...actions,
+        refresh: () => router.refresh(),
         signOut: async () => {
           const answer = await signOut();
           // The page and its header are read again, as for somebody signed out.

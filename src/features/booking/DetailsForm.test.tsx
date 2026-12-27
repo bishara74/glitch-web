@@ -55,6 +55,7 @@ interface Given {
   hold?: HoldResult;
   start?: Partial<DetailsStart>;
   signOut?: DetailsActions["signOut"];
+  refresh?: DetailsActions["refresh"];
   whatsapp?: boolean;
 }
 
@@ -63,11 +64,13 @@ function open({
   hold = held,
   start,
   signOut,
+  refresh,
   whatsapp,
 }: Given = {}) {
   const answers = [answer].flat();
   const actions = {
     signOut,
+    refresh,
     open: vi.fn<DetailsActions["open"]>(async () => hold),
     close: vi.fn(async () => {}),
     find: vi.fn<DetailsActions["find"]>(async () => ({ status: "none" })),
@@ -199,7 +202,11 @@ describe("the form", () => {
         keys: {},
       }),
     );
-    open({ start: { signedIn: { label: "r@example.test", name: "Acc", phone: "+970599000000" } } });
+    open({
+      start: {
+        signedIn: { id: "rami-id", label: "r@example.test", name: "Acc", phone: "+970599000000" },
+      },
+    });
     expect(screen.getByText("r@example.test")).toBeTruthy();
     expect(screen.queryByText(words.signInTitle)).toBeNull();
     expect(field(words.name).value).toBe("Typed");
@@ -304,7 +311,12 @@ describe("the hold", () => {
   });
 
   it("Not you?: signs out and empties the whole form and its draft", async () => {
-    const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
+    const signedIn = {
+      id: "rami-id",
+      label: "r@example.test",
+      name: "Acc Name",
+      phone: "+970599000000",
+    };
     const signOut = vi.fn(async () => ({ ok: true }));
     const { again } = open({ start: { signedIn }, signOut });
     await act(async () => {});
@@ -319,7 +331,12 @@ describe("the hold", () => {
   });
 
   it("Not you?: the next person is not held to an unanswered request", async () => {
-    const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
+    const signedIn = {
+      id: "rami-id",
+      label: "r@example.test",
+      name: "Acc Name",
+      phone: "+970599000000",
+    };
     const signOut = vi.fn(async () => ({ ok: true }));
     open({ start: { signedIn }, signOut, answer: no("unavailable") });
     fill();
@@ -338,7 +355,7 @@ describe("the hold", () => {
     fill();
     await act(async () => {});
     cleanup();
-    const signedIn = { label: "r@example.test", name: "Acc", phone: "" };
+    const signedIn = { id: "rami-id", label: "r@example.test", name: "Acc", phone: "" };
     const again = open({ start: { signedIn } });
     await act(async () => {});
     expect(actions.open).toHaveBeenCalledTimes(1);
@@ -401,7 +418,12 @@ describe("once staff have the request", () => {
   });
 
   it("gives a signed-in customer their own account's details again", async () => {
-    const signedIn = { label: "r@example.test", name: "Acc Name", phone: "+970599000000" };
+    const signedIn = {
+      id: "rami-id",
+      label: "r@example.test",
+      name: "Acc Name",
+      phone: "+970599000000",
+    };
     open({ start: { signedIn } });
     fill();
     await confirm();
@@ -429,8 +451,8 @@ describe("the sign-in sheet", () => {
 });
 
 describe("whose draft it is", () => {
-  const rami = { label: "r@example.test", name: "Rami", phone: "+970599000000" };
-  const lina = { label: "l@example.test", name: "Lina", phone: "+970599111111" };
+  const rami = { id: "rami-id", label: "r@example.test", name: "Rami", phone: "+970599000000" };
+  const lina = { id: "lina-id", label: "l@example.test", name: "Lina", phone: "+970599111111" };
 
   it("saves what was typed, never the account's details", () => {
     open({ start: { signedIn: rami } });
@@ -510,5 +532,84 @@ describe("a key that was used for another request", () => {
     expect(said()).toContain(t.refused.key_reused);
     await confirm();
     expect(keyOf(actions, 1)).not.toBe(keyOf(actions, 0));
+  });
+});
+
+describe("when the account could not be read", () => {
+  const rami = { id: "rami-id", label: "r@example.test", name: "Rami", phone: "+970599000000" };
+  const lina = { id: "lina-id", label: "l@example.test", name: "Lina", phone: "+970599111111" };
+  const unsure = { signedIn: null, unsure: true } as const;
+  const keptByRami = () => {
+    const first = open({ start: { signedIn: rami } });
+    fill();
+    first.unmount();
+    return window.sessionStorage.getItem("glitch.details-draft");
+  };
+
+  it("neither shows nor changes somebody's draft, and gives it back to its owner", () => {
+    const kept = keptByRami();
+    const { again } = open({ start: unsure });
+    expect(field(words.name).value).toBe("");
+    type(words.phone, "0598000000");
+    expect(window.sessionStorage.getItem("glitch.details-draft")).toBe(kept);
+    again({ signedIn: rami, unsure: undefined });
+    expect(field(words.name).value).toBe("Rami Khoury");
+    expect(field(words.username).value).toBe("rami_k");
+    // Typed on this screen meanwhile: it wins.
+    expect(field(words.phone).value).toBe("0598000000");
+  });
+
+  it("then somebody else: their own details, and the draft is gone", () => {
+    keptByRami();
+    const { again } = open({ start: unsure });
+    again({ signedIn: lina, unsure: undefined });
+    expect(field(words.name).value).toBe("Lina");
+    expect(field(words.username).value).toBe("");
+    expect(readDraft()).toMatchObject({ name: "", username: "" });
+  });
+
+  it("keeps the screen when the same account is unsure for a moment", () => {
+    const { again } = open({ start: { signedIn: rami } });
+    fill();
+    again(unsure);
+    expect(field(words.name).value).toBe("Rami Khoury");
+    again({ signedIn: rami, unsure: undefined });
+    expect(field(words.name).value).toBe("Rami Khoury");
+    expect(field(words.password).value).toBe("secret-pc");
+  });
+});
+
+describe("the account on the screen", () => {
+  const rami = { id: "rami-id", label: "r@example.test", name: "Rami", phone: "+970599000000" };
+
+  it.each([
+    ["an account", { signedIn: rami }, "rami-id"],
+    ["nobody", {}, null],
+    ["unsure", { unsure: true as const }, undefined],
+  ])("sends %s as it was shown", async (_, start, account) => {
+    const { actions } = open({ start });
+    fill();
+    await confirm();
+    expect(actions.book.mock.calls[0]?.[0].account).toBe(account);
+  });
+
+  it("account_changed: sends nothing more, reads the page again and drops the key", async () => {
+    const refresh = vi.fn();
+    const { actions } = open({
+      start: { signedIn: rami },
+      refresh,
+      answer: { ok: false, reason: "account_changed", stations: [] },
+    });
+    fill();
+    await confirm();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(actions.book).toHaveBeenCalledTimes(1);
+    expect(actions.find).not.toHaveBeenCalled();
+    expect(said()).toContain(t.refused.key_reused);
+    expect(readUnanswered()).toBeNull();
+    expect(readDraft().keys).toEqual({});
+    await confirm();
+    const [first, second] = actions.book.mock.calls;
+    expect(second?.[0].idempotencyKey).not.toBe(first?.[0].idempotencyKey);
   });
 });

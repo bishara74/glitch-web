@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { checkDetails } from "./detailsRules";
 import type { DetailsField, DetailsStart } from "./detailsTypes";
-import { dropDraft, keepDraft, ownerOf, takeDraft } from "./draft";
+import { dropDraft, keepDraft, takeDraft } from "./draft";
 
 type Values = {
   name: string;
@@ -18,35 +18,40 @@ type Typed = Omit<Values, "name" | "phone"> & { name?: string; phone?: string };
 
 const nothing: Typed = { username: "", password: "", whatsapp: true };
 
+/** What is still untouched comes from the draft. */
+function fromDraft(typed: Typed, owner: string | null | undefined): Typed {
+  const draft = takeDraft(owner);
+  return {
+    name: typed.name ?? (draft.name || undefined),
+    phone: typed.phone ?? (draft.phone || undefined),
+    username: typed.username || draft.username,
+    password: typed.password,
+    whatsapp: typed.whatsapp && draft.whatsapp,
+  };
+}
+
 /**
  * What the customer types, kept in the tab, and what is wrong with it. What a guest types goes on
  * through signing in; what is typed signed in is emptied when that account is no longer there.
  */
-export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
-  const owner = ownerOf(signedIn?.label);
-  const [typed, setTyped] = useState<Typed>(() => {
-    const { name, phone, whatsapp, username } = takeDraft(owner);
-    return {
-      name: name || undefined,
-      phone: phone || undefined,
-      whatsapp,
-      username,
-      password: "",
-    };
-  });
+export function useDetailsForm({ signedIn, needsLogin, unsure }: DetailsStart) {
+  /* Undefined: it is not known who is here, so no draft is written and none is dropped. */
+  const owner = unsure ? undefined : (signedIn?.id ?? null);
+  const [typed, setTyped] = useState<Typed>(() => fromDraft(nothing, owner));
   const [errors, setErrors] = useState<DetailsField[]>([]);
   const refs = useRef<Partial<Record<DetailsField, HTMLInputElement | null>>>({});
 
+  /* The last owner that was known. */
   const [seen, setSeen] = useState(owner);
-  if (seen !== owner) {
+  if (owner !== undefined && seen !== owner) {
     setSeen(owner);
     setErrors([]);
+    // Now it is known who is here: the draft is theirs, or a guest's, or gone.
+    if (seen === undefined) setTyped(fromDraft(typed, owner));
     // Signing in: what is still empty is filled in. Anything else empties the form.
-    setTyped((now) =>
-      seen === null
-        ? { ...now, name: now.name || undefined, phone: now.phone || undefined }
-        : nothing,
-    );
+    else if (seen === null) {
+      setTyped({ ...typed, name: typed.name || undefined, phone: typed.phone || undefined });
+    } else setTyped(nothing);
   }
   const values: Values = {
     ...typed,
@@ -58,7 +63,7 @@ export function useDetailsForm({ signedIn, needsLogin }: DetailsStart) {
   const spent = useRef(false);
 
   useEffect(() => {
-    if (spent.current) return;
+    if (spent.current || owner === undefined) return;
     const { name = "", phone = "", whatsapp, username } = typed;
     keepDraft({ owner, name, phone, whatsapp, username });
   }, [typed, owner]);

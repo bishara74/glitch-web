@@ -23,6 +23,8 @@ import { useRefusalLine } from "./useRefusalLine";
 export interface DetailsActions extends HoldActions {
   book: (input: DetailsInput) => Promise<DetailsResult>;
   find: Find;
+  /** Reads the page again: somebody else is signed in than it shows. */
+  refresh?: () => void;
   /** This browser only. */
   signOut?: () => Promise<{ ok: boolean }>;
 }
@@ -80,8 +82,10 @@ export function DetailsForm(props: DetailsFormProps) {
         whatsapp: values.whatsapp,
         login: start.needsLogin ? { username: values.username, password: values.password } : null,
         locale,
+        account: start.unsure ? undefined : (start.signedIn?.id ?? null),
       });
       if (!result.ok && result.reason === "invalid_details") form.refuse(result.fields);
+      if (!result.ok && result.reason === "account_changed") actions.refresh?.();
       return result;
     },
     onSent: (id, isEarlier) => {

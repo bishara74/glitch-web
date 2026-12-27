@@ -16,7 +16,9 @@ export function useRefusalLine(refused: Refused | null): string | null {
     .filter(({ id }) => (refused.stations as string[]).includes(id))
     .map(({ label }) => leftToRight(label));
   const signIn = "signIn" in refused && refused.signIn;
-  return t(signIn ? "checking_signed_in" : reason, {
+  // Another account is signed in than the screen showed. Pressing again is all there is to do.
+  const sentence = reason === "account_changed" ? "key_reused" : reason;
+  return t(signIn ? "checking_signed_in" : sentence, {
     stations: named.join(locale === "ar" ? "، " : ", "),
     ...countOf(named.length),
   });

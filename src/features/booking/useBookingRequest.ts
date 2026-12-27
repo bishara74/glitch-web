@@ -128,6 +128,8 @@ export function useBookingRequest(options: Options) {
       if (earlier.status === "unavailable") return stillChecking(earlier);
       keys.delete(signature);
     }
+    // Another account is signed in now: the key is not for it.
+    if (result.reason === "account_changed") keys.delete(signature);
     // Signed out, or with a field to fix, a second try says nothing about the first one.
     const saysNothing = ["sign_in_needed", "invalid_details", "cookies_needed"].includes(
       result.reason,

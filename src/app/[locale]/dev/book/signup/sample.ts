@@ -35,6 +35,7 @@ export const sampleDetailsOptions = z.object({
 export type SampleDetailsOptions = z.output<typeof sampleDetailsOptions>;
 
 export const sampleSignedIn = {
+  id: "00000000-0000-4000-8000-000000000001",
   label: "rami.k@gmail.com",
   name: "رامي خوري",
   phone: "+970599123456",

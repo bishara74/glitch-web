@@ -7,7 +7,7 @@ import type { KeyStore } from "./useBookingRequest";
  * so that it can't be kept by mistake.
  */
 const schema = z.object({
-  /** Who typed it: `ownerOf` the account that was signed in, or null for a guest. */
+  /** Who typed it: the id of the account that was signed in, or null for a guest. */
   owner: z.string().nullable(),
   name: z.string(),
   phone: z.string(),
@@ -27,14 +27,6 @@ const empty: Draft = {
   username: "",
   keys: {},
 };
-
-/** A short mark of an account, so that its address or number is not kept in the tab. */
-export function ownerOf(label: string | undefined): string | null {
-  if (label === undefined) return null;
-  let mark = 2166136261;
-  for (const letter of label) mark = Math.imul(mark ^ (letter.codePointAt(0) ?? 0), 16777619);
-  return (mark >>> 0).toString(36);
-}
 
 /** A guest's draft goes on with whoever signs in; an account's is for that account alone. */
 const isFor = (draft: Draft, owner: string | null) => draft.owner === null || draft.owner === owner;
@@ -56,11 +48,14 @@ function write(draft: Draft): void {
   }
 }
 
-/** The draft, if it is for this owner; somebody else's is dropped. */
-export function takeDraft(owner: string | null): Draft {
+/**
+ * The draft, if it is for this owner; somebody else's is dropped. While it is not known who is here
+ * (`undefined`), only a guest's draft is given, and an account's stays as it is.
+ */
+export function takeDraft(owner: string | null | undefined): Draft {
   const draft = readDraft();
-  if (isFor(draft, owner)) return draft;
-  dropDraft();
+  if (isFor(draft, owner ?? null)) return draft;
+  if (owner !== undefined) dropDraft();
   return { ...empty, keys: {} };
 }
 
