@@ -23,13 +23,16 @@ type Props = AnswerProps & {
 };
 
 export function RequestCard(props: Props) {
-  const { request, now, result, gone, outcome, onClear } = props;
+  const { request, now, gone, outcome, onClear } = props;
+  // It ran out, and then turned up confirmed in ggLeap: that is the news.
+  const overtaken = gone && outcome === "confirmed" && props.result === "expired";
+  const result = overtaken ? undefined : props.result;
   const t = useTranslations("requestsPage");
   const nameId = useId();
   const item = useRef<HTMLLIElement>(null);
   const held = useRef(false);
   const seconds = secondsLeft(request.expiresAt, now);
-  const settled = gone || isFinal(result);
+  const settled = gone || isFinal(props.result);
   const asking = !settled && seconds > 0 && request.lookalike !== null;
   const view = settled
     ? "settled"

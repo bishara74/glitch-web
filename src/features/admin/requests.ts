@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { readForStaff, type Client } from "./data";
 import { requestRefusals } from "./decision-result";
+import { timestamp } from "./inventory";
 
 const time = z.iso.datetime({ offset: true }).transform((text) => new Date(text).toISOString());
 
@@ -94,11 +95,19 @@ export const requestsData = z
 
 export type BookingRequest = z.output<typeof waitingRequest>;
 export type DecidedRequest = z.output<typeof decidedRequest>;
-export type RequestsData = z.output<typeof requestsData>;
+export type RequestsData = z.output<typeof requestsData> & {
+  /** When ggLeap was last read for the map. Null: never. */
+  liveAt: string | null;
+};
+
+const mapStatus = z.object({ live_at: timestamp.nullable() });
 
 async function readRequests(client: Client): Promise<RequestsData> {
-  const { data } = await client.rpc("requests_page").throwOnError();
-  return requestsData.parse(data);
+  const [page, status] = await Promise.all([
+    client.rpc("requests_page").throwOnError(),
+    client.from("map_status").select("live_at").single().throwOnError(),
+  ]);
+  return { ...requestsData.parse(page.data), liveAt: mapStatus.parse(status.data).live_at };
 }
 
 export const requestsPageData = () => readForStaff(readRequests);

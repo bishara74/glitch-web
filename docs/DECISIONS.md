@@ -227,3 +227,4 @@ One or two lines each, newest last.
 - 2026-12-27 · Staff requests page: a card never leaves or moves by itself. One that was answered, ran out or was taken by a colleague stays in its place with a sentence until staff clear it, so a tap never lands on another request.
 - 2026-12-27 · Staff requests page: the refuse dialog has no reason chosen in advance, except "seats not available" on a clash. The lookalike question is a white band, so it stands out without amber.
 - 2026-12-27 · Staff requests page: before refreshing it asks the server for a small file, because Next.js reloads the whole page when a refresh can't get through. "May be old" shows when that fails or a refresh brings nothing new.
+- 2026-12-27 · Staff requests page: ggLeap data older than 2 minutes, or never read, shows a bar and leaves confirming possible. A request past its time is listed without buttons and is not counted as waiting.

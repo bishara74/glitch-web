@@ -19,15 +19,18 @@ const byId = (requests: BookingRequest[]) => new Map(requests.map((one) => [one.
 function take(state: State, data: RequestsData): State {
   const cards = new Map(state.cards);
   const results = new Map(state.results);
-  const added = data.waiting.filter((one) => !cards.has(one.id) && !state.cleared.has(one.id));
+  // A cleared card is forgotten once the data drops it, so that it shows if it waits again.
+  const listed = byId(data.waiting);
+  const cleared = new Set([...state.cleared].filter((id) => listed.has(id)));
+  const added = data.waiting.filter((one) => !cards.has(one.id) && !cleared.has(one.id));
   for (const one of data.waiting) {
-    if (state.cleared.has(one.id)) continue;
+    if (cleared.has(one.id)) continue;
     cards.set(one.id, one);
     // ggLeap refused it and there is a question again, so it waits once more.
     if (results.get(one.id) === "sending") results.delete(one.id);
   }
   const arrived = state.asOf && added.length ? { asOf: data.asOf, requests: added } : state.arrived;
-  return { ...state, asOf: data.asOf, cards, results, arrived };
+  return { asOf: data.asOf, cards, results, cleared, arrived };
 }
 
 /**
@@ -65,7 +68,10 @@ export function useRequestCards(data: RequestsData | null) {
       setState((now) => {
         const cards = new Map(now.cards);
         cards.delete(id);
-        return { ...now, cards, cleared: new Set(now.cleared).add(id) };
+        // Only one the data still lists has to be kept from coming straight back.
+        const cleared = new Set(now.cleared);
+        if (waiting.has(id)) cleared.add(id);
+        return { ...now, cards, cleared };
       });
     },
   };

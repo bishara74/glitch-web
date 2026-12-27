@@ -365,6 +365,9 @@
     "inGgleap": "Confirmed from ggLeap",
     "notInGgleap": "Confirmed from this page",
     "arrivedOne": "New booking request from {name}",
-    "arrivedMany": "New booking requests: {digits}"
+    "arrivedMany": "New booking requests: {digits}",
+    "fromTo": "{start}–{end}",
+    "liveOld": "Information from ggLeap is old.",
+    "liveOldDo": "Check ggLeap itself before you confirm."
   }
 }

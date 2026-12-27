@@ -4,7 +4,18 @@ import type { BookingRequest, DecidedRequest, RequestsData } from "@/features/ad
 
 export const sampleOptions = z.object({
   state: z
-    .enum(["mix", "question", "clash", "late", "empty", "loading", "error", "denied", "signedout"])
+    .enum([
+      "mix",
+      "question",
+      "clash",
+      "late",
+      "old",
+      "empty",
+      "loading",
+      "error",
+      "denied",
+      "signedout",
+    ])
     .catch("mix"),
   /** What every press is answered with, instead of what suits the button. */
   answer: z.enum(decisionResults).optional().catch(undefined),
@@ -46,7 +57,7 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
   const pc = (...labels: string[]) => labels.map((label) => ({ id: `pc-${label}`, label }));
 
   const urgent = request(0, 4.2, {
-    code: "K7QM",
+    code: "K7QM4N",
     customerName: "رامي خليل",
     customerPhone: "+970599123456",
     phoneVerified: false,
@@ -55,7 +66,7 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
     zone: { ar: "PC عادي", en: "PC, regular" },
   });
   const asked = request(1, 17, {
-    code: "M2XD",
+    code: "M2XD8R",
     customerName: "لينا حداد",
     customerPhone: "+970568444210",
     device: "pc",
@@ -65,7 +76,7 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
     ...slot(60, 90),
   });
   const ps5 = request(2, 27.5, {
-    code: "P9TF",
+    code: "P9TF3K",
     customerName: "Sami Nasser",
     customerPhone: "+972522000111",
     device: "ps5",
@@ -77,6 +88,7 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
   const clashing = { ...urgent, expiresAt: at(12), requestedAt: at(-18), clash: true };
   const waiting: Partial<Record<SampleState, BookingRequest[]>> = {
     mix: [urgent, asked, ps5],
+    old: [urgent, asked, ps5],
     question: [{ ...asked, expiresAt: at(9), requestedAt: at(-21) }, ps5],
     clash: [clashing, ps5],
     late: [{ ...urgent, expiresAt: at(-1), requestedAt: at(-31) }, ps5],
@@ -103,35 +115,37 @@ export function sampleRequests(state: SampleState, now: Date): RequestsData {
         ? []
         : [
             done(1, 3, {
-              code: "B4RT",
+              code: "B4RT6H",
               customerName: "مجد سالم",
               outcome: "sending",
               decidedBy: "سارة",
             }),
             done(2, 26, {
-              code: "H8NW",
+              code: "H8NW2C",
               customerName: "نور عيسى",
               outcome: "confirmed",
               decidedBy: "عمر",
               stationLabels: ["P2"],
             }),
             done(3, 55, {
-              code: "D3LA",
+              code: "D3LA9V",
               customerName: "Yousef Awad",
               outcome: "confirmed",
               inGgleap: true,
               stationLabels: ["30", "31"],
             }),
             done(4, 130, {
-              code: "Q6VC",
+              code: "Q6VC5J",
               customerName: "تالا مصلح",
               outcome: "refused",
               refusalReason: "phone_unreachable",
               decidedBy: "سارة",
             }),
-            done(5, 210, { code: "J5ZE", customerName: "فادي حنا", outcome: "expired" }),
+            done(5, 210, { code: "J5ZE7P", customerName: "فادي حنا", outcome: "expired" }),
           ],
     asOf: now.toISOString(),
     utcOffsetMinutes: 120,
+    // ?state=old: ggLeap was last read long ago.
+    liveAt: at(state === "old" ? -12 : 0),
   };
 }

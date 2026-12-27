@@ -365,6 +365,9 @@
     "inGgleap": "تأكّد من ggLeap",
     "notInGgleap": "تأكّد من هالصفحة",
     "arrivedOne": "طلب حجز جديد من {name}",
-    "arrivedMany": "وصلت طلبات حجز جديدة: {digits}"
+    "arrivedMany": "وصلت طلبات حجز جديدة: {digits}",
+    "fromTo": "من {start} لـ {end}",
+    "liveOld": "معلومات ggLeap قديمة.",
+    "liveOldDo": "تأكّد من ggLeap نفسه قبل ما تأكّد الطلب."
   }
 }

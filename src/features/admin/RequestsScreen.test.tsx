@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import ar from "../../../messages/ar.json";
 import messages from "../../../messages/en.json";
 import type { DecisionResult } from "./decision-result";
-import type { BookingRequest, RequestsData } from "./requests";
+import type { BookingRequest, DecidedRequest, RequestsData } from "./requests";
 import { RequestsScreen, type Decide } from "./RequestsScreen";
 
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
@@ -37,6 +38,7 @@ const data = (waiting: BookingRequest[], seconds = 0): RequestsData => ({
   recent: [],
   asOf: at(seconds / 60),
   utcOffsetMinutes: 120,
+  liveAt: at(seconds / 60),
 });
 
 const tree = (given: RequestsData | null, decide: Decide, refresh?: () => void) => (
@@ -130,6 +132,84 @@ describe("the waiting requests", () => {
     for (const button of buttons) expect(button).toHaveAttribute("aria-disabled", "true");
     await act(async () => void fireEvent.click(buttons[0] as HTMLElement));
     expect(decide).not.toHaveBeenCalled();
+  });
+});
+
+describe("times, old ggLeap data and requests that ran out", () => {
+  it("writes a time as from and to in Arabic, on the card and in the dialog", async () => {
+    render(
+      <NextIntlClientProvider locale="ar" messages={ar} timeZone="Asia/Hebron">
+        <RequestsScreen data={data([request("Lina", 20)])} decide={answers("refused")} />
+      </NextIntlClientProvider>,
+    );
+    // 12:00 UTC plus five hours, at UTC+2.
+    expect(screen.getByText("من 19:00 لـ 21:00")).toBeVisible();
+    await press(/ارفض طلب/);
+    expect(screen.getByRole("dialog")).toHaveTextContent("من 19:00 لـ 21:00");
+  });
+
+  it.each([
+    ["older than 2 minutes", at(-3)],
+    ["missing", null],
+  ])("warns when the ggLeap data is %s, and still lets staff confirm", async (_, liveAt) => {
+    const decide = answers("confirmed");
+    render(tree({ ...data([request("Lina", 20)]), liveAt }, decide));
+    expect(screen.getByText("Information from ggLeap is old.")).toBeVisible();
+    expect(screen.getByText("Check ggLeap itself before you confirm.")).toBeVisible();
+    expect(screen.queryByText(/What you see may be old/)).toBeNull();
+    await press("Confirm Lina's request");
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns once two minutes have passed on the open page", async () => {
+    render(tree(data([]), answers("confirmed")));
+    await pass(119_000);
+    expect(screen.queryByText("Information from ggLeap is old.")).toBeNull();
+    await pass(2000);
+    expect(screen.getByText("Information from ggLeap is old.")).toBeVisible();
+  });
+
+  it("lists one past its time without buttons, and does not count it as waiting", () => {
+    render(tree(data([request("Lina", -1), request("Rami", 20)]), answers("confirmed")));
+    expect(within(card("Lina")).getByText(/checking ggLeap one last time/)).toBeVisible();
+    expect(within(card("Lina")).queryByRole("button")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Waiting for an answer 1" })).toBeVisible();
+    expect(document.title).toBe("(1) Booking requests");
+  });
+
+  it("says a request that ran out was confirmed after all", async () => {
+    const lina = request("Lina", 20);
+    const { rerender } = render(tree(data([lina]), answers("expired")));
+    await press("Confirm Lina's request");
+    expect(card("Lina")).toHaveTextContent("The request ran out of time.");
+    const confirmed: DecidedRequest = {
+      id: "Lina",
+      code: "C-Lina",
+      customerName: "Lina",
+      stationLabels: ["07"],
+      startsAt: lina.startsAt,
+      endsAt: lina.endsAt,
+      outcome: "confirmed",
+      refusalReason: null,
+      decidedBy: null,
+      inGgleap: true,
+      decidedAt: at(1),
+    };
+    rerender(tree({ ...data([], 60), recent: [confirmed] }, answers("expired")));
+    expect(card("Lina")).not.toHaveTextContent("ran out");
+    expect(card("Lina")).toHaveTextContent("isn't waiting for you any more. Confirmed");
+    expect(screen.getByText("Confirmed from ggLeap")).toBeVisible();
+  });
+
+  it("shows a cleared request again when it waits once more", async () => {
+    const lina = request("Lina", 20);
+    const decide = answers("sending");
+    const { rerender } = render(tree(data([lina]), decide));
+    await press("Confirm Lina's request");
+    rerender(tree(data([], 15), decide));
+    await press("Clear Lina's request");
+    rerender(tree(data([lina], 30), decide));
+    expect(screen.getByRole("button", { name: "Confirm Lina's request" })).toBeVisible();
   });
 });
 

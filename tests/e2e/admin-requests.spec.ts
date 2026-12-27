@@ -30,7 +30,7 @@ for (const [locale, messages] of [
 ] as const) {
   const words = messages.requestsPage;
   test.describe(`booking requests, ${locale}`, () => {
-    for (const state of ["mix", "question", "clash", "late", "empty", "error", "denied"]) {
+    for (const state of ["mix", "question", "clash", "late", "old", "empty", "error", "denied"]) {
       test(`${state}: axe, 320px and 200% text`, async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 640 });
         await page.goto(`/${locale}/dev/requests?state=${state}`);

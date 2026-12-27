@@ -3,11 +3,13 @@
 import { useTranslations } from "next-intl";
 import { startTransition, useRef, useState } from "react";
 import { countOf } from "@/i18n/format";
+import { liveIsStale } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { CutCard } from "@/ui/CutCard";
 import { OfflineBar } from "@/ui/OfflineBar";
 import { useOffline } from "@/ui/useOffline";
 import type { DecisionResult } from "./decision-result";
+import { LiveDataOld } from "./LiveDataOld";
 import { RecentRequests } from "./RecentRequests";
 import { RefuseDialog } from "./RefuseDialog";
 import type { Pending } from "./RequestAnswers";
@@ -58,10 +60,13 @@ export function RequestsScreen({
       );
     }
   }
-  useTabCount(data ? data.waiting.length : null, title, data?.asOf);
+  // One whose time ran out is listed a little longer, but nobody waits for an answer to it.
+  const inTime = (request: BookingRequest) => secondsLeft(request.expiresAt, now) > 0;
+  useTabCount(data ? data.waiting.filter(inTime).length : null, title, data?.asOf);
 
   const answerable = cards.filter(({ gone, result }) => !gone && !isFinal(result));
-  const first = answerable.find(({ request }) => secondsLeft(request.expiresAt, now) > 0);
+  const open = answerable.filter(({ request }) => inTime(request));
+  const first = open[0];
 
   function send(request: BookingRequest, decision: Pending, extra: Record<string, string> = {}) {
     if (offline || busy.current.has(request.id)) return;
@@ -103,6 +108,7 @@ export function RequestsScreen({
           </p>
         )}
       </div>
+      <LiveDataOld old={shown !== null && liveIsStale(shown.liveAt, now)} />
       {!shown ? (
         <CutCard className="grid gap-4">
           <p role="alert" className="type-text-strong">
@@ -121,7 +127,8 @@ export function RequestsScreen({
           <section aria-labelledby="waiting-title" className="grid grid-cols-1 gap-3">
             <h2 id="waiting-title" className="type-title">
               {t("waiting")}
-              {answerable.length > 0 && <span className="ms-3">{answerable.length}</span>}
+              {open.length > 0 && " "}
+              {open.length > 0 && <span className="ms-2">{open.length}</span>}
             </h2>
             {cards.length === 0 && (
               <CutCard>
