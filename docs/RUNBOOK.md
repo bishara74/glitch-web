@@ -31,7 +31,7 @@ Go through this list before the site opens, and again after anyone changes a sig
 
 Keep this order. It makes sure that nobody can sign up before addresses are confirmed.
 
-1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off. If **Email** or **Phone** is on in the provider list, turn it off for now. The parts below say when to turn each one on.
+1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off. Before the site first opens: if **Email** or **Phone** is on in the provider list, turn it off for now. The parts below say when to turn each one on.
 2. Press **Save changes**.
 3. Turn **Allow new users to sign up** on so new customers can use Google or receive an email code. Save changes.
 4. Open **Google**, turn **Enable Sign in with Google** on, and enter the Google client ID and secret. Save.
@@ -53,7 +53,7 @@ Keep **Secure email change** on. Keep **Allow manual linking** off: staff rights
 1. Keep `WHATSAPP_OTP_ENABLED=0` on the host while setting up Twilio. The site hides the WhatsApp option and refuses both WhatsApp actions with that setting.
 2. Configure a Twilio Verify Service with an approved WhatsApp sender and template. Set codes to six digits and leave SMS fallback off. [Twilio Verify WhatsApp setup](https://www.twilio.com/docs/verify/whatsapp)
 3. In Supabase **Sign In / Providers**, open **Phone**, turn **Confirm phone** on and select **Twilio Verify**. Enter the Twilio credentials and Verify Service SID in the dashboard. Keep Phone disabled while you prepare the abuse controls below. [Supabase phone sign-in setup](https://supabase.com/docs/guides/auth/phone-login)
-4. After the provider setup and abuse checks pass, set the server variable `WHATSAPP_OTP_ENABLED=1` for the intended deployment and redeploy. To withdraw the option, set the host variable back to `0`, redeploy and disable the Supabase Phone provider.
+4. After the provider setup and abuse checks pass, enable **Phone** in Supabase, set the server variable `WHATSAPP_OTP_ENABLED=1` for the intended deployment and redeploy. To withdraw the option, set the host variable back to `0`, redeploy and disable the Supabase Phone provider.
 
 **Limits and verification**
 
