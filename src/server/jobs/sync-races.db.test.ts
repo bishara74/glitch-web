@@ -30,14 +30,11 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
   const fake = createFakeGgleap();
   const ggleap = createFakeServer(fake);
 
-  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-    weekday,
-    opens: "12:00",
-    closes: "02:00",
-    closed: false,
-  }));
-  // The day after the one that the sync counts, which at 01:00 is still the evening before. So it is
-  // always one of the two days that every run reads.
+  // Open all day, in the database too: a closed center is read rarely, and then in many calls. So these
+  // tests do the same at any hour, and tomorrow is one of the two days that every run reads.
+  const [opens, closes] = ["00:00", "23:59"];
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens, closes, closed: false }));
+  let hoursBefore: { weekday: number; opens: string; closes: string; closed: boolean }[] = [];
   const schedule = { hours, closures: [], utcOffsetMinutes: null };
   const opening = openingPeriod(addDays(businessDay(new Date(), schedule), 1), schedule)?.opens;
   const startsAt = new Date((opening?.getTime() ?? 0) + 8 * HOUR);
@@ -60,6 +57,15 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
         "select id, ggleap_device_uuid::text as device, active from public.stations",
       )
     ).rows;
+    hoursBefore = (
+      await admin.query<(typeof hoursBefore)[number]>(
+        "select weekday, opens::text, closes::text, closed from public.opening_hours",
+      )
+    ).rows;
+    await admin.query("update public.opening_hours set opens = $1, closes = $2, closed = false", [
+      opens,
+      closes,
+    ]);
     servers = await Promise.all(Array.from({ length: 20 }, () => openLocalStack()));
     for (const server of servers) await server.query("set role service_role");
     await admin.query("insert into auth.users (id) values ($1)", [staff]);
@@ -79,6 +85,12 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     await Promise.all(servers.map((server) => server.close()));
     if (!admin) return;
     await clean();
+    for (const each of hoursBefore) {
+      await admin.query(
+        "update public.opening_hours set opens = $2, closes = $3, closed = $4 where weekday = $1",
+        [each.weekday, each.opens, each.closes, each.closed],
+      );
+    }
     await admin.query("delete from auth.users where id = $1", [staff]);
     for (const { id, device, active } of links) {
       await admin.query(
@@ -130,13 +142,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     signal: AbortSignal.timeout(20_000),
     countCall: () => {},
   });
-  /** While the center is closed the sync rests between two rounds, and each one takes many calls. */
-  const awake = () =>
-    admin.query(`update private.booking_sync set near_at = null; delete from private.gg_calls;`);
-  const run = async (name: string) => {
-    if (name === "bookings") await awake();
-    await jobs.find((job) => job.name === name)?.run(context());
-  };
+  const run = (name: string) => jobs.find((job) => job.name === name)?.run(context());
   const sync = createBookingSync({
     api: { getBookings, getBooking },
     store: databaseBookingsStore,
@@ -152,7 +158,6 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     const { BookingUuid } = (await control("booking", {
       booking: { Name: "Walk-in", Start: startsAt, Duration: 60, Machines: [pc(5)] },
     })) as { BookingUuid: string };
-    await awake();
     await sync.run(context());
     const { rows } = await admin.query(
       `select station_ids, source::text from public.bookings order by station_ids`,
@@ -168,9 +173,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
 
     // Gone without a trace: two runs, and a question about it.
     await control("change-booking", { uuid: BookingUuid, dropped: true });
-    await awake();
     await sync.run(context());
-    await awake();
     await sync.run(context());
     const gone = await admin.query(
       "select status::text from public.bookings where source = 'ggleap'",
