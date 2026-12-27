@@ -10,6 +10,13 @@ const PER_CUSTOMER = 5;
 const PER_ADDRESS = 20;
 /** With one idempotency key, whatever became of them. */
 const TRIES_PER_KEY = 10;
+/**
+ * How long a call to `book_stations` may still land after it was marked: 8 seconds until our own
+ * deadline ends the call, 10 for a free connection of the Data API, and 8 until Postgres stops the
+ * statement, waits for locks included. That last one is Supabase's `statement_timeout` for the role
+ * `authenticator`, which `service_role` has no other value for.
+ */
+const CAN_LAND = "30 seconds";
 
 /** Who the requests are counted for: an account, or the phone (E.164) of a guest. */
 export type Booker = { by: "account" | "phone"; value: string };
@@ -59,12 +66,12 @@ export async function countRequest(
 }
 
 /**
- * What is remembered for ten minutes about one idempotency key of one booker, so that nobody whose
+ * What is remembered about one idempotency key of one booker, so that nobody whose
  * request may be on its way hears that it was not sent. All of it is in the table of limits:
  *
  * - `tries`: how often the key was used.
  * - `lock`: one call at a time works with the key, so that the two below can be read and changed.
- * - `open`: a call with this key went to `book_stations`, and no clear no came back.
+ * - `open`: a call with this key went to `book_stations`, and no clear no came back. Only as long as it may still land.
  * - `counted`: this key with this very choice is counted already.
  */
 export function requestKey(booker: Booker, idempotencyKey: string, choice = "") {
@@ -83,10 +90,13 @@ export function requestKey(booker: Booker, idempotencyKey: string, choice = "") 
 
     /** Only with the lock. `unsure`: over the limit, but an earlier call may still land. */
     async count(ip: string, signal: AbortSignal): Promise<"go" | "too_many" | "unsure"> {
-      openedHere = await hit(signal, open, 1);
+      openedHere = await hit(signal, open, 1, CAN_LAND);
       // Looking marks it too, so the mark goes again when the limit says no.
-      if (!(await hit(signal, counted, 1))) return "go";
-      if (await countRequest(booker, ip, signal)) return "go";
+      if (!(await hit(signal, counted, 1)) || (await countRequest(booker, ip, signal))) {
+        // This call may land later than the one before it. There is always room for its mark.
+        if (!openedHere) await hit(signal, open, 1000, CAN_LAND);
+        return "go";
+      }
       await clear(signal, counted);
       if (!openedHere) return "unsure";
       await clear(signal, open);
@@ -95,7 +105,7 @@ export function requestKey(booker: Booker, idempotencyKey: string, choice = "") 
 
     /** Only with the lock: whether an earlier call may still land. */
     async mayLand(signal: AbortSignal): Promise<boolean> {
-      if (!(await hit(signal, open, 1))) return true;
+      if (!(await hit(signal, open, 1, CAN_LAND))) return true;
       // Looking marked it.
       await clear(signal, open);
       return false;

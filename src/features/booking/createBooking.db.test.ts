@@ -453,6 +453,59 @@ describe("whether a request arrived", () => {
     expect(await findRequest(lost.idempotencyKey)).toMatchObject({ status: "found" });
   });
 
+  /** As if this many seconds had passed since every try. */
+  const later = (seconds: number) =>
+    db.admin(`update private.rate_limits
+      set hits = array(select h - interval '${seconds} seconds' from unnest(hits) as h)
+      where key like 'booking:open:%'`);
+
+  it("is none once a lost try can't land any more", async () => {
+    await signedIn();
+    for (let n = 0; n < 4; n++) await createBooking(tooLong());
+    const lost = choice();
+    broken = "/book_stations";
+    expect(await createBooking(lost)).toEqual(refused("unavailable"));
+    await later(25);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(unavailable);
+    const other = { ...lost, stationIds: ["pc-02"] };
+    expect(await createBooking(other)).toEqual(refused("unavailable"));
+    await later(6);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(none);
+    expect(await createBooking(other)).toEqual(refused("too_many_requests"));
+  });
+
+  it("waits from the last try, not from the first", async () => {
+    await signedIn();
+    const lost = choice();
+    broken = "/book_stations";
+    await createBooking(lost);
+    await later(20);
+    await createBooking(lost);
+    await later(20);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(unavailable);
+    await later(11);
+    expect(await findRequest(lost.idempotencyKey)).toEqual(none);
+  });
+
+  it("finds one that landed after its answer was lost, at any age", async () => {
+    const lina = await signedIn();
+    const lost = choice();
+    broken = "/book_stations";
+    expect(await createBooking(lost)).toEqual(refused("unavailable"));
+    await db.as("server", "select public.book_stations($1, '{pc-01}', $2, $3, $4, $5, $6)", [
+      lost.idempotencyKey,
+      lost.startsAt,
+      lost.endsAt,
+      lina.name,
+      lina.phone,
+      lina.id,
+    ]);
+    for (const seconds of [0, 25, 3600]) {
+      await later(seconds);
+      expect(await findRequest(lost.idempotencyKey)).toMatchObject({ status: "found" });
+    }
+  });
+
   it("is not known without a session or a database, and bad input is none", async () => {
     expect(await findRequest(randomUUID())).toEqual(unavailable);
     await signedIn();
