@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, businessDay, isOpen, startOfDay, type Day } from "@/lib/time";
+import { addDays, businessDay, dayOf, isOpen, startOfDay, type Day } from "@/lib/time";
 import { refusedByUs, type GgleapError, type GgleapResult } from "@/server/ggleap";
 import type { createApi } from "@/server/ggleap/api";
 import type { GgleapDeps } from "@/server/ggleap/deps";
@@ -38,17 +38,35 @@ const isOlder = (last: Date | null, at: Date, than: number) => {
   return age < 0 || age >= than - EARLY;
 };
 
-/** The later days whose turn it is: one call's worth, or a whole round while the center is closed. */
-function laterDays(at: Date, today: Day, open: boolean, context: BookingsContext): Day[] {
-  const { farAt, farNext, horizonDays, outboxWaits } = context;
+/** A call for two later days, and the day where the next ordinary turn starts. */
+type Turn = { day: Day; farNext: Day };
+
+/**
+ * The later days whose turn it is: one call's worth, or a whole round while the center is closed. Days
+ * of requests that wait for their last look go first. Three calls reach all of them, so also with a
+ * busy outbox each is read before its 10 minutes are over.
+ */
+function laterDays(at: Date, today: Day, open: boolean, context: BookingsContext): Turn[] {
+  const { farAt, farNext, nearAt, horizonDays, outboxWaits, endedRequests, schedule } = context;
   if (open && !isOlder(farAt, at, outboxWaits ? A_TURN_WHILE_SENDING : A_TURN)) return [];
   const first = addDays(today, A_CALL);
+  const looks: Turn[] = [];
+  let read = first;
+  for (const day of endedRequests.map((start) => dayOf(start, schedule)).sort()) {
+    if (day < read) continue;
+    looks.push({ day, farNext: farNext ?? first });
+    read = addDays(day, A_CALL);
+  }
+  if (open && looks.length > 0) return looks.slice(0, 1);
+  // Between two rounds at night, only what the requests need.
+  if (!open && !isOlder(nearAt, at, RARELY)) return looks;
   // The night of the last day that can be booked ends on the day after it.
   const last = addDays(today, horizonDays);
-  const days: Day[] = [];
+  const turns: Turn[] = [];
   let day = farNext !== null && farNext >= first && farNext <= last ? farNext : first;
-  for (; day <= last; day = addDays(day, A_CALL)) days.push(day);
-  return open ? days.slice(0, 1) : days;
+  for (; day <= last; day = addDays(day, A_CALL))
+    turns.push({ day, farNext: addDays(day, A_CALL) });
+  return open ? turns.slice(0, 1) : turns;
 }
 
 /** Takes over what staff do in ggLeap (section 5.7 of the plan, rules 1 to 4). */
@@ -66,7 +84,7 @@ export function createBookingSync({
     if (!context.syncEnabled) return;
     const { schedule, nearAt, farAt, outboxWaits } = context;
     const open = isOpen(at, schedule, MARGIN);
-    if (!open && !isOlder(nearAt, at, RARELY)) return;
+    if (!open && !isOlder(nearAt, at, RARELY) && context.endedRequests.length === 0) return;
     // At 01:00 this is yesterday, so that the bookings of the running night are there.
     const today = businessDay(at, schedule);
 
@@ -115,8 +133,7 @@ export function createBookingSync({
     let missing = near;
 
     const later = laterDays(at, today, open, context);
-    for (const day of later) {
-      const farNext = addDays(day, A_CALL);
+    for (const { day, farNext } of later) {
       const answer = await take(day, farNext);
       if (Array.isArray(answer)) {
         missing = answer;

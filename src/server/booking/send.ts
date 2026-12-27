@@ -15,12 +15,12 @@ const outbox = createOutbox({
 export const outboxJob = outbox.job;
 
 /**
- * Sends a booking that `bookStations` just made to ggLeap, while the customer waits: up to about 10
- * seconds. Call it once, right after booking. It never throws, and it is safe next to the outbox
- * job: only one of them sends.
+ * Sends a booking that staff just approved to ggLeap, while they wait: up to about 10 seconds. Call
+ * it once, right after `decide_request` said `approved`. It never throws, it is safe next to the
+ * outbox job (only one of them sends), and it sends nothing that nobody approved.
  *
  * - `confirmed`: ggLeap has it.
- * - `pending_sync`: not known yet. The job goes on trying, so show "confirming" and watch the booking.
+ * - `pending_sync`: not known yet. The job goes on trying.
  * - `failed`: the seats are free again. `stations` names those that were taken in ggLeap.
  */
 export const sendBookingNow = outbox.sendNow;

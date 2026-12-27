@@ -1,5 +1,5 @@
 import { outboxJob } from "@/server/booking/send";
-import { deleteExpiredHolds } from "@/server/booking/store";
+import { deleteExpiredHolds, endExpiredRequests } from "@/server/booking/store";
 import { getBooking, getBookings, getConsoles, getMachines } from "@/server/ggleap";
 import { realTime } from "@/server/ggleap/deps";
 import { databaseBookingsStore } from "./bookings-store";
@@ -17,11 +17,21 @@ const live = createLiveSync({
   startTimer: realTime.startTimer,
 });
 
-/** An expired hold blocks no booking, but until its row is gone the map shows the seat as booked. */
+/**
+ * Gives back seats that wait for nobody any more. An expired hold blocks no booking, but until its row
+ * is gone the map shows the seat as booked. A request ends here also while the sync is off.
+ */
 const holds: Job = {
   name: "holds",
   everySeconds: 30,
-  run: ({ signal }) => deleteExpiredHolds(signal),
+  async run({ signal }) {
+    const results = await Promise.allSettled([
+      deleteExpiredHolds(signal),
+      endExpiredRequests(signal),
+    ]);
+    const failed = results.flatMap((each) => (each.status === "rejected" ? [each.reason] : []));
+    if (failed.length > 0) throw new Error(failed.map(String).join("; "));
+  },
 };
 
 const bookings = createBookingSync({

@@ -6,7 +6,14 @@ import { refuse } from "@/server/ggleap/errors";
 import { fakeIds } from "../../../tools/fake-ggleap/seed";
 import { newGgleapBooking } from "./outbox-send";
 import { outboxTasks } from "./outbox-store";
-import { createSyncWorld, linkEverything, MINUTE, pc, SECOND } from "./testing/sync-world";
+import {
+  createSyncWorld,
+  linkEverything,
+  MINUTE,
+  pc,
+  SECOND,
+  testOutboxStore,
+} from "./testing/sync-world";
 
 const db = setUpTestDatabase();
 let logged: ReturnType<typeof vi.spyOn>;
@@ -21,9 +28,16 @@ const landed = { status: "confirmed" };
 const waiting = { status: "pending_sync" };
 
 describe("a new booking", () => {
-  it("is ordered together with the booking, a little later than now", async () => {
-    const { tryToBook, orders } = createSyncWorld(db);
-    await tryToBook({ stations: ["pc-07"] });
+  it("is ordered together with the yes of the staff, a little later than now", async () => {
+    const { request, orders, db: turns } = createSyncWorld(db);
+    const { id } = await request({ stations: ["pc-07"] });
+    expect(await orders()).toEqual([]);
+    const { id: staff } = await turns.createPerson("staff");
+    // Not through the world's helper, which moves the order to the test's clock.
+    await turns.admin(
+      "select private.decide_request($1, $2, 'confirm', null, null, null, '2026-12-23 10:00+00')",
+      [staff, id],
+    );
     expect(await orders()).toEqual(["create_booking queued 0"]);
     const { rows } = await db.admin<{ wait: number; payload: object }>(
       `select extract(epoch from next_attempt_at - clock_timestamp())::float8 as wait, payload
@@ -380,7 +394,7 @@ describe("a console, which ggLeap itself does not protect", () => {
     await world.control("fail", { status: 503, endpoint: "bookings/create" });
     const { id } = await world.book({ stations: ["race-1"] });
     expect(await world.outbox.sendNow(id)).toEqual(waiting);
-    await world.staffBook({ ConsoleUuids: [fakeIds.console(8)] });
+    await world.staffBook({ ConsoleUuids: [fakeIds.console(8)], Duration: 90 });
     await world.nextTick();
     expect(await world.outbox.sendNow(id)).toEqual({ status: "failed", stations: ["race-1"] });
   });
@@ -464,25 +478,167 @@ describe("a console, which ggLeap itself does not protect", () => {
   });
 });
 
+describe("ggLeap refuses it and has one like it", () => {
+  const asked = { status: "requested" };
+  let staff: string;
+  beforeEach(async () => void (staff = (await db.createPerson("staff")).id));
+
+  const seats = [
+    ["a PC", { stations: ["pc-01"] }, { Machines: [pc(1)] }],
+    [
+      "consoles",
+      { stations: ["ps-1", "ps-2"], controllers: 2 },
+      { ConsoleUuids: [fakeIds.console(1), fakeIds.console(2)] },
+    ],
+  ] as const;
+  it.each(seats)("%s: back to staff with the question, seats kept", async (_what, ask, there) => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book({ ...ask, stations: [...ask.stations] });
+    const uuid = await world.staffBook(there);
+    world.clock.time += 5 * MINUTE;
+    expect(await world.outbox.sendNow(id)).toEqual(asked);
+    expect(await world.row(id)).toMatchObject({
+      status: "requested",
+      decided_at: null,
+      decided_by: null,
+      request_expires_at: new Date(world.clock.time + 30 * MINUTE),
+    });
+    expect(await world.occupied()).toHaveLength(ask.stations.length);
+    expect(await world.waiting()).toMatchObject([{ id, lookalike: uuid, clash: false }]);
+    expect(await world.audit(id)).toEqual([
+      "booking_confirmed staff",
+      "booking_back_to_request nobody",
+    ]);
+
+    expect(await world.decide(staff, id, "same", undefined, uuid)).toBe("confirmed");
+    for (let n = 0; n < 3; n++) await world.nextTick();
+    expect((await world.inGgleap()).map((each) => each.uuid)).toEqual([uuid]);
+    expect(await world.row(id)).toMatchObject({ status: "confirmed", ggleap_booking_uuid: uuid });
+    // And it is ours from now on.
+    await world.cancel(id);
+    await world.nextTick();
+    expect(await world.inGgleap()).toEqual([]);
+  });
+
+  it("after a No it can't be confirmed, and staff refuse it", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book();
+    const uuid = await world.staffBook({ Machines: [pc(1)] });
+    await world.outbox.sendNow(id);
+    expect(await world.decide(staff, id, "different", undefined, uuid)).toBe("noted");
+    expect(await world.decide(staff, id, "confirm")).toBe("clash");
+    expect(await world.decide(staff, id, "refuse")).toBe("refused");
+    for (let n = 0; n < 4; n++) await world.nextTick();
+    expect((await world.inGgleap()).map((each) => each.uuid)).toEqual([uuid]);
+  });
+
+  it("after a No, and when staff took the other one away, a second yes sends it", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book();
+    const uuid = await world.staffBook({ Machines: [pc(1)] });
+    await world.outbox.sendNow(id);
+    await world.decide(staff, id, "different", undefined, uuid);
+    await world.staffChange(uuid, { deleted: true });
+    await world.look(id);
+    expect(await world.decide(staff, id, "confirm")).toBe("approved");
+    expect(await world.outbox.sendNow(id)).toEqual(landed);
+    expect(await world.inGgleap()).toHaveLength(1);
+  });
+
+  it("the fresh time never goes past the start", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book();
+    await world.staffBook({ Machines: [pc(1)] });
+    world.clock.time = world.evening.startsAt.getTime() - 10 * MINUTE;
+    expect(await world.outbox.sendNow(id)).toEqual(asked);
+    expect(await world.row(id)).toMatchObject({ request_expires_at: world.evening.startsAt });
+  });
+
+  it("also when ggLeap can't be read at the moment it refuses", async () => {
+    let silent = true;
+    const world = createSyncWorld(db, (api) => ({
+      readBookings: async (...input) =>
+        silent ? refuse("server", "down") : api.readBookings(...input),
+    }));
+    const { id } = await world.book();
+    await world.staffBook({ Machines: [pc(1)] });
+    expect(await world.outbox.sendNow(id)).toEqual(waiting);
+    silent = false;
+    for (let n = 0; n < 6; n++) await world.nextTick();
+    expect(await world.row(id)).toMatchObject({ status: "requested" });
+  });
+
+  it("also when only the last look finds it", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book();
+    await world.staffBook({ Machines: [pc(1)] });
+    await world.db.admin("update public.ggleap_outbox set attempts = 6");
+    await world.nextTick();
+    expect(world.count("bookings/create")).toBe(0);
+    expect(await world.row(id)).toMatchObject({ status: "requested" });
+  });
+
+  it("one with another end is no question: it failed", async () => {
+    const world = createSyncWorld(db);
+    const { id } = await world.book();
+    await world.staffBook({ Machines: [pc(1)], Duration: 90 });
+    expect(await world.outbox.sendNow(id)).toEqual({ status: "failed", stations: ["pc-01"] });
+  });
+
+  it.each(["waits", "was refused"])(
+    "a slow try that lands while it %s leaves no ghost",
+    async (when) => {
+      const world = createSyncWorld(db);
+      const { id } = await world.book();
+      const uuid = await world.staffBook({ Machines: [pc(1)] });
+      const store = testOutboxStore(world.db, world.clock);
+      const [slow] = await store.claim(1, id, AbortSignal.timeout(5000));
+      if (!slow) throw new Error("Nothing to send");
+      // Taken for dead after 45 seconds. The next sender hears the refusal.
+      world.clock.time += MINUTE;
+      await world.tick(world.outbox.job);
+      expect(await world.row(id)).toMatchObject({ status: "requested" });
+      if (when === "was refused") {
+        await world.decide(staff, id, "different", undefined, uuid);
+        await world.decide(staff, id, "refuse");
+      }
+      const late = await world.staffBook({ Machines: [pc(1)], Name: "Late" }, true);
+      await store.settle(slow, { kind: "landed", uuid: late }, AbortSignal.timeout(5000));
+      if (when === "waits") {
+        expect(await world.row(id)).toMatchObject({
+          status: "confirmed",
+          ggleap_booking_uuid: late,
+        });
+      } else {
+        for (let n = 0; n < 4; n++) await world.nextTick();
+        expect((await world.inGgleap()).map((each) => each.uuid)).toEqual([uuid]);
+        expect(await world.row(id)).toMatchObject({ status: "refused" });
+      }
+    },
+  );
+});
+
 describe("what must not go wrong for ever", () => {
   it("a customer whose name is another booking's code gets a booking of their own", async () => {
     const world = createSyncWorld(db);
+    // Booking refuses such a name, but a new code can be the name of somebody who booked before.
+    const rename = (id: string, name: string) =>
+      world.db.admin("update public.bookings set customer_name = $1 where id = $2", [name, id]);
     const first = await world.book({ stations: ["pc-01"] });
     await world.outbox.sendNow(first.id);
     await world.control("drop-response", { endpoint: "bookings/create" });
-    const second = await world.book({ stations: ["pc-02"], name: first.code });
+    const second = await world.book({ stations: ["pc-02"] });
+    await rename(second.id, first.code);
     // The other way round too: the look for the first must not find the second.
     await world.outbox.sendNow(second.id);
     await world.nextTick();
     expect(await world.row(second.id)).toMatchObject({ status: "confirmed" });
-    const third = await world.book({ stations: ["pc-03"], name: second.code });
+    const third = await world.book({ stations: ["pc-03"] });
+    await rename(third.id, second.code);
     await world.outbox.sendNow(third.id);
     await world.control("fail", { status: 503, endpoint: "bookings/create" });
     const fourth = await world.book({ stations: ["pc-04"] });
-    await world.db.admin("update public.bookings set customer_name = $1 where id = $2", [
-      fourth.code,
-      third.id,
-    ]);
+    await rename(third.id, fourth.code);
     const { ggleap_booking_uuid: uuid } = await world.row(third.id);
     await world.control("drop-response", { endpoint: "bookings/delete" });
     await world.staffChange(String(uuid), { dropped: true });

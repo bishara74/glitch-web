@@ -76,13 +76,21 @@ function retry({ kind, message, retryAt }: GgleapError): TaskResult {
 
 const unreadable: TaskResult = { kind: "retry", error: "Some bookings could not be read" };
 
+/** Without the copies of staff that are over, which say nothing about a booking of ours. */
+function withoutTheirDead(task: OutboxTask, bookings: GgLeapBooking[]): GgLeapBooking[] {
+  const known = new Set(task.knownDead.map((uuid) => uuid.toLowerCase()));
+  return bookings.filter(
+    (booking) => isLive(booking, task.at) || !known.has(booking.BookingUuid.toLowerCase()),
+  );
+}
+
 /** Our booking in ggLeap's list, as a result. */
 function foundAs(booking: GgLeapBooking, now: Date): TaskResult {
   if (!z.guid().safeParse(booking.BookingUuid).success) return unreadable;
   return { kind: isLive(booking, now) ? "landed" : "gone", uuid: booking.BookingUuid };
 }
 
-/** The live bookings on our devices at our time. */
+/** The live bookings on our devices at our time. With `row`, staff can be asked about one. */
 function clashesWith(task: OutboxTask, bookings: GgLeapBooking[]) {
   const ours = new Set(task.devices.map(({ uuid }) => uuid?.toLowerCase()));
   return bookings.flatMap((booking) => {
@@ -97,7 +105,8 @@ function clashesWith(task: OutboxTask, bookings: GgLeapBooking[]) {
       start < task.endsAt.getTime() &&
       end > task.startsAt.getTime();
     if (!clash || !z.guid().safeParse(booking.BookingUuid).success) return [];
-    return [{ uuid: booking.BookingUuid, codes: bookingCodesIn(booking), devices }];
+    const row = bookingRow(booking, task.at);
+    return [{ uuid: booking.BookingUuid, codes: bookingCodesIn(booking), devices, row }];
   });
 }
 
@@ -113,29 +122,40 @@ function inOurPlace(task: OutboxTask, booking: GgLeapBooking): boolean {
   );
 }
 
-async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskResult> {
-  // ggLeap lists by the day of the start, and one that is in the way can have begun hours before.
-  const window = { from: new Date(task.startsAt.getTime() - HALF_A_DAY), to: task.endsAt };
-  const look = () => ask((options) => api.readBookings(window, options));
+/** ggLeap lists by the day of the start, and one that is in the way can have begun hours before. */
+const lookAround = (task: OutboxTask, api: OutboxApi, ask: Ask) =>
+  ask((options) => {
+    const from = new Date(task.startsAt.getTime() - HALF_A_DAY);
+    return api.readBookings({ from, to: task.endsAt }, options);
+  });
 
+/** What is known before anything is sent. `null`: it can be sent. */
+async function lookBefore(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskResult | null> {
   // As far as we know, ggLeap takes two bookings for one console, so we must see that it is free.
   const onConsole = task.devices.some(({ kind }) => kind !== "pc");
-  if (task.lookFirst || task.lookOnly || onConsole) {
-    const answer = await look();
-    if (!answer.ok) return retry(answer.error);
-    const found = withCode(answer.data, task.code, task.at);
-    if (found) return foundAs(found, task.at);
-    // It may be the one that could not be read.
-    if (answer.leftOut) return unreadable;
-    if (task.lookOnly) return { kind: "absent", error: "ggLeap did not get it in time" };
-    if (onConsole) {
-      const clashes = clashesWith(task, answer.data);
-      if (clashes.length > 0) return { kind: "refused", clashes, error: "A console is taken" };
-      // With an odd id or duration, nobody can tell whether it is on our console.
-      const isOdd = (other: GgLeapBooking) => !other.Deleted && !bookingRow(other, task.at);
-      if (answer.data.some(isOdd)) return unreadable;
-    }
-  }
+  if (!task.lookFirst && !task.lookOnly && !onConsole) return null;
+  const answer = await lookAround(task, api, ask);
+  if (!answer.ok) return retry(answer.error);
+  // One that is over is ours only when we may have sent it. Else staff made it before they said yes.
+  const mayBeOurs = task.createTried
+    ? withoutTheirDead(task, answer.data)
+    : answer.data.filter((booking) => isLive(booking, task.at));
+  const found = withCode(mayBeOurs, task.code, task.at);
+  if (found) return foundAs(found, task.at);
+  // It may be the one that could not be read.
+  if (answer.leftOut) return unreadable;
+  const clashes = clashesWith(task, answer.data);
+  if (task.lookOnly) return { kind: "absent", clashes, error: "ggLeap did not get it in time" };
+  if (!onConsole) return null;
+  if (clashes.length > 0) return { kind: "refused", clashes, error: "A console is taken" };
+  // With an odd id or duration, nobody can tell whether it is on our console.
+  const isOdd = (other: GgLeapBooking) => !other.Deleted && !bookingRow(other, task.at);
+  return answer.data.some(isOdd) ? unreadable : null;
+}
+
+async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskResult> {
+  const known = await lookBefore(task, api, ask);
+  if (known) return { ...known, no_create: true };
 
   const Booking = newGgleapBooking(task);
   if (!Booking) {
@@ -151,14 +171,20 @@ async function create(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
 
   const { kind, message, outcome, fields } = answer.error;
   if (kind === "conflict") {
-    // Our own earlier try may be what is in the way. If not, this names the stations.
-    const list = await look();
+    // Our own earlier try may be what is in the way, or one that staff must be asked about. If not,
+    // this names the stations. Without the list nobody can tell, so it is no refusal yet.
+    const list = await lookAround(task, api, ask);
     const mayBeOurs = task.lookFirst || outcome === "unknown";
-    if (!list.ok) return mayBeOurs ? retry(list.error) : { kind: "refused", clashes: [] };
+    // Without the list there is nothing to say yet, but a clear no has made nothing there.
+    const nothingThere = outcome !== "unknown" && { no_create: true as const };
+    if (!list.ok) return { ...retry(list.error), ...nothingThere };
     const found = withCode(list.data, task.code, task.at);
     if (found && isLive(found, task.at)) return foundAs(found, task.at);
-    if (mayBeOurs && list.leftOut) return unreadable;
-    return { kind: "refused", clashes: clashesWith(task, list.data), error: message };
+    const clashes = clashesWith(task, list.data);
+    if (list.leftOut && (mayBeOurs || clashes.length === 0)) {
+      return { ...unreadable, ...nothingThere };
+    }
+    return { kind: "refused", clashes, error: message };
   }
   if (!outcome && (kind === "validation" || kind === "not_found")) {
     const named = fields?.length ? `: ${fields.join(", ")}` : "";
@@ -174,7 +200,7 @@ async function remove(task: OutboxTask, api: OutboxApi, ask: Ask): Promise<TaskR
     const window = { from: task.startsAt, to: task.endsAt };
     const answer = await ask((options) => api.readBookings(window, options));
     if (!answer.ok) return retry(answer.error);
-    const ours = answer.data.filter((booking) => inOurPlace(task, booking));
+    const ours = withoutTheirDead(task, answer.data).filter((each) => inOurPlace(task, each));
     const found = withCode(ours, task.code, task.at);
     if (!found) return answer.leftOut ? unreadable : { kind: "absent" };
     if (!isLive(found, task.at)) return { kind: "deleted" };

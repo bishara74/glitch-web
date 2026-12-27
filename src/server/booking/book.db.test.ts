@@ -17,7 +17,7 @@ import {
 } from "./testing/calls";
 
 const db = setUpTestDatabase();
-const { clock, book, booked, cancel, occupied } = bookingCalls(db);
+const { clock, book, booked, cancel, approve, occupied } = bookingCalls(db);
 
 beforeEach(async () => {
   clock.now = morning;
@@ -45,7 +45,7 @@ const count = async () =>
 describe("a booking", () => {
   it("answers with its id, code, status and times, and takes its stations", async () => {
     const answer = await booked({ stations: ["pc-03", "pc-01"] });
-    expect(answer).toMatchObject({ ok: true, status: "pending_sync", ...evening });
+    expect(answer).toMatchObject({ ok: true, status: "requested", ...evening });
     expect(await occupied()).toEqual(["pc-01 booking", "pc-03 booking"]);
     expect(await row(answer.id)).toMatchObject({
       code: answer.code,
@@ -297,7 +297,9 @@ describe("the number of bookings a customer still has", () => {
     const first = await booked({ phone, ...later(1) });
     await booked({ phone, ...later(2) });
     await cancel(first.id, "customer");
-    await booked({ phone, ...later(3) });
+    const third = await booked({ phone, ...later(3) });
+    expect(await book({ phone, ...later(4) })).toEqual(full);
+    await approve(third.id);
     expect(await book({ phone, ...later(4) })).toEqual(full);
     await db.admin("update public.bookings set status = 'no_show' where station_ids = '{pc-03}'");
     await booked({ phone, ...later(4) });
@@ -340,7 +342,7 @@ describe("an account", () => {
     const { id: profile } = await db.createPerson();
     const { id } = await booked({ profile });
     await db.admin("delete from auth.users where id = $1", [profile]);
-    expect(await row(id)).toMatchObject({ profile_id: null, status: "pending_sync" });
+    expect(await row(id)).toMatchObject({ profile_id: null, status: "requested" });
   });
 });
 

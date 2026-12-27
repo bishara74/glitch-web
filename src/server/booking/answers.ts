@@ -27,6 +27,20 @@ export const refusalReasons = [
 ] as const;
 export type RefusalReason = (typeof refusalReasons)[number];
 
+/** `booking_status` in the database, from a request to its end. A test compares. */
+export const bookingStatuses = [
+  "requested",
+  "pending_sync",
+  "confirmed",
+  "checked_in",
+  "completed",
+  "cancelled",
+  "no_show",
+  "failed",
+  "refused",
+  "expired",
+] as const;
+
 const time = z.iso.datetime({ offset: true }).transform((text) => new Date(text));
 
 const refusal = z.object({
@@ -43,15 +57,8 @@ export const bookingAnswer = z.discriminatedUnion("ok", [
       ok: z.literal(true),
       id: z.uuid(),
       code: z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/),
-      status: z.enum([
-        "pending_sync",
-        "confirmed",
-        "checked_in",
-        "completed",
-        "cancelled",
-        "no_show",
-        "failed",
-      ]),
+      /** `requested` for a new one: staff have not said yes yet. */
+      status: z.enum(bookingStatuses),
       starts_at: time,
       ends_at: time,
     })

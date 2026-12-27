@@ -139,6 +139,7 @@ describe("settings", () => {
       "race_max_booking_minutes",
       "race_min_booking_minutes",
       "race_slot_step_minutes",
+      "request_minutes",
       "show_price_estimate",
       "slot_step_minutes",
       "utc_offset_override_minutes",
@@ -286,6 +287,15 @@ describe("bookings", () => {
     expect((await db.as(people.customer, read)).rows).toEqual([{ id: ids.own }]);
     expect((await db.as(otherCustomer, read)).rows).toEqual([{ id: ids.theirs }]);
   });
+
+  it.each(["decided_by", "cancelled_by_id"])(
+    "nobody reads %s, who of the staff it was",
+    async (it) => {
+      const sql = `select ${it} from public.bookings`;
+      expect(await reachOfEach(sql)).toEqual(everyone(refused));
+      expect(await reach("server", sql)).toBe(3);
+    },
+  );
 
   it("a deleted member of staff is a customer again", async () => {
     await db.admin("update public.profiles set deleted_at = now() where id = $1", [

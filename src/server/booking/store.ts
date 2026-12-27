@@ -3,7 +3,7 @@ import { adminClient } from "@/server/db/admin";
 import { bookingAnswer, holdAnswer, type BookingAnswer, type HoldAnswer } from "./answers";
 
 /*
- * The functions of 0007_bookings.sql over the Data API. A refusal is an answer; what throws is a
+ * The functions of 0007_bookings.sql and 0010_booking_requests.sql over the Data API. A refusal is an answer; what throws is a
  * fault: no database, or a mistake in the call. After a fault nobody knows whether the booking was
  * made, so ask again with the same idempotency key.
  */
@@ -36,6 +36,7 @@ export type CancelBookingInput = {
   reason?: string;
 };
 
+/** Makes a request. Its seats are taken, and nothing reaches ggLeap until staff say yes. */
 export async function bookStations(
   input: BookStationsInput,
   signal?: AbortSignal,
@@ -89,4 +90,12 @@ export async function cancelBooking(
 /** Gives back the seats of expired holds. They blocked nobody, but the map still showed them. */
 export async function deleteExpiredHolds(signal: AbortSignal): Promise<void> {
   await adminClient(signal).rpc("delete_expired_holds").throwOnError();
+}
+
+/**
+ * Ends the requests whose time is up and that could not be looked up in ggLeap any more. The bookings
+ * job ends the others as soon as it has looked.
+ */
+export async function endExpiredRequests(signal: AbortSignal): Promise<void> {
+  await adminClient(signal).rpc("end_expired_requests").throwOnError();
 }

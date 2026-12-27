@@ -300,7 +300,7 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
       const booking = await bookStations({ ...request, holdKey });
       expect(booking).toMatchObject({
         ok: true,
-        status: "pending_sync",
+        status: "requested",
         startsAt: choice.startsAt,
         endsAt: choice.endsAt,
       });

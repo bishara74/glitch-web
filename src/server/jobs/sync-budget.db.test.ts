@@ -75,6 +75,28 @@ describe("ten calls a minute", () => {
     expect(taken).toMatchObject({ ok: false, reason: "station_taken" });
   }, 60_000);
 
+  it("requests that run out on every later day: all get their last look, and no job fails", async () => {
+    const world = createSyncWorld(db);
+    await db.admin("update public.settings set request_minutes = 5");
+    const ids: string[] = [];
+    for (let day = 1; day <= 6; day++) {
+      const answer = await world.request({
+        stations: [`pc-0${day}`],
+        startsAt: new Date(start(day)),
+        endsAt: new Date(start(day, "20:00")),
+      });
+      ids.push(answer.id);
+    }
+    const { errors } = await simulate(world, 15);
+    expect(errors).toEqual([]);
+    for (const id of ids) {
+      expect(await world.row(id)).toMatchObject({ status: "expired" });
+      expect(await world.audit(id)).toEqual(["booking_expired nobody"]);
+    }
+    // Every one was looked up: the tick had none to end by itself.
+    expect(await world.expire()).toBe(0);
+  }, 60_000);
+
   it("with a busy outbox: everything is sent, and later days are still read", async () => {
     const world = createSyncWorld(db);
     const ids: string[] = [];

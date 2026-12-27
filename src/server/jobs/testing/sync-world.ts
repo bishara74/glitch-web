@@ -1,3 +1,5 @@
+import { requestsData } from "@/features/admin/requests";
+import { createRequestLook, requestTime } from "@/server/booking/look";
 import { bookingCalls, cleanSlate, type BookArguments } from "@/server/booking/testing/calls";
 import type { TestDatabase } from "@/server/db/testing/database";
 import { createWorld } from "@/server/ggleap/testing/world";
@@ -35,7 +37,7 @@ async function one(db: TestDatabase, sql: string, params: unknown[]): Promise<un
   return (await db.as<{ answer: unknown }>("server", sql, params)).rows[0]?.answer;
 }
 
-/** The functions of 0008_sync.sql on the test database, on the test's clock. */
+/** The functions of 0008_sync.sql and 0010_booking_requests.sql on the test database, on the test's clock. */
 export function testOutboxStore(db: TestDatabase, clock: { time: number }): OutboxStore {
   const at = () => new Date(clock.time).toISOString();
   return {
@@ -131,6 +133,16 @@ export function createSyncWorld(
     store: testBookingsStore(db),
     startTimer: clock.startTimer,
   });
+  const look = createRequestLook({
+    api: { ...world.api, ...change(world.api) },
+    store: testBookingsStore(db),
+    startTimer: clock.startTimer,
+    async readRequest(id) {
+      const sql = "select * from public.request_look($1, $2)";
+      const { rows } = await db.as("server", sql, [id, new Date(clock.time).toISOString()]);
+      return requestTime.parse(rows[0] ?? null);
+    },
+  });
   const live = createLiveSync({ api, store: testLiveStore(db), startTimer: clock.startTimer });
   const store = testTickStore(db, clock);
   const evening = {
@@ -161,9 +173,53 @@ export function createSyncWorld(
       clock.time += after;
       return tick();
     },
+    /** A customer asks for seats. Staff have not answered. */
+    async request(changes: Partial<BookArguments> = {}) {
+      calls.clock.now = new Date(clock.time);
+      return calls.booked({ ...evening, ...changes });
+    },
+    /** What staff answer to a request on our page, without the look in ggLeap before it. */
+    async decide(
+      actor: string | null,
+      id: string,
+      decision: string,
+      reason?: string,
+      ggleap?: string,
+    ) {
+      calls.clock.now = new Date(clock.time);
+      const answer = await calls.decide(actor, id, decision, reason, { ggleap });
+      await onTheClock("create_booking", 10 * SECOND);
+      return answer;
+    },
+    /** The waiting requests, as the page gets them. */
+    async waiting() {
+      const sql = "select private.requests_page($1) as answer";
+      const { rows } = await db.admin<{ answer: unknown }>(sql, [
+        new Date(clock.time).toISOString(),
+      ]);
+      return requestsData.parse(rows[0]?.answer).waiting;
+    },
+    /** The look in ggLeap that our page takes before `decide`. */
+    look,
+    /** The tick ends what ran out and could not be looked up. */
+    async expire() {
+      const at = new Date(clock.time).toISOString();
+      const sql = "select public.end_expired_requests($1) as answer";
+      return one(db, sql, [at]);
+    },
+    async audit(id: string): Promise<string[]> {
+      const { rows } = await db.admin<{ line: string }>(
+        `select concat_ws(' ', action, coalesce(actor_role::text, 'nobody')) as line
+         from public.audit_log where entity_id = $1 order by id`,
+        [id],
+      );
+      return rows.map(({ line }) => line);
+    },
+    /** A booking that staff approved, on its way to ggLeap. */
     async book(changes: Partial<BookArguments> = {}) {
       calls.clock.now = new Date(clock.time);
       const booking = await calls.booked({ ...evening, ...changes });
+      await calls.approve(booking.id);
       await onTheClock("create_booking", 10 * SECOND);
       return booking;
     },

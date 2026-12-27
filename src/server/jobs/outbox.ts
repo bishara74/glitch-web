@@ -16,19 +16,20 @@ const NOW_CALLS_END = 10 * SECOND;
 const A_TICK = 3;
 
 export type SendOutcome =
-  | { status: "confirmed" | "pending_sync" }
+  /** `requested`: ggLeap refused it and has one like it, so staff are asked. Or nobody said yes yet. */
+  | { status: "confirmed" | "pending_sync" | "requested" }
   /** `stations`: those that ggLeap did not give. Empty when it is about something else. */
   | { status: "failed"; stations: string[] };
 
 function forCustomer({ status, stations }: OutboxOutcome): SendOutcome {
-  if (status === "pending_sync") return { status };
-  if (status === "failed" || status === "cancelled" || status === "no_show") {
-    return { status: "failed", stations };
+  if (status === "pending_sync" || status === "requested") return { status };
+  if (status === "confirmed" || status === "checked_in" || status === "completed") {
+    return { status: "confirmed" };
   }
-  return { status: "confirmed" };
+  return { status: "failed", stations };
 }
 
-/** Writes our bookings and cancellations to ggLeap, in the tick and while a customer waits. */
+/** Writes our bookings and cancellations to ggLeap, in the tick and while a person waits. */
 export function createOutbox({
   api,
   store,
@@ -101,7 +102,7 @@ export function createOutbox({
     },
   };
 
-  /** Tries a new booking at once. Never throws: what does not work out now is left to the job. */
+  /** Tries a booking that was just approved at once. Never throws: what does not work out now is left to the job. */
   async function sendNow(bookingId: string): Promise<SendOutcome> {
     const deadline = new AbortController();
     const stopTimer = startTimer(NOW_CALLS_END, () => deadline.abort());
