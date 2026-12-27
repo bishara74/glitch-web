@@ -31,7 +31,7 @@ Go through this list before the site opens, and again after anyone changes a sig
 
 Keep this order. It makes sure that nobody can sign up before addresses are confirmed.
 
-1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off.
+1. On the main form, turn **Confirm email** on. Turn **Allow anonymous sign-ins** and **Allow manual linking** off. If **Email** or **Phone** is on in the provider list, turn it off for now. The parts below say when to turn each one on.
 2. Press **Save changes**.
 3. Turn **Allow new users to sign up** on so new customers can use Google or receive an email code. Save changes.
 4. Open **Google**, turn **Enable Sign in with Google** on, and enter the Google client ID and secret. Save.
@@ -46,7 +46,7 @@ Keep **Secure email change** on. Keep **Allow manual linking** off: staff rights
 2. Confirm that migration `0011_staff_google_only.sql` is applied before you enable email codes.
 3. In **Sign In / Providers**, enable **Email** and set OTP length to six digits and expiry to at most 600 seconds. Keep **Confirm email** on. In **Email Templates**, put `{{ .Token }}` in the **Magic link or OTP** and **Confirm sign up** templates so returning and new customers both receive a code. Remove sign-in links from both templates. [Supabase passwordless email setup](https://supabase.com/docs/guides/auth/auth-email-passwordless)
 4. In a staging environment, verify that the same confirmed address returns one account in either Google/email order, and that a password set before address confirmation cannot sign in after confirmed ownership is established. [Supabase identity linking](https://supabase.com/docs/guides/auth/identities)
-5. Then sign in to a test staff account with its own Google account and check that the staff pages open, and still open after more than an hour. Sign in to the same account with an email code and check that no staff page or staff data opens. Keep Google the only OAuth provider, and keep **Allow manual linking** off: staff rights depend on both.
+5. On staging, sign in to a test owner account with its own Google account. To make one, put its address in staging's `OWNER_EMAILS`, deploy again and sign in once. The same rule covers staff and owners. Check that the staff pages open, and still open after more than an hour. Sign in to the same account with an email code and check that no staff page or staff data opens. Keep Google the only OAuth provider, and keep **Allow manual linking** off: staff rights depend on both.
 
 **WhatsApp codes**
 
