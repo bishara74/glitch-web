@@ -147,6 +147,7 @@ export function RequestsScreen({
                   }
                   onRefuse={() => !busy.current.has(request.id) && setRefusing(request)}
                   onClear={() => clear(request.id)}
+                  onSay={say}
                 />
               ))}
             </ul>

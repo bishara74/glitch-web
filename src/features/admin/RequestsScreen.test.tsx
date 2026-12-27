@@ -50,9 +50,10 @@ const tree = (given: RequestsData | null, decide: Decide, refresh?: () => void) 
 const answers = (result: DecisionResult) =>
   vi.fn<Decide>(() => Promise.resolve<DecisionResult>(result));
 const card = (name: string) => screen.getByRole("listitem", { name });
-const press = async (name: string | RegExp) =>
+const press = async (name: string | RegExp, detail = 1) =>
   act(async () => {
-    fireEvent.click(screen.getByRole("button", { name }));
+    // A pointer counts its clicks; Enter and a screen reader send zero.
+    fireEvent.click(screen.getByRole("button", { name }), { detail });
   });
 const sent = (decide: ReturnType<typeof answers>, call = 0) =>
   Object.fromEntries(decide.mock.calls[call]?.[0] ?? []);
@@ -472,6 +473,42 @@ describe("nothing moves under a thumb", () => {
     await pass(700);
     await press("Yes, same: Lina's request");
     expect(answer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a press without a pointer", () => {
+  const focus = (name: string) => {
+    act(() => screen.getByRole("button", { name }).focus());
+  };
+
+  it("goes through at once when the focused button still means the same", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    focus("Refuse Lina's request");
+    rerender(tree(data([request("Lina", 20, { clash: true })], 15), answer));
+    await press("Refuse Lina's request", 0);
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  it("says what the focused button means now before it acts", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20, { lookalike: "gg-1" })]), answer));
+    focus("Yes, same: Lina's request");
+    rerender(tree(data([request("Lina", 20, { lookalike: "gg-2" })], 15), answer));
+    await press("Yes, same: Lina's request", 0);
+    expect(answer).not.toHaveBeenCalled();
+    expect(screen.getByText(/This button changed.*Yes, same: Lina's request/)).toBeInTheDocument();
+    await press("Yes, same: Lina's request", 0);
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it too when a screen reader presses a button that just appeared", async () => {
+    const answer = answers("confirmed");
+    const { rerender } = render(tree(data([request("Lina", 20)]), answer));
+    rerender(tree(data([request("Lina", 20, { lookalike: "gg-1" })], 15), answer));
+    await press("Yes, same: Lina's request", 0);
+    expect(answer).not.toHaveBeenCalled();
+    expect(screen.getByText(/This button changed/)).toBeInTheDocument();
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { Button } from "@/ui/Button";
 import { AlertIcon } from "@/ui/icons";
 import type { BookingRequest } from "./requests";
@@ -16,21 +16,22 @@ export type AnswerProps = {
   pending: Pending | undefined;
   onAnswer: (decision: "confirm" | "same" | "different") => void;
   onRefuse: () => void;
+  /** Reads words out to a screen reader. */
+  onSay: (words: string) => void;
 };
 
-/** How long presses are ignored after the buttons came to mean something else. */
+/** How long pointer presses are ignored after the buttons came to mean something else. */
 const settleMs = 700;
 
 export function RequestAnswers(props: AnswerProps) {
-  const { request, main, offline, pending, onAnswer, onRefuse } = props;
+  const { request, main, offline, pending, onAnswer, onRefuse, onSay } = props;
   const t = useTranslations("requestsPage");
   const clashId = useId();
   const unavailable = offline ? t("offlineShort") : undefined;
   const name = request.customerName;
   const yesKind = main ? "main" : "secondary";
 
-  // A refresh can change what a button here does just as a thumb comes down on it. The buttons
-  // stay as they are for screen readers; the press is only dropped.
+  // A refresh can change what a button here does just as a thumb comes down on it.
   const meaning = request.lookalike ?? (request.clash ? "clash" : "free");
   const seen = useRef(meaning);
   const changedAt = useRef(-settleMs);
@@ -39,8 +40,25 @@ export function RequestAnswers(props: AnswerProps) {
     seen.current = meaning;
     changedAt.current = performance.now();
   }, [meaning]);
-  const press = (act: () => void) => {
-    if (performance.now() - changedAt.current >= settleMs) act();
+  const focused = useRef<{ button: EventTarget; meaning: string } | null>(null);
+  const settled = () => performance.now() - changedAt.current >= settleMs;
+  // What a button means: the same words can be about another ggLeap booking.
+  const remember = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+    focused.current = { button: currentTarget, meaning: currentTarget.dataset.meant ?? "" };
+  };
+  const press = (event: MouseEvent, meant: string, label: string, act: () => void) => {
+    // A pointer counts its clicks. Enter and a screen reader count none, and are never dropped
+    // in silence: they act, or they are told what the button does now.
+    if (event.detail > 0) {
+      if (settled()) act();
+      return;
+    }
+    const button = event.currentTarget;
+    const before = focused.current?.button === button ? focused.current.meaning : null;
+    const changed = before !== null ? before !== meant : meant !== "refuse" && !settled();
+    focused.current = { button, meaning: meant };
+    if (changed) onSay(t("buttonChanged", { label }));
+    else act();
   };
 
   if (request.lookalike) {
@@ -52,9 +70,13 @@ export function RequestAnswers(props: AnswerProps) {
             kind={yesKind}
             className="flex-[2_1_9rem]"
             aria-label={t("yesFor", { name })}
+            data-meant={meaning}
+            onFocus={remember}
             busy={pending === "same"}
             unavailable={unavailable}
-            onClick={() => press(() => onAnswer("same"))}
+            onClick={(event) =>
+              press(event, meaning, t("yesFor", { name }), () => onAnswer("same"))
+            }
           >
             {t("yes")}
           </Button>
@@ -62,9 +84,13 @@ export function RequestAnswers(props: AnswerProps) {
             kind="secondary"
             className="flex-[1_1_7rem]"
             aria-label={t("noFor", { name })}
+            data-meant={meaning}
+            onFocus={remember}
             busy={pending === "different"}
             unavailable={unavailable}
-            onClick={() => press(() => onAnswer("different"))}
+            onClick={(event) =>
+              press(event, meaning, t("noFor", { name }), () => onAnswer("different"))
+            }
           >
             {t("no")}
           </Button>
@@ -78,15 +104,24 @@ export function RequestAnswers(props: AnswerProps) {
       <div className="flex flex-wrap gap-3">
         {request.clash ? (
           // Confirm's place stays empty, so Refuse does not move or stretch into it.
-          <span aria-hidden="true" className="invisible flex-[2_1_9rem]" />
+          // It is as big as Confirm, so Refuse stays put also where the two are stacked.
+          <div aria-hidden="true" className="invisible grid flex-[2_1_9rem]">
+            <Button kind={yesKind} tabIndex={-1} unavailable={unavailable}>
+              {t("confirm")}
+            </Button>
+          </div>
         ) : (
           <Button
             kind={yesKind}
             className="flex-[2_1_9rem]"
             aria-label={t("confirmFor", { name })}
+            data-meant="confirm"
+            onFocus={remember}
             busy={pending === "confirm"}
             unavailable={unavailable}
-            onClick={() => press(() => onAnswer("confirm"))}
+            onClick={(event) =>
+              press(event, "confirm", t("confirmFor", { name }), () => onAnswer("confirm"))
+            }
           >
             {t("confirm")}
           </Button>
@@ -95,10 +130,12 @@ export function RequestAnswers(props: AnswerProps) {
           kind="danger"
           className="flex-[1_1_7rem]"
           aria-label={t("refuseFor", { name })}
+          data-meant="refuse"
+          onFocus={remember}
           aria-describedby={request.clash ? clashId : undefined}
           busy={pending === "refuse"}
           unavailable={unavailable}
-          onClick={() => press(onRefuse)}
+          onClick={(event) => press(event, "refuse", t("refuseFor", { name }), onRefuse)}
         >
           {t("refuse")}
         </Button>
