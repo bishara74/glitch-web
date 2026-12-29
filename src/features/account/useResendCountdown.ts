@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
+import { elapsed, moment, type Moment } from "./elapsed";
 
 export type CodeMethod = "email" | "whatsapp";
 
 export function useResendCountdown(method: CodeMethod) {
-  const resendDelay = method === "email" ? 60 : 200;
-  const [deadlines, setDeadlines] = useState(new Map<string, number>());
-  const [now, setNow] = useState(0);
+  const resendDelay = (method === "email" ? 60 : 200) * 1000;
+  const [sent, setSent] = useState(new Map<string, Moment>());
+  const [now, setNow] = useState<Moment>({ wall: 0, monotonic: 0 });
 
   useEffect(() => {
-    if (!deadlines.size) return;
+    if (!sent.size) return;
     function tick() {
-      const at = Date.now();
+      const at = moment();
       setNow(at);
-      if ([...deadlines.values()].some((until) => until <= at)) {
-        setDeadlines((current) => new Map([...current].filter(([, until]) => until > at)));
+      if ([...sent.values()].some((since) => elapsed(since, at) >= resendDelay)) {
+        setSent(
+          (current) =>
+            new Map([...current].filter(([, since]) => elapsed(since, at) < resendDelay)),
+        );
       }
     }
 
@@ -23,16 +27,17 @@ export function useResendCountdown(method: CodeMethod) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [deadlines]);
+  }, [sent, resendDelay]);
 
   return {
     seconds(recipient: string, at = now) {
-      return Math.max(0, Math.ceil(((deadlines.get(recipient) ?? 0) - at) / 1000));
+      const since = sent.get(recipient);
+      return since ? Math.max(0, Math.ceil((resendDelay - elapsed(since, at)) / 1000)) : 0;
     },
     start(recipient: string) {
-      const at = Date.now();
+      const at = moment();
       setNow(at);
-      setDeadlines((current) => new Map(current).set(recipient, at + resendDelay * 1000));
+      setSent((current) => new Map(current).set(recipient, at));
     },
   };
 }

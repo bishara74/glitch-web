@@ -255,6 +255,8 @@
     "signedIn": "You’re signed in.",
     "phoneInvalid": "Enter a valid mobile number, e.g. 0599123456.",
     "codeInvalid": "Check the code and try again.",
+    "emailCodeExpired": "The code has expired. Enter your email again and we'll send a new one.",
+    "phoneCodeExpired": "The code has expired. Enter your number again and we'll send a new one.",
     "rateLimited": "Too many codes requested. Wait 10 minutes and try again.",
     "verifyLimited": "Too many attempts to check a code. Wait 10 minutes and try again.",
     "providerLimited": "Too many attempts. Try again shortly.",
