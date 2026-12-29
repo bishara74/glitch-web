@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { addBooking, browserMark } from "./helpers/short-link";
 
 test.use({ deviceScaleFactor: 2, launchOptions: { args: ["--font-render-hinting=none"] } });
 
@@ -604,6 +606,96 @@ test.describe("Sign-in follow-up", { tag: "@auth-stand-in" }, () => {
         );
       },
     );
+  }
+});
+
+test.describe("A booking's short link", { tag: "@auth-stand-in" }, () => {
+  test.skip(!standIn, "Needs the message-free Auth stand-in");
+  const language = languages[1];
+  const signedOut = "Sign in to see your booking.";
+  const waiting = "We got your request.";
+
+  /** Every title the page shows on its way, also one that is there for a moment. */
+  const watchTitles = (page: Page) =>
+    page.addInitScript(() => {
+      const seen = ((window as { titles?: string[] }).titles = [] as string[]);
+      new MutationObserver(() => {
+        const title = document.querySelector("h1")?.textContent;
+        if (title && seen.at(-1) !== title) seen.push(title);
+      }).observe(document, { subtree: true, childList: true });
+    });
+  const titlesSeen = (page: Page) =>
+    page.evaluate(() => (window as { titles?: string[] }).titles ?? []);
+
+  test("opens for its owner and ends on the id; another browser learns nothing", async ({
+    page,
+    browser,
+    request,
+    baseURL,
+  }) => {
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "" }]);
+    // Any details page gives the browser its secret.
+    await page.goto("/en/book/signup");
+    const mine = await browserMark(page.context());
+    const booking = await addBooking(request, authStandIn(baseURL), { browser: mine, email: null });
+
+    await watchTitles(page);
+    await page.goto(`/b/${booking.code.toLowerCase()}`);
+    await expect(page).toHaveURL(`${baseURL}/en/book/done/${booking.id}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(waiting);
+    expect(await titlesSeen(page)).toEqual([waiting]);
+
+    const other = await browser.newContext({ baseURL });
+    try {
+      const stranger = await other.newPage();
+      const unknown = booking.code === "ZZZZZZ" ? "YYYYYY" : "ZZZZZZ";
+      const screens = [];
+      for (const code of [booking.code, unknown]) {
+        await stranger.goto(`/b/${code}`);
+        // A browser that never chose a language gets Arabic.
+        await expect(stranger.getByRole("heading", { level: 1 })).toHaveText("سجّل دخول لتشوف حجزك");
+        expect(new URL(stranger.url()).pathname).toBe(`/ar/book/done/${code}`);
+        screens.push(await stranger.getByRole("main").innerText());
+        await other.clearCookies();
+      }
+      expect(screens[0]).toBe(screens[1]);
+    } finally {
+      await other.close();
+    }
+  });
+
+  for (const way of ["Google", "Email code"] as const) {
+    test(`signing in with ${way} from the signed-out screen comes back to the booking`, async ({
+      page,
+      request,
+      baseURL,
+      isMobile,
+    }) => {
+      const email = `short-${way === "Google" ? "g" : "e"}-${randomUUID()}@example.test`;
+      const booking = await addBooking(request, authStandIn(baseURL), { browser: null, email });
+      const address = `/en/book/done/${booking.code}`;
+      await page.route("**/auth/v1/authorize?**", async (route) => {
+        const asked = new URL(route.request().url());
+        const callback = new URL(asked.searchParams.get("redirect_to") ?? "");
+        expect(callback.searchParams.get("next")).toBe(address);
+        callback.searchParams.set("code", "stand-in-google:" + email);
+        await route.fulfill({ status: 302, headers: { location: callback.href } });
+      });
+      await page.goto(address);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(signedOut);
+      await openSheet(page, isMobile, language);
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: way }).click();
+      if (way === "Email code") {
+        await dialog.getByRole("textbox", { name: "Email address" }).fill(email);
+        await expect(dialog.locator('[data-test-challenge="account-otp"]')).toHaveCount(1);
+        await dialog.getByRole("button", { name: "Send code" }).click();
+        await dialog.getByRole("textbox", { name: "6-digit code" }).fill("123456");
+        await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+      }
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(waiting);
+      await expect(page).toHaveURL(`${baseURL}/en/book/done/${booking.id}`);
+    });
   }
 });
 

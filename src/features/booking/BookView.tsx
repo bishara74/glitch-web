@@ -139,6 +139,8 @@ export function BookView(props: BookViewProps) {
   const heldUp = waitingFor && tDetails("query" in waitingFor ? "needInternet" : "arrivedOffline");
   const refusal = useRefusalLine(request.refused);
   const line = heldUp ?? refusal;
+  /* A page that waits for a connection can be read and used; one that is changing can't. */
+  const isStill = leaving.isLeaving && !heldUp;
   const offer = !heldUp && refusal && (
     <RefusalOffer
       refused={request.refused}
@@ -164,7 +166,7 @@ export function BookView(props: BookViewProps) {
     void request.send();
   };
   const closeSheet = () => {
-    if (leaving.isLeaving) return;
+    if (isStill) return;
     request.forget();
     sheet.close();
   };
@@ -188,7 +190,7 @@ export function BookView(props: BookViewProps) {
         {heldUp}
       </p>
       <div
-        inert={leaving.isLeaving}
+        inert={isStill}
         className="contents lg:flex lg:flex-wrap lg:items-start lg:gap-8 lg:pb-12"
       >
         <div className="contents lg:flex lg:min-w-0 lg:flex-[999_1_560px] lg:flex-col lg:gap-4">
@@ -252,7 +254,7 @@ export function BookView(props: BookViewProps) {
           onBook={send}
         />
       </div>
-      <div inert={leaving.isLeaving} className="contents">
+      <div inert={isStill} className="contents">
         <BookBar
           {...summary}
           stale={stale}
@@ -288,7 +290,7 @@ export function BookView(props: BookViewProps) {
           onBook={send}
           status={isSending && !heldUp ? "submitting" : "idle"}
           isHeldUp={Boolean(heldUp)}
-          isFrozen={leaving.isLeaving}
+          isFrozen={isStill}
           isUnsure={request.isUnsure}
           message={line}
           offer={offer}

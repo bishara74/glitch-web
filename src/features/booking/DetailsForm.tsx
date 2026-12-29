@@ -114,6 +114,8 @@ export function DetailsForm(props: DetailsFormProps) {
   }
 
   async function back(taken: string[] = []) {
+    // Nothing to go back to while staff have it, and without a connection no page to go to.
+    if (leaving.isLeaving) return;
     leaveForBack({ sheet: true, taken, startsAt: choice.startsAt, endsAt: choice.endsAt });
     await actions.close().catch(() => {});
     released();
@@ -146,7 +148,7 @@ export function DetailsForm(props: DetailsFormProps) {
       <form
         onSubmit={submit}
         noValidate
-        inert={leaving.isLeaving}
+        inert={leaving.isLeaving && !heldUp}
         className="details-panel cut-lg cut-edge cut-edge-faint flex flex-col overflow-y-auto"
       >
         <header className="flex h-14 flex-none items-center px-2 pt-3">
@@ -170,7 +172,7 @@ export function DetailsForm(props: DetailsFormProps) {
             whatsappEnabled={props.signIn.whatsappEnabled}
             onShow={signInSheet.show}
             signedIn={start.signedIn}
-            onNotYou={actions.signOut && !isSending ? notYou : undefined}
+            onNotYou={actions.signOut && !isSending && !leaving.isLeaving ? notYou : undefined}
           />
         </div>
         <footer className="grid flex-none gap-3 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]">

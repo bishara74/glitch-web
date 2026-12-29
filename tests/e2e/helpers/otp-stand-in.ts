@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { sessionEnding } from "../../../src/server/db/testing/fake-session";
 import { testEnv } from "../test-env";
+import { bookingStandIn } from "./booking-stand-in";
 
 const requests = new Map<string, number[]>();
 const challenges = new Set<string>();
@@ -118,6 +119,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
         : {},
     );
   }
+
+  const accountOf = (email: string) => accounts.get(email)?.id;
+  const booked = bookingStandIn({ method: request.method ?? "", url, body, accountOf });
+  if (booked !== undefined) return reply(response, 200, booked);
 
   if (url.pathname === "/rest/v1/rpc/hit_rate_limit" && request.method === "POST") {
     const { p_key: key, p_limit: limit, p_window: window } = body;

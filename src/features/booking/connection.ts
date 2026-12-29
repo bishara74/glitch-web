@@ -22,10 +22,13 @@ export async function findByFetch(key: string): Promise<FindRequestResult> {
   return answer.parse(await response.json());
 }
 
-/** Whether our server can be reached now: any answer to a request for a small file counts. */
+/**
+ * Whether our server can be reached now. Any answer counts: this one is a 405, which costs the
+ * server nothing. Not the favicon, which some tools keep a page from fetching.
+ */
 export async function reachSite(): Promise<boolean> {
   try {
-    await fetch("/favicon.ico", {
+    await fetch("/api/booking/find", {
       method: "HEAD",
       cache: "no-store",
       signal: AbortSignal.timeout(5000),

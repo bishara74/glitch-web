@@ -143,6 +143,8 @@ for (const [locale, messages] of [
         .locator(layer)
         .getByRole("button", { name: messages.details.more, exact: true })
         .click();
+      // The page has taken the longer booking in before anything is looked up.
+      await expect(page.locator(layer)).toContainText(/20:00.{1,6}23:00/);
       await page.clock.runFor(6_000);
       const open = page.getByRole("button", { name: messages.details.signup.openWaiting });
       await expect(open.filter({ visible: true })).toBeVisible();
