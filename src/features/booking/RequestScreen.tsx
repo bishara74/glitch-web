@@ -11,6 +11,7 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useReloadWhenForgotten } from "@/features/account/bookings/useReloadWhenForgotten";
 import { useAutoRefresh } from "@/features/admin/useAutoRefresh";
 import { useServerNow } from "@/features/admin/useServerNow";
 import type { CustomerRequestAnswer } from "@/server/booking/customer-request";
@@ -37,6 +38,7 @@ export function RequestScreen(props: RequestScreenProps) {
   const router = useRouter();
   const isOffline = useOffline();
   const [isTrying, startTransition] = useTransition();
+  useReloadWhenForgotten();
 
   /* A reading that failed does not take away what was read before. */
   const [kept, setKept] = useState(props.answer);

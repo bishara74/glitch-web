@@ -5,6 +5,7 @@ export type BookingsAnswer = Awaited<ReturnType<typeof customerBookings>>;
 export type ReadyBookings = Extract<BookingsAnswer, { status: "ready" }>;
 
 export type CancelResult = CancelMyBookingResult;
+export type Forget = () => Promise<{ ok: boolean }>;
 export type Cancel = (id: string) => Promise<CancelResult>;
 
 /** Why a try to cancel did not end in "cancelled". `unknown`: it may have. */

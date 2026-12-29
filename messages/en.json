@@ -555,6 +555,16 @@
     "signedOutTitle": "Sign in to see your bookings.",
     "unavailableTitle": "We couldn't get your bookings.",
     "unavailableLead": "Your bookings aren't affected. Try again in a moment.",
-    "loading": "Getting your bookings"
+    "loading": "Getting your bookings",
+    "remove": "Remove from this browser",
+    "removing": "Removing…",
+    "askRemove": "Remove your bookings from this browser?",
+    "removeLead": "Your bookings stay as they are. But after this you can't see or cancel them online from here, only at the counter.",
+    "removeWaiting": "You also won't see the staff's answer to your request here.",
+    "removeKeep": "Keep them",
+    "removeConfirm": "Remove them",
+    "removeNeedsInternet": "Removing needs internet",
+    "removeFailed": "We couldn't confirm they were removed. Try again.",
+    "removed": "Your bookings are removed from this browser. The bookings themselves stay."
   }
 }

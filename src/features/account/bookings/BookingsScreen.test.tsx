@@ -14,6 +14,8 @@ vi.mock("@/i18n/navigation", () => ({
 
 const t = messages.myBookings;
 const refresh = vi.fn();
+const reload = vi.fn();
+const forget = vi.fn(async () => ({ ok: true }));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -32,6 +34,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   refresh.mockClear();
+  reload.mockClear();
+  forget.mockClear();
+  forget.mockImplementation(async () => ({ ok: true }));
+  window.sessionStorage.clear();
 });
 
 const ready = sampleBookings("list") as ReadyBookings;
@@ -39,7 +45,14 @@ const ok: Cancel = async () => ({ ok: true });
 
 const view = (answer: BookingsAnswer, cancel: Cancel = ok) => (
   <NextIntlClientProvider locale="en" messages={messages}>
-    <BookingsScreen answer={answer} cancel={cancel} refresh={refresh} utcOffsetMinutes={null} />
+    <BookingsScreen
+      answer={answer}
+      cancel={cancel}
+      forget={forget}
+      reload={reload}
+      refresh={refresh}
+      utcOffsetMinutes={null}
+    />
   </NextIntlClientProvider>
 );
 
@@ -377,5 +390,122 @@ describe("who is looking", () => {
     expect(screen.getByText(t.unavailableTitle)).toBeDefined();
     await press(button(messages.requestPage.retry));
     expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe("removing from this browser", () => {
+  const guest = sampleBookings("guest") as ReadyBookings;
+  const open = () => press(button(t.remove));
+  const confirm = () =>
+    press(within(screen.getByRole("dialog")).getByRole("button", { name: t.removeConfirm }));
+  const keepSome = () => {
+    window.sessionStorage.setItem("glitch.details-draft", "{}");
+    window.sessionStorage.setItem("glitch.unanswered-booking", "{}");
+  };
+  const kept = () =>
+    ["glitch.details-draft", "glitch.unanswered-booking"].map((name) =>
+      window.sessionStorage.getItem(name),
+    );
+
+  it("is offered to a guest with bookings, once, in both halves", async () => {
+    render(view(guest));
+    expect(screen.getAllByRole("button", { name: t.remove })).toHaveLength(1);
+    expect(button(t.remove).className).not.toContain("bg-amber");
+    await past();
+    expect(button(t.remove)).toBeDefined();
+  });
+
+  it.each([
+    ["somebody signed in", ready],
+    ["a guest with none", { ...guest, upcoming: [], past: [] }],
+    ["signed out", sampleBookings("signedout")],
+  ])("is not offered to %s", (_, answer) => {
+    render(view(answer));
+    expect(screen.queryByRole("button", { name: t.remove })).toBeNull();
+  });
+
+  it("asks first: the harmless answer first, and keeping does nothing", async () => {
+    render(view(guest));
+    await open();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain(t.removeLead);
+    expect(dialog.textContent).toContain(t.removeWaiting);
+    const answers = within(dialog).getAllByRole("button");
+    expect(answers.map((one) => one.textContent)).toEqual([t.removeKeep, t.removeConfirm]);
+    await press(answers[0] as HTMLElement);
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it("says nothing about an answer when no request waits", async () => {
+    render(view({ ...guest, upcoming: guest.upcoming.slice(0, 1) }));
+    await open();
+    expect(screen.getByRole("dialog").textContent).not.toContain(t.removeWaiting);
+  });
+
+  it("empties what the tab keeps and loads the page anew", async () => {
+    keepSome();
+    render(view(guest));
+    await open();
+    await confirm();
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect(kept()).toEqual([null, null]);
+    expect(reload).toHaveBeenCalled();
+  });
+
+  it("the page that comes next says so and takes the keyboard, once", async () => {
+    render(view(guest));
+    await open();
+    await confirm();
+    cleanup();
+    const { unmount } = render(view(sampleBookings("signedout")));
+    expect(document.activeElement?.textContent).toBe(t.removed);
+    unmount();
+    render(view(sampleBookings("signedout")));
+    expect(screen.queryByText(t.removed)).toBeNull();
+  });
+
+  it.each([
+    ["refused", async () => ({ ok: false })],
+    ["lost", async () => Promise.reject(new Error("lost"))],
+  ])("%s: says so, empties nothing, and can be tried again", async (_, answer) => {
+    forget.mockImplementation(answer);
+    keepSome();
+    render(view(guest));
+    await open();
+    await confirm();
+    expect(screen.getByText(t.removeFailed)).toBeDefined();
+    expect(kept()).toEqual(["{}", "{}"]);
+    expect(reload).not.toHaveBeenCalled();
+    await pass(1);
+    await open();
+    await confirm();
+    expect(forget).toHaveBeenCalledTimes(2);
+  });
+
+  it("while it is under way the button says so", async () => {
+    forget.mockImplementation(() => new Promise<never>(() => {}));
+    render(view(guest));
+    await open();
+    await confirm();
+    expect(button(t.removing).getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("offline, it is off and says why", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(view(guest));
+    await press(button(t.removeNeedsInternet));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a double tap neither removes unread nor opens what was underneath", async () => {
+    const tap = (name: string) =>
+      act(async () => void fireEvent.click(button(name), { detail: 1 }));
+    render(view(guest));
+    await open();
+    await tap(t.removeConfirm);
+    expect(forget).not.toHaveBeenCalled();
+    await press(button(t.removeKeep));
+    await tap(t.remove);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -122,6 +122,26 @@ for (const [locale, messages] of [
       await expect(cards(page)).toHaveCount(2);
     });
 
+    test("the removal question and its failure: axe, 320px and 200% text", async ({ page }) => {
+      await open(page, "state=guest&forget=fails");
+      await page.getByRole("button", { name: t.remove }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await holds(page, "dialog[open]");
+      await read(page);
+      await page.getByRole("dialog").getByRole("button", { name: t.removeConfirm }).click();
+      await expect(page.getByText(t.removeFailed)).toBeVisible();
+      await holds(page);
+    });
+
+    test("offline, removing is off and says why", async ({ page, context }) => {
+      await open(page, "state=guest");
+      await context.setOffline(true);
+      const off = page.getByRole("button", { name: t.removeNeedsInternet });
+      await expect(off).toHaveAttribute("aria-disabled", "true");
+      await off.click({ force: true });
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
     test("a guest reaches it from the header's sheet", async ({ page }) => {
       await page.goto(`/${locale}/dev/account/bookings?state=empty`);
       await page.locator("header button[aria-haspopup=dialog]").click();

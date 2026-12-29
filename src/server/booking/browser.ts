@@ -37,6 +37,14 @@ export async function rememberBrowser(): Promise<Browser> {
   return browserOf(secret);
 }
 
+/**
+ * This browser forgets its secret, and with it every booking made without an account. With the
+ * options it was set with: a `__Host-` cookie is not taken back without them. Only in a server action.
+ */
+export async function forgetBrowser(): Promise<void> {
+  (await cookies()).set(browserCookieName(), "", { ...browserCookieOptions(), maxAge: 0 });
+}
+
 /** What the database keeps of an address, while a guest holds seats or waits. */
 export const addressMark = (ip: string) =>
   digest("browser:address", addressForLimit(ip)).toString("hex");

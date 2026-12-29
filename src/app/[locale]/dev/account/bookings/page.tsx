@@ -27,7 +27,7 @@ export default function BookingsSamplePage({ searchParams }: { searchParams: Pro
 }
 
 async function Sample({ searchParams }: { searchParams: Promise<Address> }) {
-  const { state, cancel } = sampleBookingsOptions.parse(await searchParams);
+  const { state, cancel, forget } = sampleBookingsOptions.parse(await searchParams);
   if (state === "loading") {
     const t = await getTranslations("myBookings");
     return <BookingsLoading label={t("loading")} />;
@@ -35,7 +35,12 @@ async function Sample({ searchParams }: { searchParams: Promise<Address> }) {
   const { myBookings, requestPage } = await getMessages();
   return (
     <NextIntlClientProvider messages={{ myBookings, requestPage }}>
-      <SampleBookings key={`${state}-${cancel}`} answer={sampleBookings(state)} cancel={cancel} />
+      <SampleBookings
+        key={`${state}-${cancel}-${forget}`}
+        answer={sampleBookings(state)}
+        cancel={cancel}
+        forget={forget}
+      />
     </NextIntlClientProvider>
   );
 }

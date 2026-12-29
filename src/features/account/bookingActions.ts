@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { thisBrowser } from "@/server/booking/browser";
+import { forgetBrowser, thisBrowser } from "@/server/booking/browser";
 import { readOwnBooking } from "@/server/booking/own-booking";
 import { countCancel } from "@/server/booking/request-limits";
 import { cancelBooking } from "@/server/booking/store";
@@ -54,5 +54,19 @@ export async function cancelMyBooking(id: string): Promise<CancelMyBookingResult
     // Never the message: Postgres can repeat a name or a phone in it.
     console.error("Booking not cancelled:", error instanceof Error ? error.name : "unknown");
     return refuse("unavailable");
+  }
+}
+
+/**
+ * For a shared computer: takes this browser's secret away, so that nobody sees or cancels from here
+ * what was booked here without an account. It cancels nothing, and a session stays as it is.
+ */
+export async function forgetThisBrowser(): Promise<{ ok: boolean }> {
+  try {
+    await forgetBrowser();
+    return { ok: true };
+  } catch (error) {
+    console.error("Browser not forgotten:", error instanceof Error ? error.name : "unknown");
+    return { ok: false };
   }
 }

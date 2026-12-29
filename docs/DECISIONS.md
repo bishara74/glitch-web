@@ -288,3 +288,4 @@ One or two lines each, newest last.
 - 2026-12-29 · T-032: a cancel with no answer in 15 s, or answered `unavailable`, reads "we don't know"; the button stays, and a later reading that shows it cancelled says so.
 - 2026-12-29 · T-032: a waiting request's page also links to "My bookings", not in amber, so that a phone can withdraw it without going back to the map.
 - 2026-12-29 · T-032: for 0.7 s, pointer presses are not taken by the cancel answer after the question opens, nor by the list after it closes, so a double tap neither cancels unread nor opens what was underneath. Keyboard and screen reader presses always act.
+- 2026-12-29 · T-032: "Remove from this browser" takes our browser cookie back (`forgetThisBrowser`), then empties the tab's details draft and unanswered request and loads the page anew; a page the browser kept from before is loaded anew too. It touches no booking and no session.

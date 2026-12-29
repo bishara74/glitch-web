@@ -1,6 +1,6 @@
 /*
- * One booking for the short-link tests, where no local Supabase runs: the four reads that
- * `customerRequest` makes. Who may see it is as in `own_booking`: its account, or its browser.
+ * One booking for the short-link tests, where no local Supabase runs: the reads that
+ * `customerRequest` and `customerBookings` make. Who may see it is as in `own_booking`: its account, or its browser.
  */
 export interface StandInBooking {
   id: string;
@@ -36,13 +36,18 @@ export function bookingStandIn({ method, url, body, accountOf }: Call): unknown 
   if (path === "/rest/v1/zones") {
     return [{ id: "vip1", name_ar: "غرفة VIP 1", name_en: "VIP room 1", floor: 0 }];
   }
+  const isMine = (booking: StandInBooking) =>
+    (booking.browser !== null && booking.browser === body.p_browser) ||
+    (booking.email !== null && accountOf(booking.email) === body.p_profile_id);
+  if (path === "/rest/v1/rpc/own_bookings") {
+    return { cutoff_minutes: 45, upcoming: bookings.filter(isMine).map(shown), past: [] };
+  }
   if (path !== "/rest/v1/rpc/own_booking") return undefined;
   const booking = bookings.find(({ id }) => id === body.p_id);
-  const isMine =
-    booking &&
-    ((booking.browser !== null && booking.browser === body.p_browser) ||
-      (booking.email !== null && accountOf(booking.email) === body.p_profile_id));
-  if (!isMine) return null;
+  return booking && isMine(booking) ? shown(booking) : null;
+}
+
+function shown(booking: StandInBooking) {
   return {
     id: booking.id,
     code: booking.code,

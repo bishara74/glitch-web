@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import ar from "../../messages/ar.json";
+import en from "../../messages/en.json";
 import { addBooking, browserMark } from "./helpers/short-link";
 
 test.use({ deviceScaleFactor: 2, launchOptions: { args: ["--font-render-hinting=none"] } });
@@ -665,6 +667,59 @@ test.describe("A booking's short link", { tag: "@auth-stand-in" }, () => {
       await other.close();
     }
   });
+
+  for (const [locale, messages] of [
+    ["ar", ar],
+    ["en", en],
+  ] as const) {
+    test(`a guest removes the bookings from this browser, ${locale}`, async ({
+      page,
+      request,
+      baseURL,
+    }) => {
+      const t = messages.myBookings;
+      const signedOutTitle = messages.requestPage.signedOutTitle;
+      await page.context().addCookies([{ name: "NEXT_LOCALE", value: locale, url: baseURL ?? "" }]);
+      await page.goto(`/${locale}/book/signup`);
+      await page.waitForURL(new RegExp(`/${locale}/book/?(\\?|$)`));
+      const mine = await browserMark(page.context());
+      const booking = await addBooking(request, authStandIn(baseURL), {
+        browser: mine,
+        email: null,
+      });
+      const address = `${baseURL}/${locale}/book/done/${booking.id}`;
+      await page.goto(address);
+      await page.evaluate(() => {
+        window.sessionStorage.setItem("glitch.details-draft", "{}");
+        window.sessionStorage.setItem("glitch.unanswered-booking", "{}");
+      });
+      // Inside the app, so that Back has a page that Next.js kept.
+      await page.getByRole("link", { name: messages.requestPage.myBookings }).click();
+      await expect(page.locator("main li[data-state]")).toHaveCount(1);
+      await page.getByRole("button", { name: t.remove }).click();
+      // As long as it takes to read it: see `settleMs`.
+      await page.waitForTimeout(800);
+      await page.getByRole("dialog").getByRole("button", { name: t.removeConfirm }).click();
+
+      await expect(page.locator("main p:focus")).toHaveText(t.removed);
+      await expect(page.getByText(t.signedOutTitle)).toBeVisible();
+      await expect(page.locator("main li[data-state]")).toHaveCount(0);
+      const cookies = await page.context().cookies();
+      expect(cookies.map(({ name }) => name)).not.toContain("glitch-browser");
+      const storage = await page.evaluate(() => [
+        window.sessionStorage.getItem("glitch.details-draft"),
+        window.sessionStorage.getItem("glitch.unanswered-booking"),
+      ]);
+      expect(storage).toEqual([null, null]);
+
+      await page.goBack();
+      await expect(page).toHaveURL(address);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(signedOutTitle);
+      await page.goto(address);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(signedOutTitle);
+      await expect(page.getByRole("main")).not.toContainText(booking.code);
+    });
+  }
 
   for (const way of ["Google", "Email code"] as const) {
     test(`signing in with ${way} from the signed-out screen comes back to the booking`, async ({

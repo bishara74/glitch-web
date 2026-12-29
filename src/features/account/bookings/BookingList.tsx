@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import {
   type MouseEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -52,12 +53,18 @@ export function BookingList({
   refresh,
   utcOffsetMinutes,
   offline,
+  isAskedBelow,
+  children,
 }: {
   data: ReadyBookings;
   cancel: Cancel;
   refresh?: () => void;
   utcOffsetMinutes: number | null;
   offline: boolean;
+  /** A question of what stands below the list is open. */
+  isAskedBelow: boolean;
+  /** What stands below the list. A double tap is held there as on the cards. */
+  children?: ReactNode;
 }) {
   const t = useTranslations("myBookings");
   const dayTime = useDayTime(utcOffsetMinutes);
@@ -77,12 +84,13 @@ export function BookingList({
 
   /* The second press of a double tap on an answer lands on what was under the question. */
   const closedAt = useRef(-settleMs);
+  const isAsking = asking !== null || isAskedBelow;
   useLayoutEffect(() => {
-    if (!asking) return;
+    if (!isAsking) return;
     return () => {
       closedAt.current = performance.now();
     };
-  }, [asking]);
+  }, [isAsking]);
   const holdPointer = (event: MouseEvent) => {
     if (event.detail === 0 || performance.now() - closedAt.current >= settleMs) return;
     event.preventDefault();
@@ -153,6 +161,7 @@ export function BookingList({
             ))}
           </ul>
         )}
+        {children}
       </div>
       {asked && asked.cancel.state !== "closed" && (
         <CancelDialog

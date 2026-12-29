@@ -29,6 +29,7 @@ export type SampleCancel = (typeof sampleAnswers)[number];
 export const sampleBookingsOptions = z.object({
   state: z.enum(sampleBookingsStates).catch("list"),
   cancel: z.enum(sampleAnswers).catch("ok"),
+  forget: z.enum(["ok", "fails"]).catch("ok"),
 });
 
 const asOf = "2026-11-19T13:35:00.000Z";
