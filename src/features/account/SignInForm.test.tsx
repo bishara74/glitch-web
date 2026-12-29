@@ -71,7 +71,8 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-const refused = (code: "code_invalid") => ({ ok: false, error: { code } }) as const;
+const refused = (code: "code_invalid" | "code_verify_limited") =>
+  ({ ok: false, error: { code } }) as const;
 
 function openSheet(way: Way = "email") {
   const onSuccess = vi.fn();
@@ -189,6 +190,36 @@ describe("a code that runs out", () => {
     expect(alertText()).toBeUndefined();
     await act(async () => answer({ ok: true, data: { signedIn: true } }));
     expect(onSuccess).toHaveBeenCalledOnce();
+    // The sheet is still on screen while it closes.
+    expect(alertText()).toBeUndefined();
+  });
+
+  it("keeps the reason when the check of an earlier opening comes back as a wrong code", async () => {
+    let answer: (result: ReturnType<typeof refused>) => void = () => {};
+    vi.mocked(verifyEmailCode).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const sheet = openSheet();
+    await sendCode();
+    await pass(10 * minute - 1000);
+    await press(t.verify);
+    sheet.close();
+    sheet.reopen();
+    await pass(2000);
+    await act(async () => answer(refused("code_invalid")));
+    expectWiped();
+    expect(alertText()).toBe(expired);
+  });
+
+  it("lets another late answer keep its own words", async () => {
+    let answer: (result: ReturnType<typeof refused>) => void = () => {};
+    vi.mocked(verifyEmailCode).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    openSheet();
+    await sendCode();
+    await pass(10 * minute - 1000);
+    await press(t.verify);
+    await pass(2000);
+    await act(async () => answer(refused("code_verify_limited")));
+    expectWiped();
+    expect(alertText()).toBe(t.verifyLimited);
   });
 
   it("keeps the words for a wrong code while the code is good", async () => {
@@ -366,6 +397,25 @@ describe("a clock that jumps", () => {
     await press(t.resend);
     const request = way === "email" ? requestEmailCode : requestWhatsAppCode;
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("one address's countdown goes on when another's ends", async () => {
+    const other = "second@example.com";
+    openSheet();
+    await sendCode();
+    await pass(30_000);
+    await press(t.changeEmail);
+    vi.mocked(requestEmailCode).mockResolvedValue({
+      ok: true,
+      data: { email: other, challenge: "d" },
+    });
+    type(t.email, other);
+    await press(t.sendCode);
+    await pass(31_000);
+    expect(screen.getByText(t.resendCountdown.replace("{seconds}", "29"))).toBeInTheDocument();
+    await press(t.changeEmail);
+    type(t.email, email);
+    expect(screen.getByRole("button", { name: t.sendCode })).toBeEnabled();
   });
 
   it("monotonic clock paused: resending opens when the page is seen again", async () => {

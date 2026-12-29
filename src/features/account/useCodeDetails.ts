@@ -31,7 +31,10 @@ export function useCodeDetails(sheetOpen: boolean, onCodeExpired: () => void) {
     if (elapsed(since, opened) < retention) onCodeExpired();
   }
 
-  const onOver = useEffectEvent(expire);
+  // A check of older details can still fire before its effect is cleaned up.
+  const onOver = useEffectEvent((start: Moment) => {
+    if (start === since) expire();
+  });
 
   useEffect(() => {
     openedAt.current = sheetOpen ? moment() : null;
@@ -47,7 +50,7 @@ export function useCodeDetails(sheetOpen: boolean, onCodeExpired: () => void) {
     }
     function check() {
       window.clearTimeout(timer);
-      if (elapsed(start) >= allowed) onOver();
+      if (elapsed(start) >= allowed) onOver(start);
       else wait();
     }
 

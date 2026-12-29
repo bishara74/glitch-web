@@ -78,7 +78,8 @@ export function SignInForm({
   }, [delivery, open]);
 
   function report(errorCode: NoticeCode) {
-    setNotice({ code: errorCode, visit });
+    // An answer from an earlier opening never replaces what this one says.
+    setNotice((old) => (old && old.visit > visit ? old : { code: errorCode, visit }));
     if (["phone_invalid", "email_invalid", "code_invalid"].includes(errorCode))
       input.current?.focus();
   }
@@ -141,6 +142,7 @@ export function SignInForm({
         return details.expire();
       }
       if (!result.ok) return report(result.error.code);
+      setNotice(null);
       onSuccess();
       router.refresh();
     });
