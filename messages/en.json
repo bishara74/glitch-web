@@ -477,7 +477,7 @@
     "overTitle": "This booking is over.",
     "overLead": "Its time has passed.",
     "no_showTitle": "Your booking was cancelled.",
-    "no_showLead": "Nobody arrived in time, so the seats went to others. You're welcome to book again.",
+    "no_showLead": "Nobody arrived in time, so we opened the seats to others. You're welcome to book again.",
     "notFoundTitle": "We can't find this booking.",
     "notFoundLead": "Check that you're using the browser you booked from, or the account you booked with.",
     "signedOutTitle": "Sign in to see your booking.",
@@ -533,7 +533,7 @@
       "failed": "Didn't go through",
       "no_show": "Nobody arrived"
     },
-    "noShow": "The booking was cancelled and the seats went to others.",
+    "noShow": "The booking was cancelled and the seats were opened to others.",
     "cancel": "Cancel booking",
     "withdraw": "Withdraw request",
     "cancelling": "Cancelling…",
