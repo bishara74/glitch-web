@@ -14,12 +14,13 @@ import {
 import { CodeCaptcha } from "./CodeCaptcha";
 import { normalizeCodeEmail, normalizeCodePhone, westernDigits } from "./codeRecipient";
 import type { SignInCopy } from "./signInCopy";
+import { moment } from "./elapsed";
 import { useCaptchaToken } from "./useCaptchaToken";
 import { useCodeDetails } from "./useCodeDetails";
 import { useResendCountdown, type CodeMethod } from "./useResendCountdown";
 
 type Work = "send" | "verify" | "resend";
-type NoticeCode = AppErrorCode | "captcha_failed";
+type NoticeCode = AppErrorCode | "captcha_failed" | "code_expired";
 
 export function SignInForm({
   method,
@@ -40,7 +41,7 @@ export function SignInForm({
   onSuccess: () => void;
   onBack: () => void;
 }) {
-  const details = useCodeDetails(sheetOpen);
+  const details = useCodeDetails(sheetOpen, () => report("code_expired"));
   const { recipient, delivery, code } = details;
   const [notice, setNotice] = useState<{ code: NoticeCode; visit: number } | null>(null);
   const error = notice?.visit === visit ? notice.code : null;
@@ -77,7 +78,8 @@ export function SignInForm({
   }, [delivery, open]);
 
   function report(errorCode: NoticeCode) {
-    setNotice({ code: errorCode, visit });
+    // An answer from an earlier opening never replaces what this one says.
+    setNotice((old) => (old && old.visit > visit ? old : { code: errorCode, visit }));
     if (["phone_invalid", "email_invalid", "code_invalid"].includes(errorCode))
       input.current?.focus();
   }
@@ -99,8 +101,8 @@ export function SignInForm({
 
   function send(resend = false) {
     const address = resend && delivery ? delivery.recipient : recipient;
-    if (details.expiresAt && Date.now() >= details.expiresAt) return details.clear();
-    if (countdown.seconds(normalize(address), Date.now())) return;
+    if (details.isOver()) return details.expire();
+    if (countdown.seconds(normalize(address), moment())) return;
     void run(resend ? "resend" : "send", async () => {
       if (scriptFailed.current) {
         scriptFailed.current = false;
@@ -109,8 +111,8 @@ export function SignInForm({
       }
       const token = captchaSiteKey ? await waitForToken() : null;
       if (token === undefined) return;
+      if (details.isOver()) return details.expire();
       if (!token) return report("captcha_failed");
-      if (details.expiresAt && Date.now() >= details.expiresAt) return;
       const result = await (
         phone ? requestWhatsAppCode(address, token) : requestEmailCode(address, token)
       ).finally(() => {
@@ -124,17 +126,23 @@ export function SignInForm({
         challenge: result.data.challenge,
       });
       countdown.start(sentTo);
+      // The old code may have run out while this one was on its way.
+      setNotice(null);
     });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (details.expiresAt && Date.now() >= details.expiresAt) return details.clear();
+    if (details.isOver()) return details.expire();
     if (!delivery) return send();
     void run("verify", async () => {
       const verify = phone ? verifyWhatsAppCode : verifyEmailCode;
       const result = await verify(delivery.recipient, code, delivery.challenge);
+      if (!result.ok && result.error.code === "code_invalid" && details.isOver()) {
+        return details.expire();
+      }
       if (!result.ok) return report(result.error.code);
+      setNotice(null);
       onSuccess();
       router.refresh();
     });
@@ -156,6 +164,9 @@ export function SignInForm({
     code_verify_limited: copy.verifyLimited,
     code_provider_limited: copy.providerLimited,
     sign_in_unavailable: copy.failed,
+    // A check under way may still sign the person in.
+    code_expired:
+      work === "verify" ? undefined : phone ? copy.phoneCodeExpired : copy.emailCodeExpired,
   };
   const generalError = error ? errorText[error] : undefined;
   return (

@@ -35,6 +35,8 @@ export type SignInCopy = BrowserCopy & {
   signedIn: string;
   phoneInvalid: string;
   codeInvalid: string;
+  emailCodeExpired: string;
+  phoneCodeExpired: string;
   rateLimited: string;
   verifyLimited: string;
   providerLimited: string;

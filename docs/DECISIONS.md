@@ -278,3 +278,4 @@ One or two lines each, newest last.
 - 2026-12-29 · T-031: only lookups by code are limited (120 in ten minutes for each address, unknown codes counted too); found by code, the page redirects to the address with the id. No migration: the service role turns a code into an id, and `own_booking` decides.
 - 2026-12-29 · T-031: `POST /api/booking/find` does what `findRequest` does, without waiting behind a hung server action. It takes only an `Origin` of its own host (else 403), and answers 400 `unavailable` to a body it can't read.
 - 2026-12-29 · T-031: "nothing arrived" needs every Book call of that key on the page to have ended and the lookup to have been asked 10 seconds after the press; answers reaching a left page are ignored and the stored key is kept.
+- 2026-12-29 · T-029: a sent code that runs out says so and still wipes the address, because the counter tablet is shared. Sign-in time is counted on both the wall and the monotonic clock, and the larger wins.
