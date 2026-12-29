@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { CustomerRequest } from "@/server/booking/customer-request";
-import { dayOf, formatDate, formatMoney, formatTime, leftToRight } from "@/i18n/format";
+import { countOf, dayOf, formatDate, formatMoney, formatTime, leftToRight } from "@/i18n/format";
 import { cut } from "@/ui/cut";
 
 export interface Payment {
@@ -17,6 +17,8 @@ interface RequestSummaryProps {
   /** The center's clock; null when it follows its time zone. */
   utcOffsetMinutes: number | null;
   payment: Payment | null;
+  /** How long before the start it can still be cancelled; null when it no longer can. */
+  cancelMinutes?: number | null;
 }
 
 const chip = "type-number-tile grid min-h-22 min-w-22 place-items-center px-2";
@@ -28,8 +30,13 @@ const chipLooks = {
   other: `text-ink-muted cut-edge cut-edge-faint ${cut("md")}`,
 };
 
-/** The day and time, then the zone and its floor: the two lines under the title. */
-export function RequestWhen({ request, utcOffsetMinutes }: Omit<RequestSummaryProps, "payment">) {
+export const chipLook = (state: CustomerRequest["state"]) =>
+  chipLooks[state === "confirmed" || state === "waiting" ? state : "other"];
+
+type WhenProps = Pick<RequestSummaryProps, "request" | "utcOffsetMinutes">;
+
+/** The day and time of a booking, and its zone with the floor. */
+export function useRequestWords({ request, utcOffsetMinutes }: WhenProps) {
   const t = useTranslations("requestPage");
   const locale = useLocale();
   const clock = { utcOffsetMinutes };
@@ -46,6 +53,12 @@ export function RequestWhen({ request, utcOffsetMinutes }: Omit<RequestSummaryPr
   ]
     .filter(Boolean)
     .join(comma);
+  return { when, where };
+}
+
+/** The two lines under the title. */
+export function RequestWhen(props: WhenProps) {
+  const { when, where } = useRequestWords(props);
   return (
     <>
       <p className="type-lead">{when}</p>
@@ -65,7 +78,8 @@ function Line({ children }: { children: ReactNode }) {
 }
 
 /** The stations, and what goes with the state. */
-export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSummaryProps) {
+export function RequestSummary(props: RequestSummaryProps) {
+  const { request, utcOffsetMinutes, payment, cancelMinutes = null } = props;
   const t = useTranslations("requestPage");
   const locale = useLocale();
   const { state } = request;
@@ -76,11 +90,7 @@ export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSu
     <>
       <ul aria-label={t("stations")} className="flex flex-wrap gap-2.5">
         {request.stations.map(({ id, label }) => (
-          <li
-            key={id}
-            data-state={state}
-            className={`${chip} ${chipLooks[state === "confirmed" || state === "waiting" ? state : "other"]}`}
-          >
+          <li key={id} data-state={state} className={`${chip} ${chipLook(state)}`}>
             <bdi>{label}</bdi>
           </li>
         ))}
@@ -103,7 +113,7 @@ export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSu
           </p>
         </div>
       )}
-      {state === "confirmed" && (request.login || payment) && (
+      {state === "confirmed" && (request.login || payment || cancelMinutes !== null) && (
         <ul className="type-body grid gap-3">
           {request.login && (
             <Line>
@@ -125,6 +135,7 @@ export function RequestSummary({ request, utcOffsetMinutes, payment }: RequestSu
               })}
             </Line>
           )}
+          {cancelMinutes !== null && <Line>{t("cancelUntil", countOf(cancelMinutes))}</Line>}
         </ul>
       )}
     </>

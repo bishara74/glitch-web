@@ -39,6 +39,8 @@ export type CustomerRequest = {
    * said yes, also while it is still `waiting` for ggLeap, and when it is no longer open.
    */
   expiresAt: string | null;
+  /** Whether the customer can still cancel online, and until when. */
+  cancel: { state: "open" | "too_late" | "closed"; until: string | null };
   /** When this was read. */
   asOf: string;
 };
@@ -119,6 +121,7 @@ async function read(
     controllers: booking.controllers,
     login: loginFor(booking.login),
     expiresAt: booking.status === "requested" ? booking.request_expires_at : null,
+    cancel: { state: "closed", until: null },
     asOf,
   };
 }

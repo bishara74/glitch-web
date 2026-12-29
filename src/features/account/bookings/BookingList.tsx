@@ -1,0 +1,139 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { useServerNow } from "@/features/admin/useServerNow";
+import type { CustomerRequest } from "@/server/booking/customer-request";
+import { ButtonLink } from "@/ui/Button";
+import { Segmented } from "@/ui/Segmented";
+import { BookingCard } from "./BookingCard";
+import { CancelDialog } from "./CancelDialog";
+import type { Cancel, ReadyBookings } from "./types";
+import { useCancel } from "./useCancel";
+import { useDayTime } from "./useDayTime";
+import { type Half, useKeptOrder } from "./useKeptOrder";
+
+/** Says that a cancel worked, and takes the keyboard if the card took it away. */
+function Done({ text }: { text: string }) {
+  const line: RefObject<HTMLParagraphElement | null> = useRef(null);
+  useEffect(() => {
+    if (!text) return;
+    // After the question has given the keyboard back, and only if that left it nowhere in particular.
+    const timer = window.setTimeout(() => {
+      const now = document.activeElement;
+      const list = line.current?.closest("[tabindex='-1']:not(p)");
+      if (now === document.body || now === list) line.current?.focus();
+    });
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  return (
+    <div role="status">
+      {text && (
+        <p ref={line} tabIndex={-1} className="type-text-strong">
+          {text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The two halves, and cancelling from them. */
+export function BookingList({
+  data,
+  cancel,
+  refresh,
+  utcOffsetMinutes,
+  offline,
+}: {
+  data: ReadyBookings;
+  cancel: Cancel;
+  refresh?: () => void;
+  utcOffsetMinutes: number | null;
+  offline: boolean;
+}) {
+  const t = useTranslations("myBookings");
+  const dayTime = useDayTime(utcOffsetMinutes);
+  const now = useServerNow(data.asOf);
+  const { pending, tried, cancelled, problems, send } = useCancel(cancel, refresh);
+  const { half, show, upcoming, past, moved, find } = useKeptOrder(data, cancelled, tried);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [last, setLast] = useState<{ id: string; withdraws: boolean } | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  const isTooLate = ({ cancel: { state, until } }: CustomerRequest) =>
+    state === "too_late" || (until !== null && now.getTime() > Date.parse(until));
+
+  const asked = asking ? find(asking) : undefined;
+  if (asking && (!asked || asked.cancel.state === "closed")) setAsking(null);
+
+  /* Also when the answer was lost and only the next reading shows that it was done. */
+  const ended = last && moved.has(last.id) ? find(last.id) : undefined;
+  const done = ended ? t(last?.withdraws ? "withdrawn" : "cancelled", dayTime(ended.startsAt)) : "";
+
+  const list = half === "upcoming" ? upcoming : past;
+  return (
+    <>
+      <Segmented<Half>
+        label={t("filter")}
+        options={[
+          { value: "upcoming", label: t("upcoming") },
+          { value: "past", label: t("past") },
+        ]}
+        value={half}
+        onChange={(value) => value && show(value)}
+      />
+      <div ref={panel} tabIndex={-1} className="flex grow flex-col gap-3">
+        <Done text={done} />
+        {/* A card that the next reading dropped takes its own line with it. */}
+        {[...problems]
+          .filter(([id]) => !find(id))
+          .map(([id, problem]) => (
+            <p key={id} role="alert" className="type-error text-ink">
+              {t(`problems.${problem}`)}
+            </p>
+          ))}
+        {list.length === 0 ? (
+          <div className="grid gap-4 pt-4">
+            <p className="type-empty text-ink-muted">
+              {t(half === "upcoming" ? "emptyUpcoming" : "emptyPast")}
+            </p>
+            {half === "upcoming" && <ButtonLink href="/book">{t("book")}</ButtonLink>}
+          </div>
+        ) : (
+          <ul className="grid gap-3">
+            {list.map((request) => (
+              <BookingCard
+                key={request.id}
+                request={request}
+                utcOffsetMinutes={utcOffsetMinutes}
+                cutoffMinutes={data.cutoffMinutes}
+                isUpcoming={half === "upcoming"}
+                isTooLate={isTooLate(request)}
+                offline={offline}
+                pending={pending.has(request.id)}
+                problem={request.state === "cancelled" ? null : (problems.get(request.id) ?? null)}
+                onCancel={() => setAsking(request.id)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+      {asked && asked.cancel.state !== "closed" && (
+        <CancelDialog
+          request={asked}
+          utcOffsetMinutes={utcOffsetMinutes}
+          cutoffMinutes={data.cutoffMinutes}
+          isTooLate={isTooLate(asked)}
+          offline={offline}
+          returnTo={panel}
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            setLast({ id: asked.id, withdraws: asked.state === "waiting" });
+            void send(asked.id);
+          }}
+        />
+      )}
+    </>
+  );
+}

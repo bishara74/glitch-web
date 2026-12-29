@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { useAutoRefresh } from "@/features/admin/useAutoRefresh";
+import { useServerNow } from "@/features/admin/useServerNow";
 import type { CustomerRequestAnswer } from "@/server/booking/customer-request";
 import { Button, ButtonLink } from "@/ui/Button";
 import { Mark } from "@/ui/Mark";
@@ -93,6 +94,13 @@ export function RequestScreen(props: RequestScreenProps) {
       );
   const isLost = request ? ["refused", "expired", "failed"].includes(request.state) : false;
   const showsHeader = kept.status !== "ready";
+  /* Only while it is true: a page left open passes the last minute by itself. */
+  const now = useServerNow(request?.asOf ?? new Date(0).toISOString());
+  const until = request?.cancel.state === "open" ? request.cancel.until : null;
+  const cancelMinutes =
+    request && until && now.getTime() <= Date.parse(until)
+      ? Math.round((Date.parse(request.startsAt) - Date.parse(until)) / 60_000)
+      : null;
 
   return (
     <>
@@ -120,6 +128,7 @@ export function RequestScreen(props: RequestScreenProps) {
             request={request}
             payment={props.payment}
             utcOffsetMinutes={props.utcOffsetMinutes}
+            cancelMinutes={cancelMinutes}
           />
         )}
         <div role="status">
@@ -130,6 +139,9 @@ export function RequestScreen(props: RequestScreenProps) {
             <Button busy={isTrying} onClick={refresh}>
               {t("retry")}
             </Button>
+          )}
+          {request?.state === "confirmed" && (
+            <ButtonLink href="/account/bookings">{t("myBookings")}</ButtonLink>
           )}
           {/* One link in every state, so that the keyboard stays on it when the state changes. */}
           <ButtonLink href="/book" kind={isLost ? "main" : "secondary"}>

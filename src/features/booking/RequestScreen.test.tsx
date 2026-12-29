@@ -89,11 +89,11 @@ describe("how a request stands", () => {
     expect(screen.getByText(t.checking)).toBeDefined();
   });
 
-  it("confirmed: says what to pay, and nothing about WhatsApp or cancelling", () => {
+  it("confirmed: says what to pay, and nothing about WhatsApp or being late", () => {
     render(view(sampleAnswer("confirmed")));
     const page = document.querySelector("main")?.textContent ?? "";
     expect(page).toMatch(/Pay ₪24 per person/);
-    expect(page).not.toMatch(/WhatsApp|cancel|My bookings/i);
+    expect(page).not.toMatch(/WhatsApp|minutes late/i);
   });
 
   it("refused: gives the reason and a way to book again", () => {
@@ -195,5 +195,30 @@ describe("keeping it true", () => {
     rerender(view(sampleAnswer("unavailable")));
     expect(title()).toBe(t.waitingTitle);
     expect(screen.getByText(t.stale)).toBeDefined();
+  });
+});
+
+describe("from a booked request", () => {
+  const line = "You can cancel up to 45 minutes before it starts.";
+
+  it("leads to my bookings, and says until when it can be cancelled", () => {
+    render(view(sampleAnswer("confirmed")));
+    expect(screen.getByRole("link", { name: t.myBookings }).getAttribute("href")).toBe(
+      "/account/bookings",
+    );
+    expect(screen.getByText(line)).toBeDefined();
+  });
+
+  it("drops the line when the last minute passes on an open page", async () => {
+    render(view(sampleAnswer("confirmed")));
+    await pass(4 * 3600);
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.getByRole("link", { name: t.myBookings })).toBeDefined();
+  });
+
+  it.each(["waiting", "cancelled", "over"] as const)("%s: neither", (state) => {
+    render(view(sampleAnswer(state)));
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.queryByRole("link", { name: t.myBookings })).toBeNull();
   });
 });

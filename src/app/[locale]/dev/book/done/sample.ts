@@ -43,11 +43,17 @@ const asked: CustomerRequest = {
   controllers: null,
   login: null,
   expiresAt: "2026-11-19T14:05:00.000Z",
+  cancel: { state: "open", until: null },
   asOf: "2026-11-19T13:35:00.000Z",
 };
 
+/** Confirmed, and cancellable until 45 minutes before the start. */
+const cancellable = { state: "open", until: "2026-11-19T17:15:00.000Z" } as const;
+const closed = { state: "closed", until: null } as const;
+
 const wheel: Partial<CustomerRequest> = {
   state: "confirmed",
+  cancel: cancellable,
   device: "race",
   stations: [{ id: "race-1", label: "R1" }],
   zone: { ar: "سباق", en: "Steering wheel (racing)" },
@@ -65,24 +71,27 @@ const changes: Record<
   confirmed: {
     state: "confirmed",
     expiresAt: null,
+    cancel: cancellable,
     login: { state: "ready", username: "rami_k" },
   },
   preparing: {
     state: "confirmed",
     expiresAt: null,
+    cancel: cancellable,
     login: { state: "preparing", username: "rami_k" },
   },
   atcounter: {
     state: "confirmed",
     expiresAt: null,
+    cancel: cancellable,
     login: { state: "at_counter", username: "rami_k" },
   },
   racing: wheel,
-  refused: { state: "refused", refusalReason: "center_closed", expiresAt: null },
-  expired: { state: "expired", expiresAt: null },
-  failed: { state: "failed", expiresAt: null },
-  cancelled: { state: "cancelled", expiresAt: null },
-  over: { state: "over", expiresAt: null },
+  refused: { state: "refused", cancel: closed, refusalReason: "center_closed", expiresAt: null },
+  expired: { state: "expired", cancel: closed, expiresAt: null },
+  failed: { state: "failed", cancel: closed, expiresAt: null },
+  cancelled: { state: "cancelled", cancel: closed, expiresAt: null },
+  over: { state: "over", cancel: closed, expiresAt: null },
 };
 
 export function sampleAnswer(state: Exclude<SampleState, "loading">): CustomerRequestAnswer {

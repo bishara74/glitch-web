@@ -2,6 +2,7 @@ import type { SignInCopy } from "./signInCopy";
 
 const keys = [
   "welcome",
+  "myBookings",
   "close",
   "whatsapp",
   "google",
