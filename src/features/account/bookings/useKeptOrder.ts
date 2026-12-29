@@ -9,10 +9,11 @@ export type Half = "upcoming" | "past";
 const ids = (list: CustomerRequest[]) => list.map(({ id }) => id);
 
 /**
- * The two halves as they are shown. New data does not move a card from under a thumb: one that
- * stopped being upcoming keeps its place until the other half is opened and this one again, and new
- * ones join at the end. The customer's own cancel does move it, also when only a later reading
- * shows that a try without an answer was done.
+ * The two halves as they are shown. New data does not move a card from under a thumb: one that was
+ * cancelled or refused elsewhere keeps its place until the other half is opened and this one again,
+ * and new ones join at the end. The customer's own cancel does move it, also when only a later
+ * reading shows that a try without an answer was done. So does a booking whose time has passed: it
+ * is not an upcoming one any more.
  */
 export function useKeptOrder(
   data: ReadyBookings,
@@ -32,6 +33,8 @@ export function useKeptOrder(
   const moved = new Set([
     ...cancelled,
     ...ids(read.filter(({ id, state }) => tried.has(id) && state === "cancelled")),
+    // Its state still says confirmed; only the half it is read into says that it is over.
+    ...ids(data.past.filter(({ state }) => state === "confirmed" || state === "over")),
   ]);
   const all = new Map(
     read.map((request) => [

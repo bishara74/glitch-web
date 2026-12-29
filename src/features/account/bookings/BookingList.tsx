@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useServerNow } from "@/features/admin/useServerNow";
+import { settleMs } from "@/features/admin/useSettled";
 import type { CustomerRequest } from "@/server/booking/customer-request";
 import { ButtonLink } from "@/ui/Button";
 import { Segmented } from "@/ui/Segmented";
@@ -59,6 +60,13 @@ export function BookingList({
   const [asking, setAsking] = useState<string | null>(null);
   const [last, setLast] = useState<{ id: string; withdraws: boolean } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  /* A card that moved up may meet a thumb on its way to the one that left. */
+  const places = upcoming.map(({ id }) => id).join();
+  const placed = useRef({ places, movedAt: -settleMs });
+  useLayoutEffect(() => {
+    if (placed.current.places === places) return;
+    placed.current = { places, movedAt: performance.now() };
+  }, [places]);
 
   const isTooLate = ({ cancel: { state, until } }: CustomerRequest) =>
     state === "too_late" || (until !== null && now.getTime() > Date.parse(until));
@@ -112,7 +120,9 @@ export function BookingList({
                 offline={offline}
                 pending={pending.has(request.id)}
                 problem={request.state === "cancelled" ? null : (problems.get(request.id) ?? null)}
-                onCancel={() => setAsking(request.id)}
+                onCancel={() => {
+                  if (performance.now() - placed.current.movedAt >= settleMs) setAsking(request.id);
+                }}
               />
             ))}
           </ul>

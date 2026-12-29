@@ -210,8 +210,13 @@ describe("from a booked request", () => {
   });
 
   it("drops the line when the last minute passes on an open page", async () => {
-    render(view(sampleAnswer("confirmed")));
-    await pass(4 * 3600);
+    const answer = sampleAnswer("confirmed");
+    if (answer.status !== "ready") throw new Error("Not a booking");
+    // Two seconds before the last minute to cancel.
+    const request = { ...answer.request, asOf: "2026-11-19T17:14:58.000Z" };
+    render(view({ status: "ready", request }));
+    expect(screen.getByText(line)).toBeDefined();
+    await pass(4);
     expect(screen.queryByText(line)).toBeNull();
     expect(screen.getByRole("link", { name: t.myBookings })).toBeDefined();
   });

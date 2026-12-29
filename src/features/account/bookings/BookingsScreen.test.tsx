@@ -228,9 +228,10 @@ describe("the last 45 minutes", () => {
 
   it("a page left open passes it by itself, also under an open question", async () => {
     const cancel = vi.fn(ok);
-    render(view(ready, cancel));
+    // Two seconds before the last minute to cancel tonight's booking.
+    render(view({ ...ready, asOf: "2026-11-19T17:14:58.000Z" }, cancel));
     await press(buttonIn(0, t.cancel));
-    await pass(4 * 3600);
+    await pass(4);
     const off = within(screen.getByRole("dialog")).getByRole("button", { name: tooLate });
     await press(off);
     expect(cancel).not.toHaveBeenCalled();
@@ -268,6 +269,30 @@ describe("staying true", () => {
     expect(codes()[0]).toBe("K7M2PQ");
     await press(screen.getByRole("radio", { name: t.upcoming }));
     expect(codes()).toEqual(["NEW222", "R4TX9D"]);
+  });
+
+  it("a booking whose time passed leaves upcoming, and a press meant for it is not taken", async () => {
+    const { rerender } = render(view(ready));
+    const [first, second] = ready.upcoming as [CustomerRequest, CustomerRequest];
+    const closed = { state: "closed", until: null } as const;
+    rerender(
+      view({
+        ...ready,
+        upcoming: [second],
+        past: [{ ...first, cancel: closed }, ...ready.past],
+        asOf: later,
+      }),
+    );
+    expect(codes()).toEqual(["R4TX9D"]);
+    await press(buttonIn(0, t.withdraw));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await pass(1);
+    await press(buttonIn(0, t.withdraw));
+    expect(screen.getByRole("dialog")).toBeDefined();
+    await past();
+    expect(codes()[0]).toBe("K7M2PQ");
+    expect(cards()[0]?.querySelector(".bg-amber")).toBeNull();
+    expect(within(cards()[0] as HTMLElement).queryByRole("button")).toBeNull();
   });
 
   it("a reading that fails keeps the list, and says it may be old", () => {

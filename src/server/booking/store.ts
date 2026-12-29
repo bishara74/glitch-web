@@ -45,11 +45,13 @@ export type HoldStationsInput = Choice & {
 export type CancelBookingInput = {
   bookingId: string;
   by: "customer" | "staff";
-  /**
-   * Who is signed in, from the session. Without it, check first that a customer may do this: they
-   * came with the booking's code. With it, somebody else's booking is `not_found`.
-   */
+  /** Who is signed in, from the session. */
   actorId?: string;
+  /**
+   * The mark of the customer's browser, from browser.ts. A customer cancels what `own_booking` shows
+   * them: the account's, or this browser's made without an account. Any other is `not_found`.
+   */
+  browser?: string;
   /** The customer can read it. */
   reason?: string;
 };
@@ -106,7 +108,7 @@ export async function releaseHold(holdKey: string, signal?: AbortSignal): Promis
 }
 
 export async function cancelBooking(
-  { bookingId, by, actorId, reason }: CancelBookingInput,
+  { bookingId, by, actorId, browser, reason }: CancelBookingInput,
   signal?: AbortSignal,
 ): Promise<BookingAnswer> {
   const { data } = await adminClient(signal)
@@ -114,6 +116,7 @@ export async function cancelBooking(
       p_booking_id: bookingId,
       p_by: by,
       p_actor: actorId,
+      p_browser: browser,
       p_reason: reason,
     })
     .throwOnError();
