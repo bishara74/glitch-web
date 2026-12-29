@@ -3,6 +3,7 @@
 // database. Many at the same moment are in src/server/booking/races.db.test.ts.
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as find } from "@/app/api/booking/find/route";
 import { requestsData } from "@/features/admin/requests";
 import { customerRequest } from "@/server/booking/customer-request";
 import { detailsStart } from "@/server/booking/details";
@@ -1065,5 +1066,117 @@ describe("what the details screen starts with", () => {
     expect(await book(1)).toMatchObject({ customer_phone: "+970591111111" });
     await db.admin("update public.profiles set phone_e164 = '+970592222222' where id = $1", [id]);
     expect(await book(2)).toMatchObject({ customer_phone: "+970592222222" });
+  });
+});
+
+const codeOf = async (id: string) => String((await booking(id))?.["code"]);
+/** What a booking's link shows. */
+const byCode = (code: string) => customerRequest(code);
+const found = (id: string) => ({ status: "ready", request: { id } });
+
+describe("a booking opened by its code", () => {
+  it("is shown to the browser that sent it, also typed in lower case", async () => {
+    const id = await sent();
+    const code = await codeOf(id);
+    expect(await byCode(code)).toMatchObject(found(id));
+    expect(await byCode(code.toLowerCase())).toMatchObject(found(id));
+  });
+
+  it("is shown to the account it was made with, on any browser", async () => {
+    const account = await customer();
+    const who = visitor();
+    signIn(account, who);
+    goTo(who);
+    const id = await sent({ account });
+    const other = visitor();
+    signIn(account, other);
+    goTo(other);
+    expect(await byCode(await codeOf(id))).toMatchObject(found(id));
+  });
+
+  it("looks to somebody else exactly like a code that nobody has", async () => {
+    const code = await codeOf(await sent());
+    const unknown = code === "ZZZZZZ" ? "YYYYYY" : "ZZZZZZ";
+    goTo(visitor());
+    for (const each of [code, unknown]) {
+      expect(await byCode(each)).toEqual({ status: "signed_out" });
+    }
+    // Not even with the phone that the booking was made with.
+    const who = visitor();
+    signIn(await customer(`full_name = 'Lina', phone_e164 = '${phoneX}'`), who);
+    goTo(who);
+    for (const each of [code, unknown]) {
+      expect(await byCode(each)).toEqual({ status: "not_found" });
+    }
+  });
+
+  it("answers nothing for a text that is no code, and counts nothing", async () => {
+    for (const text of ["", "unknown", "ABC1O0", "ABC 23", "' or 1=1"]) {
+      expect(await byCode(text)).toEqual({ status: "signed_out" });
+    }
+    expect(await one("select count(*)::int as n from private.rate_limits")).toEqual({ n: 0 });
+  });
+
+  it("stops after 120 lookups from one address, and leaves the address by id alone", async () => {
+    const id = await sent();
+    const code = await codeOf(id);
+    await byCode("ZZZZZZ");
+    // As if 118 more had followed.
+    await db.admin(`update private.rate_limits set hits = array_fill(now(), array[119])
+      where key like 'booking:code-ip:%'`);
+    expect(await byCode(code)).toMatchObject(found(id));
+    expect(await byCode(code)).toEqual({ status: "unavailable" });
+    expect(await customerRequest(id)).toMatchObject(found(id));
+    here.headers.set("x-vercel-forwarded-for", "203.0.113.200");
+    expect(await byCode(code)).toMatchObject(found(id));
+  });
+});
+
+describe("POST /api/booking/find", () => {
+  const site = "https://glitch.test";
+  const post = (body: string, headers: Record<string, string> = { origin: site }) =>
+    find(
+      new Request(`${site}/api/booking/find`, {
+        method: "POST",
+        headers: { host: "glitch.test", "content-type": "application/json", ...headers },
+        body,
+      }),
+    );
+  async function answered(body: string, status = 200, headers?: Record<string, string>) {
+    const response = await post(body, headers);
+    expect(response.status).toBe(status);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return response.json() as Promise<unknown>;
+  }
+  const asking = (key: string) => JSON.stringify({ key });
+
+  it("says whether the request with this key arrived", async () => {
+    const input = details();
+    expect(await answered(asking(input.idempotencyKey))).toEqual({ status: "none" });
+    const id = await sent(input);
+    expect(await answered(asking(input.idempotencyKey))).toEqual({ status: "found", id });
+    expect(await answered(asking("no key"))).toEqual({ status: "none" });
+    goTo(visitor());
+    expect(await answered(asking(input.idempotencyKey))).toEqual({ status: "none" });
+  });
+
+  it("is unsure when the database gives no answer, or the body can't be read", async () => {
+    broken = "/own_booking";
+    expect(await answered(asking(randomUUID()))).toEqual({ status: "unavailable" });
+    for (const body of ["", "{", "null", "{}"]) {
+      expect(await answered(body, 400)).toEqual({ status: "unavailable" });
+    }
+  });
+
+  it.each([
+    ["no origin", {}],
+    ["another site", { origin: "https://evil.test" }],
+    ["an opaque origin", { origin: "null" }],
+  ])("refuses a call with %s", async (_, headers) => {
+    const input = details();
+    await sent(input);
+    expect(await answered(asking(input.idempotencyKey), 403, headers)).toEqual({
+      status: "unavailable",
+    });
   });
 });
