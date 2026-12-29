@@ -30,16 +30,20 @@ export function useKeptOrder(
   }
 
   const read = [...data.upcoming, ...data.past];
-  const moved = new Set([
+  /* Cancelled by the customer here: said by the answer, or by a reading after a lost one. */
+  const done = new Set([
     ...cancelled,
     ...ids(read.filter(({ id, state }) => tried.has(id) && state === "cancelled")),
+  ]);
+  const moved = new Set([
+    ...done,
     // Its state still says confirmed; only the half it is read into says that it is over.
     ...ids(data.past.filter(({ state }) => state === "confirmed" || state === "over")),
   ]);
   const all = new Map(
     read.map((request) => [
       request.id,
-      moved.has(request.id)
+      done.has(request.id)
         ? {
             ...request,
             state: "cancelled" as const,
@@ -61,5 +65,5 @@ export function useKeptOrder(
     setKept({ asOf: data.asOf, ids: ids(data.upcoming) });
   }
 
-  return { half, show, upcoming, past, moved, find: (id: string) => all.get(id) };
+  return { half, show, upcoming, past, done, find: (id: string) => all.get(id) };
 }

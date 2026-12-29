@@ -87,6 +87,9 @@ describe("the two halves", () => {
     expect(screen.queryByRole("button", { name: t.cancel })).toBeNull();
     expect(text()).toContain(t.tags.cancelled);
     expect(text()).toContain(t.tags.refused);
+    // One that took place, still "confirmed" until somebody closes it, has no tag.
+    expect(cards()[0]?.dataset.state).toBe("confirmed");
+    expect(cards()[0]?.textContent).not.toContain(t.tags.cancelled);
   });
 
   it("empty: each half says so, and only upcoming offers to book", async () => {
@@ -291,6 +294,7 @@ describe("staying true", () => {
     expect(screen.getByRole("dialog")).toBeDefined();
     await past();
     expect(codes()[0]).toBe("K7M2PQ");
+    expect(cards()[0]?.dataset.state).toBe("confirmed");
     expect(cards()[0]?.querySelector(".bg-amber")).toBeNull();
     expect(within(cards()[0] as HTMLElement).queryByRole("button")).toBeNull();
   });

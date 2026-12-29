@@ -56,7 +56,7 @@ export function BookingList({
   const dayTime = useDayTime(utcOffsetMinutes);
   const now = useServerNow(data.asOf);
   const { pending, tried, cancelled, problems, send } = useCancel(cancel, refresh);
-  const { half, show, upcoming, past, moved, find } = useKeptOrder(data, cancelled, tried);
+  const { half, show, upcoming, past, done, find } = useKeptOrder(data, cancelled, tried);
   const [asking, setAsking] = useState<string | null>(null);
   const [last, setLast] = useState<{ id: string; withdraws: boolean } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -75,8 +75,8 @@ export function BookingList({
   if (asking && (!asked || asked.cancel.state === "closed")) setAsking(null);
 
   /* Also when the answer was lost and only the next reading shows that it was done. */
-  const ended = last && moved.has(last.id) ? find(last.id) : undefined;
-  const done = ended ? t(last?.withdraws ? "withdrawn" : "cancelled", dayTime(ended.startsAt)) : "";
+  const ended = last && done.has(last.id) ? find(last.id) : undefined;
+  const said = ended ? t(last?.withdraws ? "withdrawn" : "cancelled", dayTime(ended.startsAt)) : "";
 
   const list = half === "upcoming" ? upcoming : past;
   return (
@@ -91,7 +91,7 @@ export function BookingList({
         onChange={(value) => value && show(value)}
       />
       <div ref={panel} tabIndex={-1} className="flex grow flex-col gap-3">
-        <Done text={done} />
+        <Done text={said} />
         {/* A card that the next reading dropped takes its own line with it. */}
         {[...problems]
           .filter(([id]) => !find(id))

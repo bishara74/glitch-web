@@ -59,7 +59,7 @@ export function BookingCard(props: BookingCardProps) {
             onClick={stay}
             className="flex min-h-11 items-center justify-between gap-3 after:absolute after:inset-0"
           >
-            <span className="min-w-0">{when}</span>
+            <span className="min-w-0 text-balance">{when}</span>
             <BackIcon className="flex-none rotate-180" />
           </Link>
         </h2>

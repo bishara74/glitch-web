@@ -55,5 +55,6 @@ export function bookingStandIn({ method, url, body, accountOf }: Call): unknown 
     controllers: null,
     request_expires_at: "2030-01-01T12:00:00Z",
     login: null,
+    cancel: { state: "open", until: null },
   };
 }
