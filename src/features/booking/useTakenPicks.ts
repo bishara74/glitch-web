@@ -14,6 +14,8 @@ export function useTakenPicks(
   states: StationStates,
   drop: (ids: readonly StationId[]) => void,
   held = false,
+  /** Asked before anything leaves: a request of ours may be what took them. */
+  isOurs?: () => boolean,
 ) {
   const picks = picked.filter((id) => states[id].kind === "free");
   const lost = held ? "" : picked.filter((id) => states[id].kind !== "free").join();
@@ -24,12 +26,13 @@ export function useTakenPicks(
   if (gone && gone.kept !== kept) setGone(null);
 
   useEffect(() => {
-    if (!lost) return;
+    if (!lost || isOurs?.()) return;
     const ids = lost.split(",") as StationId[];
     drop(ids);
     const labels = stations.filter(({ id }) => ids.includes(id)).map(({ label }) => label);
     // After this render, so that the empty live region is there to announce it.
     queueMicrotask(() => setGone({ labels, kept }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when something is lost, not a cause
   }, [lost, kept, drop]);
 
   return { picks, taken: gone && gone.kept === kept ? gone.labels : null };

@@ -3,7 +3,8 @@
 import { useLocale } from "next-intl";
 import { signOut } from "@/features/account/actions";
 import { getPathname, useRouter } from "@/i18n/navigation";
-import { bookWithDetails, closeDetails, findRequest, openDetails } from "./actions";
+import { bookWithDetails, closeDetails, openDetails } from "./actions";
+import { findByFetch, reachSite } from "./connection";
 import type { DetailsFormProps } from "./DetailsForm";
 import { DetailsScreen } from "./DetailsScreen";
 
@@ -11,7 +12,8 @@ const actions = {
   open: openDetails,
   close: closeDetails,
   book: bookWithDetails,
-  find: findRequest,
+  find: findByFetch,
+  reach: reachSite,
 };
 
 type LiveDetailsProps = Omit<DetailsFormProps, "actions" | "onSent" | "onBack"> & {

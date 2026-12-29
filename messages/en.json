@@ -153,8 +153,12 @@
     "loadingTimes": "Loading the times",
     "noTimes": "Nothing left to book on this day. Try another day.",
     "noTimeToBook": "No time to book",
+    "arrivedOffline": "Your request arrived. Its page opens when you're back online.",
+    "waitingForInternet": "Waiting for internet",
     "needInternet": "Connect to the internet to book",
     "refused": {
+      "not_arrived": "Your request didn't arrive. You can press the button again.",
+      "arrived_earlier": "Your earlier request did arrive.",
       "booking_off": "Online booking is off right now. Talk to us at the counter.",
       "no_stations": "Pick a station first, then press again.",
       "too_many_stations": "That's too many stations for one booking. Remove some and try again.",

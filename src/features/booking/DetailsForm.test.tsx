@@ -678,3 +678,23 @@ describe("focus after signing in by code", () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe("an arrived request that waits for the internet", () => {
+  it("shows Back as not usable, and Back does nothing", async () => {
+    const { actions, onBack } = open();
+    const back = () => screen.getByRole("button", { name: words.back });
+    expect(back().getAttribute("aria-disabled")).toBeNull();
+    // The connection goes while the answer is on its way.
+    actions.book.mockImplementation(async () => {
+      vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+      return { ok: true, id: "abc" };
+    });
+    fill();
+    await confirm();
+    expect(said()).toContain(t.arrivedOffline);
+    expect(back().getAttribute("aria-disabled")).toBe("true");
+    await act(async () => void fireEvent.click(back()));
+    expect(actions.close).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+});

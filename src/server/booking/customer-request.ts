@@ -1,12 +1,16 @@
 import "server-only";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { z } from "zod";
+import { otpClientAddress } from "@/features/account/otpLimits";
 import type { RequestRefusal } from "@/features/admin/decision-result";
 import { withDeadline } from "@/server/db/deadline";
 import { currentUser, userClient } from "@/server/db/server";
 import type { bookingStatuses } from "./answers";
 import { thisBrowser } from "./browser";
-import { readOwnBooking, type OwnBooking, type Viewer } from "./own-booking";
+import { bookingCode } from "./code";
+import { findIdByCode, readOwnBooking, type OwnBooking, type Viewer } from "./own-booking";
+import { countCodeLookup } from "./request-limits";
 
 /** How a request stands, in the customer's words. Only `confirmed` means that the seats are theirs. */
 export type CustomerRequestState =
@@ -119,21 +123,36 @@ async function read(
   };
 }
 
+/** No booking has it. An unknown code reads with it, so that it takes what somebody else's takes. */
+const noBooking = "00000000-0000-0000-0000-000000000000";
+
+/** Which booking a code names, whosever it is. Throws when the address has looked too often. */
+async function idOfCode(code: string, signal: AbortSignal): Promise<string> {
+  const ip = otpClientAddress(await headers());
+  if (!ip) throw new Error("The host did not say who is calling");
+  if (!(await countCodeLookup(ip, signal))) throw new Error("Too many lookups by code");
+  return (await findIdByCode(code, signal)) ?? noBooking;
+}
+
 /**
- * How a request stands, for the account it was made with, or the browser that made it without one. It
- * never throws. Nobody else learns that there is one, so whoever is not signed in gets
- * `signed_out` for every other id, also for one that does not exist or is no id at all.
+ * How a request stands, by its id or its code, for the account it was made with, or the browser that
+ * made it without one. It never throws. Nobody else learns that there is one, so whoever is not
+ * signed in gets `signed_out` for every other text, also for one that names nothing.
  */
-export async function customerRequest(id: string): Promise<CustomerRequestAnswer> {
+export async function customerRequest(idOrCode: string): Promise<CustomerRequestAnswer> {
   // A page being prerendered stops here: this is never part of the build.
   await connection();
   try {
     const [user, browser] = await Promise.all([currentUser(), thisBrowser()]);
     const nothing = { status: user ? "not_found" : "signed_out" } as const;
-    const bookingId = z.uuid().safeParse(id);
-    if (!bookingId.success) return nothing;
+    const bookingId = z.uuid().safeParse(idOrCode);
+    const code = bookingCode.safeParse(idOrCode);
+    if (!bookingId.success && !code.success) return nothing;
     const viewer = { userId: user?.id ?? null, browser: browser?.mark ?? null };
-    const request = await withDeadline(5000, (signal) => read(bookingId.data, viewer, signal));
+    const request = await withDeadline(5000, async (signal) => {
+      const id = code.success ? await idOfCode(code.data, signal) : (bookingId.data ?? noBooking);
+      return read(id, viewer, signal);
+    });
     return request ? { status: "ready", request } : nothing;
   } catch (error) {
     // Never the message: Postgres can repeat a name or a phone in it.

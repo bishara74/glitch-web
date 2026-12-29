@@ -15,6 +15,8 @@ const PER_ADDRESS = 60;
  */
 const OPENED_PER_CUSTOMER = 20;
 const OPENED_PER_ADDRESS = 120;
+/** How often one address may look a booking up by its code, so that codes can't be tried out. */
+const CODES_PER_ADDRESS = 120;
 /** With one idempotency key, whatever became of them. */
 const TRIES_PER_KEY = 10;
 /**
@@ -36,6 +38,7 @@ type Scope =
   | "opened-ip"
   | "opened-ip-guest"
   | "tries"
+  | "code-ip"
   | "lock"
   | "open"
   | "open-account"
@@ -108,6 +111,11 @@ export async function countOpening(
       OPENED_PER_ADDRESS,
     ))
   );
+}
+
+/** Counts one lookup by a booking's code. */
+export function countCodeLookup(ip: string, signal: AbortSignal): Promise<boolean> {
+  return hit(signal, limitKey("code-ip", addressForLimit(ip)), CODES_PER_ADDRESS);
 }
 
 /**

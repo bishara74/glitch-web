@@ -24,6 +24,8 @@ export interface SheetFooterProps {
   message: string | null;
   /** What can be done about it. */
   offer?: ReactNode;
+  /** The request has arrived, and its page waits for a connection. */
+  isHeldUp?: boolean;
   /** No start of the day is free: the time controls already say so. */
   isAllTaken: boolean;
   onBook: () => void;
@@ -43,17 +45,20 @@ export function SheetFooter(props: SheetFooterProps) {
     .join(locale === "ar" ? "، " : ", ");
   const takenLine =
     names && !isAllTaken ? t("justTaken", { stations: names, ...countOf(taken.length) }) : null;
-  const line = isOffline ? tBook("offline") : (props.message ?? takenLine);
+  const { isHeldUp = false } = props;
+  const line = isOffline && !isHeldUp ? tBook("offline") : (props.message ?? takenLine);
 
-  const unavailable = isOffline
-    ? t("needInternet")
-    : isLoading
-      ? t("loadingTimes")
-      : minutes === null || isAllTaken
-        ? t("noTimeToBook")
-        : taken.length > 0
-          ? t("removeTakenFirst")
-          : undefined;
+  const unavailable = isHeldUp
+    ? t("waitingForInternet")
+    : isOffline
+      ? t("needInternet")
+      : isLoading
+        ? t("loadingTimes")
+        : minutes === null || isAllTaken
+          ? t("noTimeToBook")
+          : taken.length > 0
+            ? t("removeTakenFirst")
+            : undefined;
 
   return (
     <>

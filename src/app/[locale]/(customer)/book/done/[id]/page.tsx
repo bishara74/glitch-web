@@ -1,10 +1,11 @@
 import { unstable_rethrow } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
-import { getMessages, getTranslations } from "next-intl/server";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { paymentFor } from "@/features/booking/payment";
 import { RequestLoading } from "@/features/booking/RequestLoading";
 import { RequestScreen } from "@/features/booking/RequestScreen";
+import { redirect } from "@/i18n/navigation";
 import { customerRequest } from "@/server/booking/customer-request";
 import { readMapSnapshot } from "@/server/map/readSnapshot";
 import { SiteHeader } from "@/ui/SiteHeader";
@@ -42,6 +43,10 @@ async function readSnapshotOrNull() {
 async function Request(props: Parameters<typeof BookDonePage>[0]) {
   const [{ id }, { earlier }] = await Promise.all([props.params, props.searchParams]);
   const answer = await customerRequest(id);
+  // Found by its code: the address with the id is refreshed without using up the limit on codes.
+  if (answer.status === "ready" && answer.request.id !== id.toLowerCase()) {
+    redirect({ href: `/book/done/${answer.request.id}`, locale: await getLocale() });
+  }
   const snapshot = answer.status === "ready" ? await readSnapshotOrNull() : null;
   return (
     <RequestScreen

@@ -1,0 +1,59 @@
+/*
+ * One booking for the short-link tests, where no local Supabase runs: the four reads that
+ * `customerRequest` makes. Who may see it is as in `own_booking`: its account, or its browser.
+ */
+export interface StandInBooking {
+  id: string;
+  code: string;
+  /** The browser's mark, for a booking made without an account. */
+  browser: string | null;
+  /** The email of the account that made it. */
+  email: string | null;
+}
+
+const bookings: StandInBooking[] = [];
+
+interface Call {
+  method: string;
+  url: URL;
+  body: Record<string, unknown>;
+  /** The id of the account with this email, if there is one. */
+  accountOf: (email: string) => string | undefined;
+}
+
+/** The answer, or undefined when the call is not about the booking. */
+export function bookingStandIn({ method, url, body, accountOf }: Call): unknown {
+  const path = url.pathname;
+  if (path === "/_stand-in/booking" && method === "POST") {
+    bookings.push(body as unknown as StandInBooking);
+    return {};
+  }
+  if (path === "/rest/v1/bookings") {
+    const code = url.searchParams.get("code")?.slice(3);
+    return bookings.filter((each) => each.code === code).map(({ id }) => ({ id }));
+  }
+  if (path === "/rest/v1/stations") return [{ id: "pc-20", label: "20", zone_id: "vip1" }];
+  if (path === "/rest/v1/zones") {
+    return [{ id: "vip1", name_ar: "غرفة VIP 1", name_en: "VIP room 1", floor: 0 }];
+  }
+  if (path !== "/rest/v1/rpc/own_booking") return undefined;
+  const booking = bookings.find(({ id }) => id === body.p_id);
+  const isMine =
+    booking &&
+    ((booking.browser !== null && booking.browser === body.p_browser) ||
+      (booking.email !== null && accountOf(booking.email) === body.p_profile_id));
+  if (!isMine) return null;
+  return {
+    id: booking.id,
+    code: booking.code,
+    status: "requested",
+    refusal_reason: null,
+    device: "pc",
+    station_ids: ["pc-20"],
+    starts_at: "2030-01-01T18:00:00Z",
+    ends_at: "2030-01-01T20:00:00Z",
+    controllers: null,
+    request_expires_at: "2030-01-01T12:00:00Z",
+    login: null,
+  };
+}

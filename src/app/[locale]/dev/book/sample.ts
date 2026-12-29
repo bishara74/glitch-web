@@ -47,6 +47,11 @@ export const sampleOptions = z.object({
     .enum([
       "sent",
       "found",
+      /* A connection that drops: the call fails, never answers, or goes over the network, where
+         a test can cut it. */
+      "lost",
+      "hang",
+      "wire",
       "sign_in_needed",
       "too_many_requests",
       "unavailable",
@@ -57,6 +62,10 @@ export const sampleOptions = z.object({
     .string()
     .catch("")
     .transform((text) => text.split(",").filter(Boolean)),
+  /** What looking for an unanswered request finds. */
+  find: z.enum(["found", "none"]).optional().catch(undefined),
+  /** 0: the request's page can't be reached, as when the connection went after the answer. */
+  reach: z.literal("0").optional().catch(undefined),
   /** The desktop pictures' data. */
   desk: z.enum(["1", "race"]).optional().catch(undefined),
 });

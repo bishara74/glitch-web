@@ -39,6 +39,8 @@ export interface BookingSheetProps extends DetailsInput {
   /** The start times are still coming. */
   isLoading?: boolean;
   isOffline?: boolean;
+  /** The request has arrived, and its page waits for a connection. */
+  isHeldUp?: boolean;
   /** Nobody knows whether the last press arrived: pressing again must stay possible. */
   isUnsure?: boolean;
   /** The request has arrived and its page is coming: the sheet stays as it is. */
@@ -71,6 +73,7 @@ export function BookingSheet(props: BookingSheetProps) {
           bookingEnabled={snapshot.rules.bookingEnabled}
           isOffline={props.isOffline ?? false}
           status={status}
+          isHeldUp={props.isHeldUp}
           isLoading={isLoading}
           message={props.message ?? null}
           offer={props.offer}

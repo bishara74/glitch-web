@@ -17,12 +17,14 @@ import { type HoldActions, useDetailsHold } from "./useDetailsHold";
 import { useDetailsForm } from "./useDetailsForm";
 import { useLeaveForRequest } from "./useLeaveForRequest";
 import { confirmId, useSignInSheet, type SignInWays } from "./useSignInSheet";
-import type { BookingChoice } from "./unanswered";
+import { type BookingChoice, keepUnanswered } from "./unanswered";
 import { useRefusalLine } from "./useRefusalLine";
 
 export interface DetailsActions extends HoldActions {
   book: (input: DetailsInput) => Promise<DetailsResult>;
   find: Find;
+  /** Whether the server can be reached, asked before the request's page is opened. */
+  reach?: () => Promise<boolean>;
   /** Reads the page again: somebody else is signed in than it shows. */
   refresh?: () => void;
   /** This browser only. */
@@ -60,7 +62,12 @@ export function DetailsForm(props: DetailsFormProps) {
     isSent,
   });
   const leaving = useLeaveForRequest<{ id: string; isEarlier: boolean }>({
-    go: ({ id, isEarlier }, byLoad) => props.onSent(id, isEarlier, byLoad),
+    go: ({ id, isEarlier }, byLoad) => {
+      // Only now: until the page is asked for, a reload can still find the request.
+      keepUnanswered(null);
+      props.onSent(id, isEarlier, byLoad);
+    },
+    reach: actions.reach,
     // The fields stayed as they were while the next page loaded. Nothing is left for later.
     gone: () => form.clear(),
     reset: () => {
@@ -107,6 +114,8 @@ export function DetailsForm(props: DetailsFormProps) {
   }
 
   async function back(taken: string[] = []) {
+    // Nothing to go back to while staff have it, and without a connection no page to go to.
+    if (leaving.isLeaving) return;
     leaveForBack({ sheet: true, taken, startsAt: choice.startsAt, endsAt: choice.endsAt });
     await actions.close().catch(() => {});
     released();
@@ -114,7 +123,9 @@ export function DetailsForm(props: DetailsFormProps) {
   }
 
   const refused = request.refused ?? hold.refusal;
-  const line = useRefusalLine(refused);
+  const heldUp = leaving.waitingFor ? t("arrivedOffline") : null;
+  const refusalLine = useRefusalLine(refused);
+  const line = heldUp ?? refusalLine;
   const gone = refused?.reason === "station_taken" ? refused.stations.join() : "";
   const left = useRef(false);
   useEffect(() => {
@@ -130,14 +141,14 @@ export function DetailsForm(props: DetailsFormProps) {
     void request.send();
   }
 
-  const isSending = request.isSending || leaving.isLeaving;
+  const isSending = request.isSending || (leaving.isLeaving && !heldUp);
 
   return (
     <>
       <form
         onSubmit={submit}
         noValidate
-        inert={leaving.isLeaving}
+        inert={leaving.isLeaving && !heldUp}
         className="details-panel cut-lg cut-edge cut-edge-faint flex flex-col overflow-y-auto"
       >
         <header className="flex h-14 flex-none items-center px-2 pt-3">
@@ -145,6 +156,9 @@ export function DetailsForm(props: DetailsFormProps) {
             plain
             label={tSignup("back")}
             icon={<BackIcon />}
+            // Without a connection there is no page to go back to.
+            aria-disabled={Boolean(heldUp) || undefined}
+            className="aria-disabled:cursor-default aria-disabled:text-ink-muted aria-disabled:hover:bg-transparent"
             onClick={() => void back()}
           />
         </header>
@@ -161,7 +175,7 @@ export function DetailsForm(props: DetailsFormProps) {
             whatsappEnabled={props.signIn.whatsappEnabled}
             onShow={signInSheet.show}
             signedIn={start.signedIn}
-            onNotYou={actions.signOut && !isSending ? notYou : undefined}
+            onNotYou={actions.signOut && !isSending && !leaving.isLeaving ? notYou : undefined}
           />
         </div>
         <footer className="grid flex-none gap-3 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--color-line-quiet)]">
@@ -171,9 +185,15 @@ export function DetailsForm(props: DetailsFormProps) {
             ) : (
               isSending && <p>{t("submitting")}</p>
             )}
-            {line && (
+            {line && !heldUp && (
               <RefusalOffer
                 refused={refused}
+                // Opened through the hold on leaving: by a plain link it would not wait.
+                onOpen={
+                  refused?.reason === "arrived_earlier"
+                    ? (id) => leaving.leave({ id, isEarlier: false })
+                    : undefined
+                }
                 canSignIn={!start.signedIn}
                 // Focus brings the block into view.
                 onSignIn={() => document.getElementById(firstWayId)?.focus()}
@@ -185,7 +205,9 @@ export function DetailsForm(props: DetailsFormProps) {
               id={confirmId}
               type="submit"
               busy={isSending}
-              unavailable={isOffline ? t("needInternet") : undefined}
+              unavailable={
+                heldUp ? t("waitingForInternet") : isOffline ? t("needInternet") : undefined
+              }
               className="w-full"
             >
               {isSending ? t("submitting") : tSignup("confirm")}
@@ -195,6 +217,10 @@ export function DetailsForm(props: DetailsFormProps) {
           )}
         </footer>
       </form>
+      {/* Outside what is held still, so that it is still heard. */}
+      <p role="status" className="sr-only">
+        {heldUp}
+      </p>
       {!start.signedIn && signInSheet.element}
     </>
   );
