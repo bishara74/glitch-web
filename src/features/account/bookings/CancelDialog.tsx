@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { RefObject } from "react";
+import { useSettled } from "@/features/admin/useSettled";
 import { countOf } from "@/i18n/format";
 import type { CustomerRequest } from "@/server/booking/customer-request";
 import { Button } from "@/ui/Button";
@@ -31,6 +32,8 @@ export function CancelDialog({
   const t = useTranslations("myBookings");
   const dayTime = useDayTime(utcOffsetMinutes);
   const withdraws = request.state === "waiting";
+  /* A double tap on the card's button can end here, before the question was read. */
+  const settled = useSettled(request.id);
   return (
     <Dialog
       open
@@ -51,7 +54,8 @@ export function CancelDialog({
                   ? t("needInternet")
                   : undefined
             }
-            onClick={onConfirm}
+            // Only a pointer: a keyboard or screen reader press has no count of taps.
+            onClick={(event) => (event.detail === 0 || settled()) && onConfirm()}
           >
             {t(withdraws ? "withdraw" : "cancel")}
           </Button>

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import ar from "../../messages/ar.json";
 import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
@@ -26,6 +26,9 @@ async function holds(page: Page, root = "main") {
     expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
 }
+
+/** As long as a person takes to read before pressing: see `settleMs`. */
+const read = (page: Page) => page.waitForTimeout(800);
 
 const tooLate = (line: string) => new RegExp(line.split("{count")[0] ?? line);
 
@@ -70,7 +73,9 @@ for (const [locale, messages] of [
       await expect(dialog).toBeHidden();
       await expect(first).toBeFocused();
       await expect(cards(page)).toHaveCount(2);
+      await read(page);
       await first.click();
+      await read(page);
       await dialog.getByRole("button", { name: t.cancel }).click();
       await expect(cards(page)).toHaveCount(1);
       const done = t.cancelled.split(" {")[0] ?? t.cancelled;
@@ -90,6 +95,7 @@ for (const [locale, messages] of [
     test("without an answer, says that it is not known", async ({ page }) => {
       await open(page, "state=list&cancel=lost");
       await cards(page).first().getByRole("button", { name: t.cancel }).click();
+      await read(page);
       await page.getByRole("dialog").getByRole("button", { name: t.cancel }).click();
       await expect(page.getByText(t.problems.unknown)).toBeVisible();
       await expect(cards(page)).toHaveCount(2);
@@ -124,6 +130,116 @@ for (const [locale, messages] of [
       ).toHaveAttribute("href", `/${locale}/account/bookings`);
     });
   });
+}
+
+/* Two quick presses in one place, with a real pointer: what is under it changes in between. */
+for (const [locale, messages] of [
+  ["ar", ar],
+  ["en", en],
+] as const) {
+  const t = messages.myBookings;
+
+  for (const width of [undefined, 320]) {
+    test.describe(`a double press, ${locale}${width ? ` at ${width}px` : ""}`, () => {
+      const dialog = (page: Page) => page.getByRole("dialog");
+      const first = (page: Page) => page.locator("main li[data-state]").first();
+      const middle = async (target: Locator) => {
+        const box = await target.boundingBox();
+        if (!box) throw new Error("Not on the screen");
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+
+      /* By the keyboard, so that the page stays scrolled where the test put it. */
+      async function ask(page: Page) {
+        const button = first(page).getByRole("button", { name: t.cancel });
+        await button.evaluate((element: HTMLElement) => element.focus({ preventScroll: true }));
+        await page.keyboard.press("Enter");
+        await expect(dialog(page)).toBeVisible();
+      }
+
+      /** Opens the question with `under` lying below its answer. Returns where to press. */
+      async function arrange(page: Page, answer: string, under: (page: Page) => Locator) {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        if (width) await page.setViewportSize({ width, height: 640 });
+        await page.goto(`/${locale}/dev/account/bookings?state=list&cancel=slow`);
+        await expect(first(page)).toBeVisible();
+        await ask(page);
+        const point = await middle(dialog(page).getByRole("button", { name: answer }));
+        await page.keyboard.press("Escape");
+        await expect(dialog(page)).toBeHidden();
+        const behind = await middle(under(page));
+        await page.evaluate((by) => window.scrollBy(0, by), behind.y - point.y);
+        await ask(page);
+        return point;
+      }
+
+      async function twice(page: Page, { x, y }: { x: number; y: number }, apart: number) {
+        await page.mouse.click(x, y);
+        await page.waitForTimeout(apart);
+        await page.mouse.click(x, y);
+      }
+
+      const stayed = async (page: Page) => {
+        // Long enough for a page that was asked for to arrive.
+        await page.waitForTimeout(1000);
+        expect(new URL(page.url()).pathname).toBe(`/${locale}/dev/account/bookings`);
+      };
+
+      for (const apart of [150, 300]) {
+        test(`${apart}ms apart on "Cancel booking" does not cancel unread`, async ({ page }) => {
+          const button = (at: Page) => first(at).getByRole("button", { name: t.cancel });
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          if (width) await page.setViewportSize({ width, height: 640 });
+          await page.goto(`/${locale}/dev/account/bookings?state=list`);
+          await expect(first(page)).toBeVisible();
+          await ask(page);
+          const danger = await dialog(page).getByRole("button", { name: t.cancel }).boundingBox();
+          const answer = await middle(dialog(page).getByRole("button", { name: t.cancel }));
+          await page.keyboard.press("Escape");
+          await expect(dialog(page)).toBeHidden();
+          const behind = await middle(button(page));
+          await page.evaluate((by) => window.scrollBy(0, by), behind.y - answer.y);
+          await page.waitForTimeout(800);
+          // A place that is the card's button now and the question's answer next. A page that
+          // cannot scroll far enough leaves the two only partly over each other.
+          const card = await button(page).boundingBox();
+          if (!card || !danger) throw new Error("Not on the screen");
+          const top = Math.max(card.y, danger.y);
+          const bottom = Math.min(card.y + card.height, danger.y + danger.height);
+          expect(bottom - top).toBeGreaterThan(2);
+          const point = { x: answer.x, y: (top + bottom) / 2 };
+          await twice(page, point, apart);
+          await expect(dialog(page)).toBeVisible();
+          await expect(page.locator("main li[data-state]")).toHaveCount(2);
+          // Once it has been there to read, a press answers it.
+          await page.waitForTimeout(800);
+          await page.mouse.click(answer.x, answer.y);
+          await expect(page.locator("main li[data-state]")).toHaveCount(1);
+        });
+      }
+
+      const chips = (page: Page) => first(page).getByRole("list");
+
+      test("on the answer does not open the card underneath", async ({ page }) => {
+        const point = await arrange(page, t.cancel, chips);
+        await page.waitForTimeout(800);
+        await twice(page, point, 120);
+        await stayed(page);
+        await expect(page.getByRole("button", { name: t.cancelling })).toBeVisible();
+      });
+
+      test(`on "Keep it" does nothing more`, async ({ page }) => {
+        const point = await arrange(page, t.keep, chips);
+        await twice(page, point, 120);
+        await stayed(page);
+        await expect(dialog(page)).toBeHidden();
+        await expect(page.locator("main li[data-state]")).toHaveCount(2);
+        // Later the card takes presses again.
+        await first(page).getByRole("link").click();
+        await expect(page).toHaveURL(new RegExp(`/${locale}/book/done/`));
+      });
+    });
+  }
 }
 
 test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
@@ -201,6 +317,7 @@ test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
     );
     await page.getByRole("link", { name: en.requestPage.myBookings }).click();
     await page.getByRole("button", { name: en.myBookings.cancel }).click();
+    await page.waitForTimeout(800);
     await page.getByRole("dialog").getByRole("button", { name: en.myBookings.cancel }).click();
     await expect(page.getByText(/booking is cancelled/)).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await taken()).length).toBe(0);

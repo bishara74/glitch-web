@@ -1,7 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useServerNow } from "@/features/admin/useServerNow";
 import { settleMs } from "@/features/admin/useSettled";
 import type { CustomerRequest } from "@/server/booking/customer-request";
@@ -68,6 +75,20 @@ export function BookingList({
     placed.current = { places, movedAt: performance.now() };
   }, [places]);
 
+  /* The second press of a double tap on an answer lands on what was under the question. */
+  const closedAt = useRef(-settleMs);
+  useLayoutEffect(() => {
+    if (!asking) return;
+    return () => {
+      closedAt.current = performance.now();
+    };
+  }, [asking]);
+  const holdPointer = (event: MouseEvent) => {
+    if (event.detail === 0 || performance.now() - closedAt.current >= settleMs) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const isTooLate = ({ cancel: { state, until } }: CustomerRequest) =>
     state === "too_late" || (until !== null && now.getTime() > Date.parse(until));
 
@@ -90,7 +111,12 @@ export function BookingList({
         value={half}
         onChange={(value) => value && show(value)}
       />
-      <div ref={panel} tabIndex={-1} className="flex grow flex-col gap-3">
+      <div
+        ref={panel}
+        tabIndex={-1}
+        onClickCapture={holdPointer}
+        className="flex grow flex-col gap-3"
+      >
         <Done text={said} />
         {/* A card that the next reading dropped takes its own line with it. */}
         {[...problems]

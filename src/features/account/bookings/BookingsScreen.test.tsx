@@ -218,6 +218,38 @@ describe("cancelling", () => {
   });
 });
 
+describe("a double tap", () => {
+  // `detail` counts the taps of a pointer; the keyboard and a screen reader give none.
+  const tap = (element: HTMLElement) =>
+    act(async () => void fireEvent.click(element, { detail: 1 }));
+  const answer = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name });
+
+  it.each([
+    [0, t.cancel],
+    [1, t.withdraw],
+  ])("card %i: %s is not answered by a pointer before the question settled", async (card, name) => {
+    const cancel = vi.fn(ok);
+    render(view(ready, cancel));
+    await press(buttonIn(card, name));
+    await tap(answer(name));
+    expect(cancel).not.toHaveBeenCalled();
+    await pass(1);
+    await tap(answer(name));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pointer press on the cards is not taken just after the question closed", async () => {
+    render(view(ready));
+    await press(buttonIn(0, t.cancel));
+    await press(answer(t.keep));
+    await tap(buttonIn(0, t.cancel));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await pass(1);
+    await tap(buttonIn(0, t.cancel));
+    expect(screen.getByRole("dialog")).toBeDefined();
+  });
+});
+
 describe("the last 45 minutes", () => {
   const tooLate = "You can't cancel online in the last 45 minutes. Talk to us at the counter.";
 
