@@ -250,6 +250,105 @@ describe("two bookings back to back on one seat", () => {
   });
 });
 
+describe("somebody who sat down long before the start", () => {
+  /** PC 01 is in use from this moment on. */
+  async function sitsDown(world: World, time: number) {
+    await world.tickAt(time - 30 * SECOND, world.live);
+    await world.logIn(1);
+    await world.tickAt(time, world.live);
+  }
+  const early = start - 20 * MINUTE;
+
+  it("has come once the booking starts, and may be logged out at the deadline", async () => {
+    const world = setUp();
+    const id = await world.confirmed({ stations: ["pc-01", "pc-02"] });
+    await sitsDown(world, early);
+    await world.tickAt(start - 30 * SECOND);
+    expect(await world.statusOf(id)).toBe("confirmed");
+    await world.tickAt(start);
+    expect(await world.row(id)).toMatchObject({
+      status: "checked_in",
+      checked_in_at: new Date(early),
+    });
+    expect(await world.onMap("pc-01")).toEqual({ state: "playing", until: end });
+    await world.logOut(1);
+    await world.run(deadline - MINUTE, deadline + 2 * MINUTE);
+    expect(await world.statusOf(id)).toBe("checked_in");
+    expect(await world.deletions()).toEqual([]);
+  });
+
+  it("and left before the start has not come", async () => {
+    const world = setUp();
+    const id = await world.confirmed();
+    await sitsDown(world, early);
+    await world.logOut(1);
+    await world.tickAt(start - 30 * SECOND);
+    await world.run(deadline - 30 * SECOND, deadline + MINUTE);
+    expect(await world.statusOf(id)).toBe("no_show");
+  });
+
+  it("is found when the booking is confirmed only after they left", async () => {
+    const world = setUp();
+    await sitsDown(world, early);
+    await world.tickAt(start + 5 * MINUTE);
+    await world.logOut(1);
+    await world.tickAt(start + 6 * MINUTE);
+    const uuid = await world.staffBook({ Machines: [pc(1)] });
+    await world.run(start + 7 * MINUTE, start + 8 * MINUTE);
+    expect(await world.imported(uuid)).toMatchObject({ status: "checked_in" });
+  });
+
+  it.each([
+    ["on time", start - 60 * MINUTE + 30 * SECOND, false],
+    ["on time, and staff ended that booking", start - 60 * MINUTE + 30 * SECOND, true],
+    ["early for it", start - 80 * MINUTE, false],
+    ["early for it, and staff ended that booking", start - 80 * MINUTE, true],
+  ])("for the booking before, %s, leaves 2 minutes late", async (_when, sat, isEnded) => {
+    const world = setUp();
+    const before = await world.confirmed({
+      startsAt: new Date(start - 60 * MINUTE),
+      endsAt: new Date(start),
+    });
+    const id = await world.confirmed();
+    await sitsDown(world, sat);
+    await world.run(start - 59 * MINUTE, start - 58 * MINUTE);
+    expect(await world.statusOf(before)).toBe("checked_in");
+    if (isEnded) {
+      const uuid = String((await world.row(before)).ggleap_booking_uuid);
+      await world.staffChange(uuid, { deleted: true });
+      await world.run(start - 2 * MINUTE, start - MINUTE);
+      expect(await world.occupied()).toEqual(["pc-01 booking"]);
+    }
+    await world.run(start, start + 90 * SECOND);
+    await world.logOut(1);
+    await world.tickAt(start + 2 * MINUTE);
+    expect(await world.statusOf(id)).toBe("confirmed");
+    await world.run(deadline, deadline + MINUTE);
+    expect(await world.statusOf(id)).toBe("no_show");
+  });
+
+  it.each([
+    ["is still there", false, "checked_in"],
+    ["left in between, nobody knows when", true, "checked_in"],
+  ])("while ggLeap is down over the start, and %s", async (_what, leaves, status) => {
+    const none = { ok: false as const, error: { kind: "timeout" as const, message: "no answer" } };
+    const ggleap = { down: false };
+    const world = setUp((api) => ({
+      getMachines: async (options) => (ggleap.down ? none : api.getMachines(options)),
+    }));
+    const id = await world.confirmed();
+    await sitsDown(world, early);
+    ggleap.down = true;
+    await world.run(start - MINUTE, start + MINUTE);
+    // Nothing was read since, so nothing is decided.
+    expect(await world.statusOf(id)).toBe("confirmed");
+    if (leaves) await world.logOut(1);
+    ggleap.down = false;
+    await world.tickAt(start + 5 * MINUTE);
+    expect(await world.statusOf(id)).toBe(status);
+  });
+});
+
 describe("a no-show", () => {
   const cases = [
     ["a PC", { stations: ["pc-01"] }],
@@ -306,20 +405,6 @@ describe("a no-show", () => {
     await Promise.all([world.visits.run(context), world.visits.run(context)]);
     expect(await world.statusOf(id)).toBe("no_show");
     expect(await world.deletions()).toHaveLength(1);
-  });
-
-  it("not when somebody sat down 20 minutes early", async () => {
-    const world = setUp();
-    const id = await world.confirmed({ stations: ["pc-01", "pc-02"] });
-    await world.tickAt(start - 21 * MINUTE, world.live);
-    await world.logIn(2);
-    await world.tickAt(start - 20 * MINUTE);
-    await world.run(deadline - MINUTE, deadline - 30 * SECOND);
-    expect(await world.statusOf(id)).toBe("confirmed");
-    await world.run(deadline, deadline + 30 * SECOND);
-    expect(await world.statusOf(id)).toBe("checked_in");
-    await world.tickAt(deadline + MINUTE, world.live);
-    expect(await world.onMap("pc-02")).toEqual({ state: "playing", until: end });
   });
 
   it("follows the setting", async () => {

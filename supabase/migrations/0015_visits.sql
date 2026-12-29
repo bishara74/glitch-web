@@ -4,13 +4,16 @@
 -- proof: a look at every seat, and at the booking in ggLeap, from after the deadline. Without it we wait.
 --
 -- Locks in the order of 0007_bookings.sql and 0008_sync.sql: the stations, the bookings by id, then the
--- rows. `station_live` comes last, by station.
+-- rows. `station_live` and then `station_sessions` come last, by station.
 
--- When a station last turned to playing. Not on `station_live`, which everybody reads.
+-- The last session on each station. Not on `station_live`, which everybody reads.
 create table private.station_sessions (
   station_id  text primary key references public.stations (id),
   began_at    timestamptz not null,
-  -- The booking that had the seat at that moment. It may be gone by the time somebody asks.
+  -- The first reading in which nobody played any more. Empty while it runs.
+  ended_at    timestamptz,
+  -- The booking that had the seat at that moment, or the one it was checked in for. It may be gone by
+  -- the time somebody asks.
   booking_id  uuid
 );
 alter table private.station_sessions enable row level security;
@@ -33,9 +36,30 @@ as $$
   select greatest(p_booking.starts_at, p_booking.confirmed_at) + p_minutes * interval '1 minute';
 $$;
 
--- When somebody sat down for this booking: from 10 minutes before its start until the deadline. Before
--- the start not while another booking has the seat, or that customer would check this one in by logging
--- in again.
+-- When ggLeap last told us about the station's device: in the reading of its own kind, and only while it
+-- is the station's.
+create function private.read_at(p_station public.stations)
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select case p_station.device
+    when 'pc' then (
+      select m.synced_at from public.gg_machines m
+      where m.uuid = p_station.ggleap_device_uuid and m.station_id = p_station.id
+    )
+    else (
+      select c.synced_at from public.gg_consoles c
+      where c.uuid = p_station.ggleap_device_uuid and c.station_id = p_station.id
+    )
+  end;
+$$;
+
+-- When somebody sat down for this booking. From its start until the deadline that is anybody. Before,
+-- it is a session that began at most 10 minutes early or still ran at the start, unless another booking
+-- had the seat since: that customer may log in again, or stay a few minutes. When we heard nothing over
+-- the start, a session counts as still running.
 create function private.arrived_at(p_booking public.bookings)
 returns timestamptz
 language sql
@@ -45,10 +69,25 @@ as $$
   select min(t.began_at)
   from private.station_sessions t cross join public.settings s
   where t.station_id = any (p_booking.station_ids)
-    and t.began_at >= p_booking.starts_at - interval '10 minutes'
     and t.began_at <= private.no_show_at(p_booking, s.no_show_minutes)
     and t.began_at < p_booking.ends_at
-    and (t.began_at >= p_booking.starts_at or t.booking_id is null or t.booking_id = p_booking.id);
+    and (t.began_at >= p_booking.starts_at or (
+      (t.booking_id is null or t.booking_id = p_booking.id)
+      and not exists (
+        select from public.station_occupancy o
+        where o.station_id = t.station_id and o.kind = 'booking' and o.booking_id <> p_booking.id
+          and o.during && tstzrange(t.began_at, p_booking.starts_at)
+      )
+      and (
+        t.began_at >= p_booking.starts_at - interval '10 minutes'
+        or t.ended_at >= p_booking.starts_at
+        or (t.ended_at is null and exists (
+          select from public.stations st join public.station_live l on l.station_id = st.id
+          where st.id = t.station_id and l.state = 'playing'
+            and private.read_at(st) >= p_booking.starts_at
+        ))
+      )
+    ));
 $$;
 
 -- From after the deadline, and from now: when the tick was down, an old look says nothing.
@@ -71,7 +110,7 @@ as $$
   select case
     when private.arrived_at(p_booking) is not null then 'checked_in'::public.booking_status
     when p_at < d.deadline or p_at >= p_booking.ends_at or not s.sync_enabled then null
-    -- Somebody who came early, or whom we did not see come.
+    -- Whoever it is. Better a seat kept too long than one taken from somebody who is there.
     when seats.playing > 0 then 'checked_in'
     when seats.free = cardinality(p_booking.station_ids)
       -- ggLeap has the booking where we have it. If staff moved it, the customer is somewhere else.
@@ -104,13 +143,8 @@ as $$
            count(*) filter (where l.state = 'free') as free
     from public.stations st
     join public.station_live l on l.station_id = st.id
-    -- Each device in the reading of its own kind, and only while it is the station's.
-    left join public.gg_machines m
-      on st.device = 'pc' and m.uuid = st.ggleap_device_uuid and m.station_id = st.id
-    left join public.gg_consoles c
-      on st.device <> 'pc' and c.uuid = st.ggleap_device_uuid and c.station_id = st.id
     where st.id = any (p_booking.station_ids)
-      and private.is_fresh(coalesce(m.synced_at, c.synced_at), d.deadline, p_at)
+      and private.is_fresh(private.read_at(st), d.deadline, p_at)
   ) seats;
 $$;
 
@@ -125,6 +159,23 @@ as $$
   select b.ends_at
   from public.station_occupancy o join public.bookings b on b.id = o.booking_id
   where o.station_id = p_station_id and o.during @> p_at and b.status = 'checked_in';
+$$;
+
+-- These sessions are of these bookings, so that they are not taken for the next one's.
+create function private.claim_sessions(p_bookings uuid[])
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  update private.station_sessions t set booking_id = mine.booking_id
+  from (
+    select o.station_id, b.id as booking_id
+    from public.bookings b join private.station_sessions o on o.station_id = any (b.station_ids)
+    where b.id = any (p_bookings) and o.booking_id is null
+    order by o.station_id for no key update of o
+  ) as mine
+  where t.station_id = mine.station_id;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -145,6 +196,7 @@ declare
   booking public.bookings;
   arrived timestamptz;
   seats text[] := '{}';
+  came uuid[] := '{}';
   problems text[] := '{}';
 begin
   ids := array(
@@ -162,6 +214,7 @@ begin
       continue when booking.status <> 'confirmed' or arrived is null;
       update public.bookings b set status = 'checked_in', checked_in_at = arrived where b.id = each;
       seats := seats || booking.station_ids;
+      came := came || each;
     exception when others then
       problems := problems || format('booking %s: %s', each, sqlstate);
     end;
@@ -176,6 +229,7 @@ begin
   ) as mine
   where l.station_id = mine.station_id
     and l.busy_until is distinct from private.session_end(l.station_id, p_at);
+  perform private.claim_sessions(came);
   return problems;
 end;
 $$;
@@ -192,6 +246,7 @@ declare
   each uuid;
   booking public.bookings;
   verdict public.booking_status;
+  came uuid[] := '{}';
   problems text[] := '{}';
 begin
   ids := array(
@@ -215,6 +270,7 @@ begin
         update public.bookings b
         set status = 'checked_in', checked_in_at = coalesce(private.arrived_at(booking), p_at)
         where b.id = each;
+        came := came || each;
       elsif verdict = 'no_show' then
         delete from public.station_occupancy o where o.booking_id = each;
         -- The trigger `queue_delete` writes the order for ggLeap.
@@ -224,6 +280,7 @@ begin
       problems := problems || format('booking %s: %s', each, sqlstate);
     end;
   end loop;
+  perform private.claim_sessions(came);
   return problems;
 end;
 $$;
@@ -414,8 +471,14 @@ begin
     from wanted w
     left join public.station_live old on old.station_id = w.station_id
     where w.state = 'playing' and old.state is distinct from 'playing'
+    order by w.station_id
     on conflict (station_id) do update
-    set began_at = excluded.began_at, booking_id = excluded.booking_id
+    set began_at = excluded.began_at, ended_at = null, booking_id = excluded.booking_id
+  ),
+  got_up as (
+    update private.station_sessions t set ended_at = p_at
+    from wanted w join public.station_live old on old.station_id = w.station_id
+    where t.station_id = w.station_id and w.state <> 'playing' and old.state = 'playing'
   )
   insert into public.station_live as l (station_id, state, busy_until)
   select w.station_id, w.state, w.busy_until
