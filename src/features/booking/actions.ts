@@ -7,7 +7,8 @@ import { otpClientAddress } from "@/features/account/otpLimits";
 import { defaultLocale, isLocale, localeCookieName, type Locale } from "@/i18n/locales";
 import { addressMark, rememberBrowser, thisBrowser } from "@/server/booking/browser";
 import { readContact } from "@/server/booking/details";
-import { lookForRequest, refuse, sendRequest, type Sender } from "@/server/booking/request";
+import { findSentRequest } from "@/server/booking/find-request";
+import { refuse, sendRequest, type Sender } from "@/server/booking/request";
 import { countOpening } from "@/server/booking/request-limits";
 import { holdStations, releaseHold } from "@/server/booking/store";
 import { withDeadline } from "@/server/db/deadline";
@@ -194,22 +195,9 @@ export async function closeDetails(): Promise<void> {
 
 /**
  * Whether the customer's request with this key arrived: the account's, or this browser's. It makes
- * nothing and counts as no request. Somebody else's key looks like an unknown one.
+ * nothing and counts as no request. Somebody else's key looks like an unknown one. A browser that may
+ * still wait for another action asks `/api/booking/find`.
  */
 export async function findRequest(idempotencyKey: string): Promise<FindRequestResult> {
-  try {
-    const parsed = inputSchema.shape.idempotencyKey.safeParse(idempotencyKey);
-    if (!parsed.success) return { status: "none" };
-    const [user, browser] = await Promise.all([currentUser(), thisBrowser()]);
-    if (!user && !browser) {
-      // With a cookie the next press gets a real answer, so this one never stays the last.
-      await rememberBrowser();
-      return { status: "unavailable" };
-    }
-    const viewer = { userId: user?.id ?? null, browser };
-    return await withDeadline(5000, (signal) => lookForRequest(parsed.data, viewer, signal));
-  } catch (error) {
-    report("Request not looked up:", error);
-    return { status: "unavailable" };
-  }
+  return findSentRequest(idempotencyKey);
 }

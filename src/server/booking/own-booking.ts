@@ -46,6 +46,17 @@ export async function readOwnBooking(
   return ownBooking.parse(data);
 }
 
+/** The id of the booking with this code. It says nothing about who may see it: ask `own_booking`. */
+export async function findIdByCode(code: string, signal: AbortSignal): Promise<string | null> {
+  const { data } = await adminClient(signal)
+    .from("bookings")
+    .select("id")
+    .eq("code", code)
+    .maybeSingle()
+    .throwOnError();
+  return z.object({ id: z.uuid() }).nullable().parse(data)?.id ?? null;
+}
+
 /** Whether this browser sent this key for an account, and staff or the center still have the booking. */
 export async function wasSentSignedIn(
   browser: string,
