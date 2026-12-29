@@ -151,6 +151,8 @@ describe("a guest", () => {
   });
 
   it("gets a secret that no script reads, and that the database only knows as a hash", async () => {
+    // A browser that sent none gets one.
+    here.jar.clear();
     await openDetails(choice());
     const cookie = here.jar.get(browserCookie);
     expect(cookie?.value).toMatch(/^[\w-]{43}$/);
@@ -169,6 +171,7 @@ describe("a guest", () => {
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://glitch.test");
     goTo(visitor());
+    here.jar.clear();
     await (await import("./actions")).openDetails(choice(seats(2)));
     expect(here.jar.get(`__Host-${browserCookie}`)?.options).toMatchObject({
       secure: true,

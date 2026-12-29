@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import ar from "../../messages/ar.json";
 import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
 import { bookThePick } from "./helpers/booking";
+import { startGgleap } from "./helpers/ggleap";
+import { openStaffDesk } from "./helpers/staff";
+import { testEnv } from "./test-env";
 import { queryStack, siteAddress } from "./helpers/sign-in";
 import { doubleText, lostText } from "./helpers/text";
 
@@ -281,12 +284,42 @@ test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
     ]);
   }
 
+  let ggleap: Awaited<ReturnType<typeof startGgleap>> | undefined;
+
+  /**
+   * One turn of the clock, which nothing turns here. The outbox is told not to wait for its next try;
+   * the job itself still runs only every 30 seconds.
+   */
+  async function tick(request: APIRequestContext) {
+    await queryStack(
+      `update public.ggleap_outbox set next_attempt_at = now()
+       where booking_id in (select id from public.bookings where station_ids && $1)`,
+      [[seat.id]],
+    );
+    await request.post(new URL("/api/jobs/tick", siteAddress()).href, {
+      headers: { authorization: `Bearer ${testEnv.JOB_SECRET}` },
+    });
+  }
+  const inGgleap = (request: APIRequestContext, count: number) =>
+    expect
+      .poll(
+        async () => {
+          await tick(request);
+          return (await ggleap?.bookings())?.length;
+        },
+        { timeout: 90_000, intervals: [3_000] },
+      )
+      .toBe(count);
+
   // The hooks of a skipped run still run, and would take the phone run's bookings away.
   const skipped = () => !test.info().project.use.isMobile;
 
   test.beforeAll(async ({ request }) => {
     if (skipped()) return;
+    // The clock's own spec may have the fake's port for a few minutes.
+    test.setTimeout(300_000);
     await clean();
+    ggleap = await startGgleap(seat.device);
     await queryStack("update public.stations set ggleap_device_uuid = $2 where id = $1", [
       seat.id,
       seat.device,
@@ -304,10 +337,13 @@ test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
       )
       .toBe(false);
   });
-  test.afterAll(async () => void (skipped() || (await clean())));
+  test.afterAll(async () => {
+    ggleap?.close();
+    if (!skipped()) await clean();
+  });
 
-  test("from Book to a cancel, and the seat is free again", async ({ page }) => {
-    test.setTimeout(150_000);
+  test("from Book to a cancel, and the seat is free again", async ({ page, browser, request }) => {
+    test.setTimeout(300_000);
     const signup = en.details.signup;
     const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(
       Date.now() + 24 * 3_600_000,
@@ -319,7 +355,8 @@ test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(signup.title, {
       timeout: 20_000,
     });
-    await page.getByLabel(signup.name).fill(`Guest ${randomUUID().slice(0, 8)}`);
+    const name = `Guest ${randomUUID().slice(0, 8)}`;
+    await page.getByLabel(signup.name).fill(name);
     await page.getByLabel(signup.phone).fill("0599000032");
     await page.getByLabel(signup.username).fill(`g${randomUUID().slice(0, 8)}`);
     await page.getByLabel(signup.password).fill(randomUUID().slice(0, 12));
@@ -327,13 +364,16 @@ test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
     await expect(page).toHaveURL(/\/en\/book\/done\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     expect(await taken()).toHaveLength(1);
 
-    // What staff and the outbox do once ggLeap has taken it.
-    await queryStack("update public.bookings set status = 'confirmed' where station_ids && $1", [
-      [seat.id],
-    ]);
+    const staff = await openStaffDesk(browser);
+    try {
+      await staff.desk.getByRole("button", { name: `Confirm ${name}'s request` }).click();
+      await inGgleap(request, 1);
+    } finally {
+      await staff.close();
+    }
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       en.requestPage.confirmedTitle,
-      { timeout: 30_000 },
+      { timeout: 60_000 },
     );
     await page.getByRole("link", { name: en.requestPage.myBookings }).click();
     await page.getByRole("button", { name: en.myBookings.cancel }).click();
@@ -341,5 +381,7 @@ test.describe("a guest books and cancels", { tag: "@supabase" }, () => {
     await page.getByRole("dialog").getByRole("button", { name: en.myBookings.cancel }).click();
     await expect(page.getByText(/booking is cancelled/)).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await taken()).length).toBe(0);
+    // A later turn of the clock takes it out of ggLeap too.
+    await inGgleap(request, 0);
   });
 });

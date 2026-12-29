@@ -12,7 +12,6 @@ import { RemovedNotice } from "./RemovedNotice";
 import { RemoveFromBrowser } from "./RemoveFromBrowser";
 import type { BookingsAnswer, Cancel, Forget } from "./types";
 import { useForget } from "./useForget";
-import { useReloadWhenForgotten } from "./useReloadWhenForgotten";
 
 const whileWaiting = 10_000;
 const otherwise = 60_000;
@@ -47,7 +46,6 @@ export function BookingsScreen({
   const data = kept.status === "ready" ? kept : null;
   const removal = useForget(forget, reload);
   const [isAsked, setAsked] = useState(false);
-  useReloadWhenForgotten();
 
   const isWaiting = data?.upcoming.some(({ state }) => state === "waiting");
   const ask = useCallback(() => startTransition(() => refresh?.()), [refresh]);

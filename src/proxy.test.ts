@@ -68,9 +68,9 @@ describe("the browser's secret", () => {
     expect(response.cookies.getAll().map((each) => each.name)).toEqual([sessionCookieName, name]);
   });
 
-  it("stays when it is valid", async () => {
+  it("is the same one for another 30 days when it is valid", async () => {
     const response = await go("/ar/book/signup", { cookie: `${name}=${secret}` });
-    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(response.cookies.get(name)).toMatchObject({ value: secret, maxAge: 30 * 24 * 60 * 60 });
   });
 
   it.each(["/ar", "/en/book", "/ar/book/signup/more", "/ar/dev/book/signup", "/book/signup"])(

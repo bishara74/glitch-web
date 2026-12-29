@@ -38,6 +38,7 @@ afterEach(() => {
   forget.mockClear();
   forget.mockImplementation(async () => ({ ok: true }));
   window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 
 const ready = sampleBookings("list") as ReadyBookings;

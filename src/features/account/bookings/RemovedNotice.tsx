@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { takeForgottenNotice } from "./forgotten";
+import { takeForgottenNotice } from "@/features/booking/forgotten";
 
 /** After the page loaded anew: says that the bookings were removed, and takes the keyboard. */
 export function RemovedNotice({ text }: { text: string }) {

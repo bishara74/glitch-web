@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import ar from "../../messages/ar.json";
 import en from "../../messages/en.json";
 import { addBooking, browserMark } from "./helpers/short-link";
@@ -720,6 +727,112 @@ test.describe("A booking's short link", { tag: "@auth-stand-in" }, () => {
       await expect(page.getByRole("main")).not.toContainText(booking.code);
     });
   }
+
+  /** A guest's details screen for a real choice: tomorrow evening. */
+  const details = () => {
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(
+      Date.now() + 24 * 3_600_000,
+    );
+    return `/en/book/signup?d=pc&t=vip&s=20&day=${day}&at=20:00&len=60`;
+  };
+
+  /** Makes this browser a guest with a booking, and removes it from another tab. */
+  async function booked(page: Page, request: APIRequestContext, baseURL: string) {
+    await page.goto("/en/book/signup");
+    await page.waitForURL(/\/en\/book\/?(\?|$)/);
+    const browser = await browserMark(page.context());
+    return addBooking(request, authStandIn(baseURL), { browser, email: null });
+  }
+
+  async function remove(page: Page) {
+    const t = en.myBookings;
+    await page.goto("/en/account/bookings");
+    await page.getByRole("button", { name: t.remove }).click();
+    // As long as it takes to read it: see `settleMs`.
+    await page.waitForTimeout(800);
+    await page.getByRole("dialog").getByRole("button", { name: t.removeConfirm }).click();
+    await expect(page.locator("main p:focus")).toHaveText(t.removed);
+  }
+
+  const secretOf = async (context: BrowserContext) =>
+    (await context.cookies()).find(({ name }) => name === "glitch-browser")?.value;
+
+  for (const action of ["openDetails", "bookWithDetails"] as const) {
+    test(`an answer of ${action} after the removal brings nothing back`, async ({
+      page,
+      context,
+      request,
+      baseURL,
+    }) => {
+      await booked(page, request, baseURL ?? "");
+      const before = await secretOf(context);
+      const late = await context.newPage();
+      // This tab is not told of the removal, as one whose answer is already on its way.
+      await late.addInitScript(() => {
+        const add = window.addEventListener.bind(window);
+        window.addEventListener = (...given: Parameters<typeof add>) => {
+          if (given[0] !== "storage") add(...given);
+        };
+      });
+      let release = () => {};
+      const removed = new Promise<void>((resolve) => (release = resolve));
+      let held: string | undefined;
+      let isWanted = action === "openDetails";
+      await late.route("**/en/book/signup?**", async (route) => {
+        if (route.request().method() !== "POST" || !isWanted) return route.continue();
+        isWanted = false;
+        const response = await route.fetch();
+        held = response.headers()["set-cookie"] ?? "";
+        await removed;
+        await route.fulfill({ response });
+      });
+      const t = en.details.signup;
+      const opened = late.waitForResponse((each) => each.request().method() === "POST");
+      await late.goto(details());
+      if (action === "bookWithDetails") {
+        await opened;
+        await late.getByLabel(t.name).fill("Rami Khoury");
+        await late.getByLabel(t.phone).fill("0599123456");
+        await late.getByLabel(t.username).fill("rami_k");
+        await late.getByLabel(t.password).fill("secret-pc");
+        isWanted = true;
+        await late.getByRole("button", { name: t.confirm }).click();
+      }
+      await expect.poll(() => held).toBeDefined();
+      await remove(page);
+      const arrived = late.waitForResponse((each) => each.request().method() === "POST");
+      release();
+      await (await arrived).finished();
+
+      expect(before).toBeDefined();
+      expect(await secretOf(context)).toBeUndefined();
+      expect(held).not.toContain("glitch-browser");
+    });
+  }
+
+  test("a removal reaches the other tabs", async ({ page, context, request, baseURL }) => {
+    const booking = await booked(page, request, baseURL ?? "");
+    const form = await context.newPage();
+    await form.goto(details());
+    const name = form.getByLabel(en.details.signup.name);
+    await name.fill("Rami Khoury");
+    await form.evaluate(() => window.sessionStorage.setItem("glitch.unanswered-booking", "{}"));
+    const status = await context.newPage();
+    await status.goto(`/en/book/done/${booking.id}`);
+    await expect(status.getByRole("main")).toContainText(booking.code);
+
+    await remove(page);
+
+    await expect(status.getByRole("heading", { level: 1 })).toHaveText(
+      en.requestPage.signedOutTitle,
+    );
+    await expect(name).toHaveValue("");
+    const kept = await form.evaluate(() => [
+      window.sessionStorage.getItem("glitch.details-draft"),
+      window.sessionStorage.getItem("glitch.unanswered-booking"),
+    ]);
+    expect(kept).toEqual([null, null]);
+  });
 
   for (const way of ["Google", "Email code"] as const) {
     test(`signing in with ${way} from the signed-out screen comes back to the booking`, async ({

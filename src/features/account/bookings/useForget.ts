@@ -1,9 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { keepUnanswered } from "@/features/booking/unanswered";
-import { dropDraft } from "@/features/booking/draft";
-import { markForgotten } from "./forgotten";
+import { markForgotten } from "@/features/booking/forgotten";
 import type { Forget } from "./types";
 import { answerWithinMs } from "./useCancel";
 
@@ -15,8 +13,6 @@ export function useForget(forget: Forget, reload: () => void) {
 
   function settle({ ok }: { ok: boolean }) {
     if (!ok) return setFailed(true);
-    dropDraft();
-    keepUnanswered(null);
     markForgotten();
     reload();
   }

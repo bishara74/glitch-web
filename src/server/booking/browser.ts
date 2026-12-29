@@ -30,9 +30,14 @@ export async function thisBrowser(): Promise<Browser | null> {
   return secret ? browserOf(secret) : null;
 }
 
-/** This browser, with a secret for the next 30 days. Only in a server action. */
+/**
+ * This browser, with a new secret if it sent none. Only in a server action. It never sets again what
+ * the browser sent: the answer can arrive after "Remove from this browser", and would undo it.
+ */
 export async function rememberBrowser(): Promise<Browser> {
-  const secret = (await readSecret()) ?? newSecret();
+  const known = await readSecret();
+  if (known) return browserOf(known);
+  const secret = newSecret();
   (await cookies()).set(browserCookieName(), secret, browserCookieOptions());
   return browserOf(secret);
 }

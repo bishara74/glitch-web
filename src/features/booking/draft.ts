@@ -1,5 +1,6 @@
 /* What the details screen keeps in the tab, to survive Google, a reload and the language switch. */
 import { z } from "zod";
+import { draftStorageName as storageName, emptyIfForgotten } from "./forgotten";
 import type { KeyStore } from "./useBookingRequest";
 
 /*
@@ -18,7 +19,6 @@ const schema = z.object({
 });
 export type Draft = z.output<typeof schema>;
 
-const storageName = "glitch.details-draft";
 const empty: Draft = {
   owner: null,
   name: "",
@@ -33,6 +33,7 @@ const isFor = (draft: Draft, owner: string | null) => draft.owner === null || dr
 
 /* Storage can be switched off or full. The page then knows only what it has in memory. */
 export function readDraft(): Draft {
+  emptyIfForgotten();
   try {
     return schema.parse(JSON.parse(window.sessionStorage.getItem(storageName) ?? "null"));
   } catch {

@@ -6,7 +6,7 @@ import { refreshSession } from "./server/db/session";
 /* Addresses without a language: the API, sign-in, the short links and files. */
 const noLanguage = /^\/(?:api|auth|b)(?:\/|$)|^\/_(?:next|vercel)\/|\.[^/]+$/;
 
-/* Every page gets its session renewed, and the details screen gives the browser its secret. The addresses of noLanguage pass with their cookies untouched. */
+/* Every page gets its session renewed, and the details screen gives the browser its secret or renews it. The addresses of noLanguage pass with their cookies untouched. */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   if (isBroken(pathname)) {

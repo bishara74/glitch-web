@@ -13,6 +13,38 @@ export interface StandInBooking {
 
 const bookings: StandInBooking[] = [];
 
+/** An empty center, open every day, so that the details screen can be opened for a real choice. */
+const map = () => ({
+  readAt: new Date().toISOString(),
+  liveAt: null,
+  live: {},
+  busy: [],
+  closedStations: [],
+  rules: {
+    minMinutes: 60,
+    maxMinutes: 360,
+    stepMinutes: 60,
+    raceMinMinutes: 30,
+    raceMaxMinutes: 180,
+    raceStepMinutes: 30,
+    horizonDays: 7,
+    leadMinutes: 10,
+    walkinBufferMinutes: 60,
+    maxStations: 10,
+    bookingEnabled: true,
+  },
+  schedule: {
+    hours: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+      weekday,
+      opens: "12:00",
+      closes: "02:00",
+      closed: false,
+    })),
+    closures: [],
+    utcOffsetMinutes: null,
+  },
+});
+
 interface Call {
   method: string;
   url: URL;
@@ -28,6 +60,7 @@ export function bookingStandIn({ method, url, body, accountOf }: Call): unknown 
     bookings.push(body as unknown as StandInBooking);
     return {};
   }
+  if (path === "/rest/v1/rpc/map_snapshot") return map();
   if (path === "/rest/v1/bookings") {
     const code = url.searchParams.get("code")?.slice(3);
     return bookings.filter((each) => each.code === code).map(({ id }) => ({ id }));

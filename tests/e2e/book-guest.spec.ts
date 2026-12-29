@@ -4,7 +4,8 @@ import en from "../../messages/en.json";
 import { mapSnapshot } from "../../src/features/map/snapshot";
 import { fakeIds } from "../../tools/fake-ggleap/seed";
 import { bookThePick } from "./helpers/booking";
-import { createTestUser, deleteTestUser, queryStack, signIn, siteAddress } from "./helpers/sign-in";
+import { queryStack, siteAddress } from "./helpers/sign-in";
+import { openStaffDesk } from "./helpers/staff";
 
 /* Booking without signing in, against the local stack: from Book to staff's answer. */
 
@@ -99,18 +100,15 @@ test.describe("booking without signing in", { tag: "@supabase" }, () => {
       browser,
     }) => {
       test.setTimeout(150_000);
-      const staff = await createTestUser();
       const name = `Guest ${randomUUID().slice(0, 8)}`;
-      const staffContext = await browser.newContext({ baseURL: siteAddress() });
+      let staff: Awaited<ReturnType<typeof openStaffDesk>> | undefined;
       try {
-        await queryStack("update public.profiles set role = 'staff' where id = $1", [staff.id]);
         const address = await ask(page, seat.label, name);
         await expect(title(page)).toHaveText(en.requestPage.waitingTitle);
         await opensElsewhere(browser, address);
 
-        const desk = await staffContext.newPage();
-        await signIn(desk, staff, "/en/admin/requests");
-        await desk.goto("/en/admin/requests");
+        staff = await openStaffDesk(browser);
+        const { desk } = staff;
         if (answer === "confirm") {
           await desk.getByRole("button", { name: `Confirm ${name}'s request` }).click();
           await expect(page.getByText(en.requestPage.held)).toBeVisible({ timeout: 30_000 });
@@ -135,8 +133,7 @@ test.describe("booking without signing in", { tag: "@supabase" }, () => {
           timeout: 40_000,
         });
       } finally {
-        await staffContext.close();
-        await deleteTestUser(staff);
+        await staff?.close();
       }
     });
   }

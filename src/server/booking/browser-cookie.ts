@@ -28,11 +28,12 @@ export const browserCookieOptions = () =>
 
 /**
  * Gives a new browser its secret with the details screen itself, before anything is sent, so that a
- * lost answer to the first request does not lose the secret too. For the proxy. Not for an action
- * called from that page: it must see what the browser really kept.
+ * lost answer to the first request does not lose the secret too, and gives a known one its 30 days
+ * again: every guest books through that page, and nothing else renews it. For the proxy. Not for an
+ * action called from that page: it must see what the browser really kept.
  */
 export function introduceBrowser(request: NextRequest, response: NextResponse): void {
   if (request.method !== "GET" || !detailsPage.test(request.nextUrl.pathname)) return;
-  if (validSecret(request.cookies.get(browserCookieName())?.value)) return;
-  response.cookies.set(browserCookieName(), newSecret(), browserCookieOptions());
+  const secret = validSecret(request.cookies.get(browserCookieName())?.value) ?? newSecret();
+  response.cookies.set(browserCookieName(), secret, browserCookieOptions());
 }
