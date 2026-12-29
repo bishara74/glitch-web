@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as find } from "@/app/api/booking/find/route";
 import { requestsData } from "@/features/admin/requests";
+import { cancelMyBooking } from "@/features/account/bookingActions";
 import { customerRequest } from "@/server/booking/customer-request";
 import { detailsStart } from "@/server/booking/details";
 import { bookingCalls, cleanSlate, hour } from "@/server/booking/testing/calls";
@@ -977,7 +978,7 @@ describe("the PC password", () => {
 
   it.each<[string, (id: string) => Promise<unknown>]>([
     ["refused", async (id) => decide(await staff(), id, "refuse")],
-    ["cancelled", (id) => db.as("server", "select public.cancel_booking($1, 'customer')", [id])],
+    ["cancelled", async (id) => expect(await cancelMyBooking(id)).toEqual({ ok: true })],
     [
       "expired",
       async (id) => {

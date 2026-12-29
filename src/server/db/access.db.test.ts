@@ -325,7 +325,8 @@ describe("bookings", () => {
       "select public.release_hold(gen_random_uuid())",
       `select public.own_booking('${people.customer.id}', null, '${ids.own}')`,
       "select public.sent_signed_in('b', gen_random_uuid())",
-      `select public.cancel_booking('${ids.own}', 'customer')`,
+      `select public.own_bookings('${people.customer.id}', null)`,
+      `select public.cancel_booking('${ids.own}', 'customer', '${people.customer.id}')`,
       "select public.delete_expired_holds()",
     ];
     for (const sql of calls) {
@@ -335,7 +336,7 @@ describe("bookings", () => {
   });
 
   it("the parts behind those functions are closed to everybody", async () => {
-    const sql = `select private.cancel_booking('${ids.own}', 'customer', null, null, now())`;
+    const sql = `select private.cancel_booking('${ids.own}', 'customer', null, 'b', null, now())`;
     expect(await reachOfEach(sql)).toEqual(everyone(refused));
     expect(await reach("server", sql)).toBe(refused);
   });

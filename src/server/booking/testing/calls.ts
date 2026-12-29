@@ -21,7 +21,10 @@ export type BookArguments = {
   profile: string | null;
   controllers: number | null;
   hold: string | null;
-  /** Without an account and without a browser it is a booking from before 0013_guest_requests.sql. */
+  /**
+   * Left out, a booking without an account comes from a browser of its own. Null, it is one from
+   * before 0013_guest_requests.sql.
+   */
   browser: string | null;
   address: string | null;
   locale: "ar" | "en";
@@ -31,6 +34,8 @@ export type BookArguments = {
   password: string | null;
   save: boolean;
 };
+/** Who cancels, as our server says it: the session's account and the mark of the browser. */
+export type Canceller = { actor?: string; browser?: string };
 export type HoldSender = { browser?: string; profile?: string; address?: string };
 
 /** A phone nobody else has, so that bookings of one test are of different customers. */
@@ -51,8 +56,11 @@ export function bookingCalls(db: TestDatabase) {
   const clock = { now: morning };
 
   async function book(changes: Partial<BookArguments> = {}) {
+    const key = changes.key ?? randomUUID();
+    // The same for the same key, because it is part of what the key stands for.
+    const guest = !changes.profile && changes.browser === undefined ? `guest ${key}` : null;
     const each: BookArguments = {
-      key: randomUUID(),
+      key,
       stations: ["pc-01"],
       ...evening,
       name: "Lina",
@@ -60,8 +68,8 @@ export function bookingCalls(db: TestDatabase) {
       profile: null,
       controllers: null,
       hold: null,
-      browser: null,
-      address: null,
+      browser: guest,
+      address: guest,
       locale: "ar",
       whatsapp: null,
       username: null,
@@ -127,16 +135,29 @@ export function bookingCalls(db: TestDatabase) {
     return holdAnswer.parse(rows[0]?.answer);
   }
 
+  /** The account or the browser whose booking it is. */
+  async function ownerOf(booking: string): Promise<Canceller> {
+    const { rows } = await db.admin<{ actor: string | null; browser: string | null }>(
+      `select b.profile_id as actor, s.browser from public.bookings b
+       left join private.booking_senders s on s.booking_id = b.id and s.guest where b.id = $1`,
+      [booking],
+    );
+    return { actor: rows[0]?.actor ?? undefined, browser: rows[0]?.browser ?? undefined };
+  }
+
+  /** `who` is an account, or who exactly. Left out, a customer is the one whose booking it is. */
   async function cancel(
     booking: string,
     by: string,
-    actor: string | null = null,
+    who: string | Canceller | null = null,
     reason: string | null = null,
   ) {
+    const owner = by === "customer" ? await ownerOf(booking) : {};
+    const { actor, browser }: Canceller = typeof who === "string" ? { actor: who } : (who ?? owner);
     const { rows } = await db.admin<{ answer: unknown }>(
-      `select private.cancel_booking($1::uuid, $2::text, $3::uuid, $4::text, $5::timestamptz)
-         as answer`,
-      [booking, by, actor, reason, clock.now.toISOString()],
+      `select private.cancel_booking($1::uuid, $2::text, $3::uuid, $4::text, $5::text,
+         $6::timestamptz) as answer`,
+      [booking, by, actor ?? null, browser ?? null, reason, clock.now.toISOString()],
     );
     return bookingAnswer.parse(rows[0]?.answer);
   }
