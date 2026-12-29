@@ -102,6 +102,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
   });
 
   async function book(stationIds: string[]) {
+    const browser = randomUUID();
     const answer = await bookStations({
       idempotencyKey: randomUUID(),
       stationIds,
@@ -109,7 +110,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
       endsAt,
       customerName: "Lina",
       customerPhone: newPhone(),
-      browser: randomUUID(),
+      browser,
       address: randomUUID(),
       locale: "ar",
       saveOnProfile: false,
@@ -117,7 +118,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     });
     if (!answer.ok) throw new Error(`Not booked: ${answer.reason}`);
     await approve(answer.id);
-    return answer;
+    return { ...answer, browser };
   }
   async function approve(id: string) {
     const { rows } = await admin.query(
@@ -171,7 +172,8 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
       { station_ids: ["pc-05"], source: "ggleap" },
     ]);
 
-    await cancelBooking({ bookingId: booking.id, by: "customer" });
+    const { id: bookingId, browser } = booking;
+    expect(await cancelBooking({ bookingId, by: "customer", browser })).toMatchObject({ ok: true });
     await run("outbox");
     expect((await inGgleap()).map(({ uuid }) => uuid)).toEqual([BookingUuid]);
 

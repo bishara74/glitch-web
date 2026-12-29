@@ -634,8 +634,10 @@ test.describe("A booking's short link", { tag: "@auth-stand-in" }, () => {
     baseURL,
   }) => {
     await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "" }]);
-    // Any details page gives the browser its secret.
+    // Any details page gives the browser its secret. Without a choice it then sends the browser on
+    // to the map, after it has loaded: left to happen, that would overtake the next goto.
     await page.goto("/en/book/signup");
+    await page.waitForURL(/\/en\/book\/?(\?|$)/);
     const mine = await browserMark(page.context());
     const booking = await addBooking(request, authStandIn(baseURL), { browser: mine, email: null });
 
