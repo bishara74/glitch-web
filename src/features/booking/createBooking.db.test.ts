@@ -636,6 +636,7 @@ describe("how it stands", () => {
       login: null,
       expiresAt: expect.any(String),
       cancel: { state: "open", until: null },
+      lateMinutes: null,
       asOf: expect.any(String),
     });
     const left = Date.parse(answer.expiresAt ?? "") - Date.parse(answer.asOf);
@@ -685,7 +686,7 @@ describe("how it stands", () => {
     ["confirmed", "confirmed"],
     ["checked_in", "confirmed"],
     ["completed", "over"],
-    ["no_show", "over"],
+    ["no_show", "no_show"],
     ["expired", "expired"],
     ["cancelled", "cancelled"],
     ["failed", "failed"],

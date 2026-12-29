@@ -11,8 +11,9 @@ import type { OutboxApi } from "../outbox-send";
 import { outboxOutcome, outboxTasks, type OutboxStore } from "../outbox-store";
 import { createBookingSync, type BookingsApi } from "../syncBookings";
 import { runTick, type Job } from "../tick";
-import { createLiveSync } from "../syncLive";
-import { testLiveStore, testTickStore } from "./store";
+import { createVisits } from "../noShow";
+import { createLiveSync, type LiveApi } from "../syncLive";
+import { testLiveStore, testTickStore, testVisitsStore } from "./store";
 
 export const SECOND = 1000;
 export const MINUTE = 60 * SECOND;
@@ -94,6 +95,7 @@ export async function linkEverything(db: TestDatabase): Promise<void> {
   await db.admin(`${cleanSlate}
     delete from public.gg_sync_state;
     delete from public.gg_bookings;
+    delete from private.station_sessions;
     delete from public.sync_conflicts;
     delete from private.gg_calls;
     update private.gg_limiter set paused_until = null, calls_today = 0;
@@ -108,7 +110,7 @@ export async function linkEverything(db: TestDatabase): Promise<void> {
   );
 }
 
-type Trouble = Partial<OutboxApi & BookingsApi>;
+type Trouble = Partial<OutboxApi & BookingsApi & LiveApi>;
 
 /**
  * Our jobs, the real client and the real SQL against the fake ggLeap, on one clock. It is Wednesday
@@ -144,6 +146,7 @@ export function createSyncWorld(
     },
   });
   const live = createLiveSync({ api, store: testLiveStore(db), startTimer: clock.startTimer });
+  const visits = createVisits(testVisitsStore(db));
   const store = testTickStore(db, clock);
   const evening = {
     startsAt: new Date("2026-12-23T18:00:00Z"),
@@ -167,6 +170,7 @@ export function createSyncWorld(
     outbox,
     sync,
     live,
+    visits,
     evening,
     tick,
     async nextTick(after = 30 * SECOND) {

@@ -60,8 +60,10 @@ export function RequestScreen(props: RequestScreenProps) {
     wasShown.current = true;
   }, []);
 
-  const title = request
-    ? t(`${request.state}Title`)
+  // A no-show has no words of its own yet.
+  const spoken = request?.state === "no_show" ? "over" : request?.state;
+  const title = spoken
+    ? t(`${spoken}Title`)
     : t(
         kept.status === "not_found"
           ? "notFoundTitle"
@@ -79,12 +81,12 @@ export function RequestScreen(props: RequestScreenProps) {
     if (seen.isNews && document.activeElement === document.body) heading.current?.focus();
   }, [seen]);
 
-  const lead = request
-    ? request.state === "refused"
-      ? `${t(`reasons.${request.refusalReason ?? "other"}`)} ${t("refusedLead")}`
-      : request.state === "waiting" || request.state === "confirmed"
+  const lead = spoken
+    ? spoken === "refused"
+      ? `${t(`reasons.${request?.refusalReason ?? "other"}`)} ${t("refusedLead")}`
+      : spoken === "waiting" || spoken === "confirmed"
         ? null
-        : t(`${request.state}Lead`)
+        : t(`${spoken}Lead`)
     : t(
         kept.status === "not_found"
           ? "notFoundLead"

@@ -79,7 +79,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
     expect(answers.filter(Boolean)).toEqual([
       {
         at: expect.any(Date) as Date,
-        due: ["bookings", "clock", "holds", "live", "logins", "outbox"],
+        due: ["bookings", "clock", "holds", "live", "logins", "outbox", "visits"],
       },
     ]);
 
@@ -103,6 +103,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
       // One call for two days; how many days are due depends on the hour.
       { name: "bookings", ok: true, ms: expect.any(Number) as number, calls: expect.any(Number) },
       { name: "logins", ok: true, ms: expect.any(Number) as number, calls: 0 },
+      { name: "visits", ok: true, ms: expect.any(Number) as number, calls: 0 },
     ]);
     const { rows } = await admin.query(
       `select last_ok_at >= last_run_at and now() - last_run_at < interval '1 minute' as recent,
@@ -160,6 +161,7 @@ describe.skipIf(!onRealStack)("the tick over the Data API", () => {
         { name: "outbox", ok: true },
         { name: "bookings", ok: true },
         { name: "logins", ok: true },
+        { name: "visits", ok: true },
       ],
     });
     logged.mockRestore();

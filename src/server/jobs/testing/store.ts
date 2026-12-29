@@ -1,5 +1,6 @@
 import type { TestDatabase } from "@/server/db/testing/database";
-import { liveContext, type LiveStore } from "../live-store";
+import { liveContext, problemList, type LiveStore } from "../live-store";
+import type { VisitsStore } from "../noShow-store";
 import { begunTick, intervals } from "../store";
 import type { TickStore } from "../tick";
 
@@ -20,7 +21,21 @@ export function testTickStore(db: TestDatabase, clock: { time: number }): TickSt
   };
 }
 
-/** The functions of 0004_live.sql on the test database. */
+async function problemsOf(db: TestDatabase, name: string, at: Date): Promise<string[]> {
+  const sql = `select public.${name}($1) as answer`;
+  const { rows } = await db.as<{ answer: unknown }>("server", sql, [at.toISOString()]);
+  return problemList.parse(rows[0]?.answer);
+}
+
+/** The functions of 0015_visits.sql on the test database. */
+export function testVisitsStore(db: TestDatabase): VisitsStore {
+  return {
+    endNoShows: (at) => problemsOf(db, "end_no_shows", at),
+    completeBookings: (at) => problemsOf(db, "complete_bookings", at),
+  };
+}
+
+/** The functions of 0004_live.sql and 0015_visits.sql on the test database. */
 export function testLiveStore(db: TestDatabase): LiveStore {
   return {
     async read(at) {
@@ -34,5 +49,6 @@ export function testLiveStore(db: TestDatabase): LiveStore {
         consoles && JSON.stringify(consoles),
       ]);
     },
+    checkIn: (at) => problemsOf(db, "check_in_arrivals", at),
   };
 }
