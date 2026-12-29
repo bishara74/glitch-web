@@ -29,6 +29,8 @@ const keys = [
   "signedIn",
   "phoneInvalid",
   "codeInvalid",
+  "emailCodeExpired",
+  "phoneCodeExpired",
   "rateLimited",
   "verifyLimited",
   "providerLimited",
