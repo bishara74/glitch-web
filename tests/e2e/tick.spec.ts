@@ -36,6 +36,10 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
     test.setTimeout(450_000);
     await removeSecrets();
     await listenAsGgleap(ggleap);
+    // A spec that had the port before may just have turned the clock, with ggLeap cut: its calls
+    // fill the minute's limit, and a job that has just run is not due. Start as on a new stack.
+    await queryStack("delete from private.gg_calls", []);
+    await queryStack("delete from public.gg_sync_state", []);
   });
   test.afterEach(async () => {
     // A skipped test still runs this, and would remove what the watching run has set up.
@@ -49,7 +53,6 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
       "select coalesce(max(id), 0)::int as id from net._http_response",
       [],
     );
-    await queryStack("delete from public.gg_sync_state where job = 'clock'", []);
 
     // From inside the database's container, this computer has another name.
     const app = new URL(siteAddress());
