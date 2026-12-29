@@ -6,7 +6,7 @@ import { chipLook, useRequestWords } from "@/features/booking/RequestSummary";
 import { Link } from "@/i18n/navigation";
 import { countOf } from "@/i18n/format";
 import type { CustomerRequest } from "@/server/booking/customer-request";
-import { Button } from "@/ui/Button";
+import { Button, ButtonLink } from "@/ui/Button";
 import { CutCard } from "@/ui/CutCard";
 import { BackIcon } from "@/ui/icons";
 import type { Problem } from "./types";
@@ -25,7 +25,7 @@ export interface BookingCardProps {
   onCancel: () => void;
 }
 
-const tagged = ["waiting", "refused", "expired", "cancelled", "failed"] as const;
+const tagged = ["waiting", "refused", "expired", "cancelled", "failed", "no_show"] as const;
 
 /** One booking. Its date is the way to its page; the whole card takes the press. */
 export function BookingCard(props: BookingCardProps) {
@@ -38,6 +38,7 @@ export function BookingCard(props: BookingCardProps) {
   const tag = tagged.find((one) => one === state);
   const isOpen = state === "waiting" || state === "confirmed";
   const withdraws = state === "waiting";
+  const isNoShow = state === "no_show";
 
   /* Offline, leaving would swap the list for the browser's error page. */
   const stay = (event: MouseEvent) => {
@@ -84,7 +85,15 @@ export function BookingCard(props: BookingCardProps) {
         </span>
         {tag && <span className="type-note-strong">{t(`tags.${tag}`)}</span>}
       </p>
-      {props.isUpcoming && (
+      {isNoShow && (
+        <div className="relative grid gap-2">
+          <p className="type-note text-ink-muted">{t("noShow")}</p>
+          <ButtonLink href="/book" kind="secondary" onClick={stay}>
+            {r("bookAgain")}
+          </ButtonLink>
+        </div>
+      )}
+      {props.isUpcoming && !isNoShow && (
         <div className="relative grid min-h-13 items-center gap-2">
           {!isOpen ? (
             <p className="type-note text-ink-muted">{r("cancelledLead")}</p>

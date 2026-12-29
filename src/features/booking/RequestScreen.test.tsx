@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sampleAnswer, type SampleState } from "@/app/[locale]/dev/book/done/sample";
 import type { CustomerRequestAnswer } from "@/server/booking/customer-request";
+import arabic from "../../../messages/ar.json";
 import messages from "../../../messages/en.json";
 import { paymentFor } from "./payment";
 import { RequestScreen } from "./RequestScreen";
@@ -28,8 +29,8 @@ afterEach(() => {
 const t = messages.requestPage;
 type Shown = Exclude<SampleState, "loading">;
 
-const view = (answer: CustomerRequestAnswer, isEarlier = false) => (
-  <NextIntlClientProvider locale="en" messages={messages}>
+const view = (answer: CustomerRequestAnswer, isEarlier = false, locale: "ar" | "en" = "en") => (
+  <NextIntlClientProvider locale={locale} messages={locale === "ar" ? arabic : messages}>
     <RequestScreen
       answer={answer}
       payment={answer.status === "ready" ? paymentFor(answer.request, snapshot([]).prices) : null}
@@ -51,6 +52,9 @@ const titles: Record<Shown, string> = {
   confirmed: t.confirmedTitle,
   preparing: t.confirmedTitle,
   atcounter: t.confirmedTitle,
+  booked: t.confirmedTitle,
+  arrived: t.confirmedTitle,
+  noshow: t.no_showTitle,
   racing: t.confirmedTitle,
   refused: t.refusedTitle,
   expired: t.expiredTitle,
@@ -67,7 +71,7 @@ describe("how a request stands", () => {
     render(view(sampleAnswer(state as Shown)));
     expect(title()).toBe(expected);
     const isAmber = chips().some((chip) => chip.className.includes("bg-amber"));
-    expect(isAmber).toBe(["confirmed", "preparing", "atcounter", "racing"].includes(state));
+    expect(isAmber).toBe(titles[state as Shown] === t.confirmedTitle);
   });
 
   it("waiting: says it is not booked, with the code and until when the seats are kept", () => {
@@ -89,11 +93,72 @@ describe("how a request stands", () => {
     expect(screen.getByText(t.checking)).toBeDefined();
   });
 
-  it("confirmed: says what to pay, and nothing about WhatsApp or being late", () => {
-    render(view(sampleAnswer("confirmed")));
+  it.each(["booked", "racing"] as const)(
+    "%s: what to pay, when being late cancels it, until when to cancel, and no WhatsApp",
+    (state) => {
+      render(view(sampleAnswer(state)));
+      const lines = [...document.querySelectorAll("main ul.type-body li")].map(
+        (line) => line.textContent,
+      );
+      expect(lines).toEqual([
+        expect.stringMatching(/^Pay /),
+        "If you're more than 15 minutes late, the booking cancels itself.",
+        "You can cancel up to 45 minutes before it starts.",
+      ]);
+      expect(document.querySelector("main")?.textContent).not.toMatch(/WhatsApp/);
+    },
+  );
+
+  const minutes = [
+    [1, "دقيقة", "a minute"],
+    [2, "دقيقتين", "2 minutes"],
+    [5, "5 دقايق", "5 minutes"],
+    [15, "15 دقيقة", "15 minutes"],
+    [20, "20 دقيقة", "20 minutes"],
+  ] as const;
+
+  it.each(minutes)("late after %i: the number in both languages", (lateMinutes, ar, en) => {
+    const answer = sampleAnswer("booked");
+    if (answer.status !== "ready") throw new Error("No sample request");
+    const late: CustomerRequestAnswer = {
+      status: "ready",
+      request: { ...answer.request, lateMinutes },
+    };
+    render(view(late));
+    expect(
+      screen.getByText(`If you're more than ${en} late, the booking cancels itself.`),
+    ).toBeDefined();
+    cleanup();
+    render(view(late, false, "ar"));
+    expect(screen.getByText(`إذا تأخرت أكثر من ${ar}، الحجز بيتلغى لحاله.`)).toBeDefined();
+  });
+
+  it("arrived: still booked, with no word about being late or cancelling", () => {
+    render(view(sampleAnswer("arrived")));
     const page = document.querySelector("main")?.textContent ?? "";
-    expect(page).toMatch(/Pay ₪24 per person/);
-    expect(page).not.toMatch(/WhatsApp|minutes late/i);
+    expect(page).toMatch(/Pay ₪24/);
+    expect(page).not.toMatch(/ late|You can cancel/);
+  });
+
+  it("nobody came: says so without blame, and offers a new booking", () => {
+    render(view(sampleAnswer("noshow")));
+    const page = document.querySelector("main")?.textContent ?? "";
+    expect(page).toContain(t.no_showLead);
+    expect(page).not.toMatch(/15|strike|Pay /);
+    expect(screen.getByRole("link", { name: t.bookAgain }).getAttribute("href")).toBe("/book");
+    expect(screen.queryByRole("link", { name: t.myBookings })).toBeNull();
+  });
+
+  it.each([
+    ["noshow", t.no_showTitle],
+    ["over", t.overTitle],
+  ] as const)("a booked page turns into %s by itself and says it", async (state, expected) => {
+    const { rerender } = render(view(sampleAnswer("booked")));
+    await pass(60);
+    expect(refresh).toHaveBeenCalled();
+    rerender(view(sampleAnswer(state)));
+    expect(title()).toBe(expected);
+    expect(document.querySelector("main p[role=status]")?.textContent).toBe(expected);
   });
 
   it("refused: gives the reason and a way to book again", () => {
@@ -124,11 +189,22 @@ describe("keeping it true", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("booked: stops asking once the booking has ended", async () => {
+  /* As long as after its end as the screen waits for it to be closed, and `more` seconds. */
+  const endedAnswer = (more: number): CustomerRequestAnswer => {
     const answer = sampleAnswer("confirmed");
     if (answer.status !== "ready") throw new Error("No sample request");
-    const ended = { ...answer.request, asOf: answer.request.endsAt };
-    render(view({ status: "ready", request: ended }));
+    const asOf = new Date(Date.parse(answer.request.endsAt) + more * 1000).toISOString();
+    return { status: "ready", request: { ...answer.request, asOf } };
+  };
+
+  it("booked, at its end: asks on until the tick has closed it", async () => {
+    render(view(endedAnswer(0)));
+    await pass(60);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("booked: stops asking a while after the booking has ended", async () => {
+    render(view(endedAnswer(10 * 60)));
     await pass(300);
     await comeBack(new Event("online"));
     expect(refresh).not.toHaveBeenCalled();
@@ -230,7 +306,7 @@ describe("from a booked request", () => {
     expect(screen.queryByText(line)).toBeNull();
   });
 
-  const none = ["refused", "expired", "failed", "cancelled", "over"] as const;
+  const none = ["refused", "expired", "failed", "cancelled", "over", "noshow"] as const;
   it.each(none)("%s: neither", (state) => {
     render(view(sampleAnswer(state)));
     expect(screen.queryByText(line)).toBeNull();

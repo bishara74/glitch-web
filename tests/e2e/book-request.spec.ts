@@ -22,6 +22,9 @@ const states = {
   racing: "confirmedTitle",
   preparing: "confirmedTitle",
   atcounter: "confirmedTitle",
+  booked: "confirmedTitle",
+  arrived: "confirmedTitle",
+  noshow: "no_showTitle",
   refused: "refusedTitle",
   expired: "expiredTitle",
   failed: "failedTitle",
@@ -58,6 +61,14 @@ for (const [locale, messages] of [
         }
       });
     }
+
+    test("booked: says when being late cancels it", async ({ page }) => {
+      await page.goto(`/${locale}/dev/book/done?state=booked`);
+      const [before = "", after = ""] = messages.requestPage.late.split(/\{count.*?\}\}/);
+      await expect(
+        page.getByRole("listitem").filter({ hasText: before }).filter({ hasText: after }),
+      ).toContainText("15");
+    });
 
     test("offline, it says that what it shows may be old", async ({ page, context }) => {
       await page.goto(`/${locale}/dev/book/done?state=waiting`);

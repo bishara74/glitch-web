@@ -60,8 +60,7 @@ export function RequestScreen(props: RequestScreenProps) {
     wasShown.current = true;
   }, []);
 
-  // A no-show has no words of its own yet.
-  const spoken = request?.state === "no_show" ? "over" : request?.state;
+  const spoken = request?.state;
   const title = spoken
     ? t(`${spoken}Title`)
     : t(
@@ -94,7 +93,9 @@ export function RequestScreen(props: RequestScreenProps) {
             ? "signedOutLead"
             : "unavailableLead",
       );
-  const isLost = request ? ["refused", "expired", "failed"].includes(request.state) : false;
+  const isLost = request
+    ? ["refused", "expired", "failed", "no_show"].includes(request.state)
+    : false;
   const showsHeader = kept.status !== "ready";
   /* Only while it is true: a page left open passes the last minute by itself. */
   const now = useServerNow(request?.asOf ?? new Date(0).toISOString());

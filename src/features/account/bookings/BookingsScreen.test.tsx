@@ -96,13 +96,13 @@ describe("the two halves", () => {
   it("past: newest first, no amber and no cancel", async () => {
     render(view(ready));
     await past();
-    expect(codes()).toEqual(["W2NH6C", "B8QJ3F", "M5DK7V"]);
+    expect(codes()).toEqual(["W2NH6C", "H3PZ8G", "B8QJ3F", "M5DK7V"]);
     expect(document.querySelector("main .bg-amber")).toBeNull();
     expect(screen.queryByRole("button", { name: t.cancel })).toBeNull();
     expect(text()).toContain(t.tags.cancelled);
     expect(text()).toContain(t.tags.refused);
-    // One that took place, still "confirmed" until somebody closes it, has no tag.
-    expect(cards()[0]?.dataset.state).toBe("confirmed");
+    // One that took place has no tag.
+    expect(cards()[0]?.dataset.state).toBe("over");
     expect(cards()[0]?.textContent).not.toContain(t.tags.cancelled);
   });
 
@@ -113,6 +113,52 @@ describe("the two halves", () => {
     await past();
     expect(screen.getByText(t.emptyPast)).toBeDefined();
     expect(screen.queryByRole("link", { name: t.book })).toBeNull();
+  });
+});
+
+describe("a booking that ended", () => {
+  const noShow = () => cards().find((card) => card.dataset.state === "no_show") as HTMLElement;
+
+  it("past: a finished one says nothing of its state, one nobody came for says why", async () => {
+    render(view(ready));
+    await past();
+    const finished = cards().find((card) => card.dataset.state === "over") as HTMLElement;
+    expect(finished.textContent).not.toContain(t.noShow);
+    for (const tag of Object.values(t.tags)) expect(finished.textContent).not.toContain(tag);
+    expect(finished.querySelector(".bg-amber")).toBeNull();
+    expect(noShow().textContent).toContain(t.tags.no_show);
+    expect(noShow().textContent).toContain(t.noShow);
+    expect(
+      within(noShow())
+        .getByRole("link", { name: messages.requestPage.bookAgain })
+        .getAttribute("href"),
+    ).toBe("/book");
+  });
+
+  it("released while the list is open: keeps its place, in its own words, with no cancel", () => {
+    const { rerender } = render(view(ready));
+    const [first, second] = ready.upcoming as [CustomerRequest, CustomerRequest];
+    const released: CustomerRequest = {
+      ...first,
+      state: "no_show",
+      lateMinutes: null,
+      cancel: { state: "closed", until: null },
+    };
+    rerender(
+      view({
+        ...ready,
+        upcoming: [second],
+        past: [released, ...ready.past],
+        asOf: "2026-11-19T18:16:00.000Z",
+      }),
+    );
+    expect(codes()).toEqual(["K7M2PQ", "R4TX9D"]);
+    expect(noShow().textContent).toContain(t.noShow);
+    expect(noShow().textContent).not.toContain(t.cantCancel);
+    expect(within(noShow()).queryByRole("button")).toBeNull();
+    expect(
+      within(noShow()).getByRole("link", { name: messages.requestPage.bookAgain }),
+    ).toBeDefined();
   });
 });
 
@@ -160,7 +206,7 @@ describe("cancelling", () => {
     expect(document.activeElement).toBe(said);
     expect(refresh).toHaveBeenCalled();
     await past();
-    expect(codes()).toEqual(["K7M2PQ", "W2NH6C", "B8QJ3F", "M5DK7V"]);
+    expect(codes()).toEqual(["K7M2PQ", "W2NH6C", "H3PZ8G", "B8QJ3F", "M5DK7V"]);
     expect(cards()[0]?.dataset.state).toBe("cancelled");
   });
 

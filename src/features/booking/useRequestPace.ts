@@ -6,6 +6,8 @@ const whileWaiting = 10_000;
 /* Booked can still be cancelled, and a request that ran out can still be confirmed. */
 const onceAnswered = 60_000;
 const watchExpiredFor = 30 * 60_000;
+/* The tick closes a booking shortly after its end, or later when it is behind. */
+const watchEndedFor = 10 * 60_000;
 /* The longest a timer can wait. */
 const longest = 2 ** 31 - 1;
 
@@ -22,7 +24,7 @@ export function useRequestPace({ state, endsAt, asOf }: Watched): number | null 
     state === "expired"
       ? watchExpiredFor
       : state === "confirmed" && endsAt && asOf
-        ? Math.max(0, Date.parse(endsAt) - Date.parse(asOf))
+        ? Math.max(0, Date.parse(endsAt) + watchEndedFor - Date.parse(asOf))
         : null;
   const [done, setDone] = useState<string | null>(null);
   useEffect(() => {
