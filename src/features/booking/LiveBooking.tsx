@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 import type { MapSnapshot } from "@/features/map/snapshot";
 import { useStationFeed } from "@/features/map/useStationFeed";
 import { getPathname, useRouter } from "@/i18n/navigation";
-import { closeDetails, createBooking, findRequest } from "./actions";
+import { closeDetails, createBooking } from "./actions";
 import { BookView } from "./BookView";
+import { findByFetch, reachSite } from "./connection";
 import { useOwnHold } from "./useOwnHold";
 
 /** The booking screen, kept true by the station feed. */
@@ -21,7 +22,8 @@ export function LiveBooking({ initial, heading }: { initial: MapSnapshot; headin
       {...own}
       heading={heading}
       book={createBooking}
-      find={findRequest}
+      find={findByFetch}
+      reach={reachSite}
       onNeedsDetails={(query, byLoad) => {
         const href = `/book/signup?${query}`;
         if (byLoad) window.location.assign(getPathname({ href, locale }));

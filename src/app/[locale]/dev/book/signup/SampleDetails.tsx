@@ -28,6 +28,7 @@ export function SampleDetails({ options, query, ...props }: SampleDetailsProps) 
         ? { ok: false, reason: hold, stations: [], ...(hold === "request_waiting" && waiting) }
         : { ok: true, expiresAt: "2026-11-19T20:00:00Z" },
     close: async () => {},
+    ...(options.reach === "0" && { reach: async () => false }),
     // An earlier request of this tab, sent signed in.
     find: async () => found,
     book: async () => {

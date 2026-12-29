@@ -1,22 +1,25 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { askStaff, settle, settledAfter, signatureOf } from "./askStaff";
 import type { CreateBookingInput, FindRequestResult } from "./createBookingTypes";
 import type { DetailsResult } from "./detailsTypes";
 import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } from "./unanswered";
+import { useSettling } from "./useSettling";
 
 export type { BookingChoice };
 type Failed = Extract<DetailsResult, { ok: false }>;
-/** `checking`: nothing was sent, because an earlier request may have arrived. */
 export type Refused =
   | Failed
+  /** `checking`: nothing was sent, because an earlier request may have arrived. */
   /** `signIn`: the earlier request was sent signed in, and only signing in finds it. */
-  | { ok: false; reason: "checking"; stations: Failed["stations"]; signIn?: true };
+  | { ok: false; reason: "checking"; stations: Failed["stations"]; signIn?: true }
+  /** Found by looking, with nothing pressed: there is none. */
+  | { ok: false; reason: "not_arrived"; stations: Failed["stations"] }
+  /** It arrived, but something else is being chosen now: it can be opened. */
+  | { ok: false; reason: "arrived_earlier"; stations: Failed["stations"]; waitingId: string };
 export type Book = (input: CreateBookingInput) => Promise<DetailsResult>;
 export type Find = (idempotencyKey: string) => Promise<FindRequestResult>;
-
-/** A call that far back is no longer on its way in, so "there is none" can be believed. */
-const settledAfter = 10_000;
 
 /** The refusals that are about particular stations: those then show as taken. */
 const aboutStations: Refused["reason"][] = [
@@ -25,8 +28,13 @@ const aboutStations: Refused["reason"][] = [
   "station_unavailable",
 ];
 
-const signatureOf = ({ stationIds, startsAt, endsAt, controllers }: BookingChoice) =>
-  [[...stationIds].sort().join(), startsAt, endsAt, controllers].join("|");
+/** The sentences about a request that may be there, or was; they outlast the sheet. */
+export const aboutArrival: Refused["reason"][] = [
+  "unavailable",
+  "checking",
+  "not_arrived",
+  "arrived_earlier",
+];
 
 interface Options {
   /** What a press would ask for now; null while there is nothing to ask for. */
@@ -39,6 +47,8 @@ interface Options {
   onNeedsDetails?: () => void;
   /** The keys of earlier presses, when they have to survive leaving the page. */
   keys?: KeyStore;
+  /** Nothing is being chosen, so a request found to have arrived may be opened at once. */
+  isIdle?: boolean;
 }
 
 /** One key for each choice. */
@@ -52,129 +62,146 @@ export interface KeyStore {
 /**
  * Sends the choice to staff. One choice has one key, so that a second press after a lost answer
  * finds the first request instead of making another, and an unanswered request is settled before
- * a different one is sent. A refusal lasts until the choice changes.
+ * a different one is sent. While one is unanswered it also looks by itself; nothing is ever sent
+ * without a press. A refusal lasts until the choice changes.
  */
 export function useBookingRequest(options: Options) {
-  const { choice, book, find, onSent, onNeedsDetails } = options;
+  const { choice, find, onSent } = options;
   const signature = choice ? signatureOf(choice) : "";
   const [isSending, setSending] = useState(false);
   const [answer, setAnswer] = useState<(Refused & { signature: string }) | null>(null);
   if (answer && answer.signature !== signature) setAnswer(null);
+  /* A request that arrived while something else was being chosen. */
+  const [found, setFound] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
   const memory = useRef(new Map<string, string>());
   /* Also in memory, for a browser that keeps nothing. */
   const unanswered = useRef<Unanswered>(null);
   const busy = useRef(false);
+  const presses = useRef(0);
+  /* Keys whose request is on its way to its page, or was dropped. */
+  const closed = useRef(new Set<string>());
+  /* What the page shows now, for answers that come by themselves. */
+  const latest = useRef({ signature, isIdle: false, onSent });
+  useLayoutEffect(() => {
+    latest.current = { signature, isIdle: options.isIdle ?? false, onSent };
+  });
 
+  const keys = (): KeyStore => options.keys ?? memory.current;
+  const held = () => unanswered.current ?? readUnanswered();
   function keep(request: Unanswered | null) {
     unanswered.current = request;
     keepUnanswered(request);
   }
 
-  /** What became of an earlier request with this key. */
-  async function settle(key: string): Promise<FindRequestResult> {
-    try {
-      return await find(key);
-    } catch {
-      return { status: "unavailable" };
+  /** Leaves for the request's page. Its key stays stored until the page is really opened. */
+  function open(key: string, id: string, isEarlier: boolean) {
+    if (closed.current.has(key)) return;
+    closed.current.add(key);
+    unanswered.current = null;
+    keys().clear();
+    setAnswer(null);
+    setFound(null);
+    latest.current.onSent(id, isEarlier);
+  }
+
+  /** An answer nobody pressed for: opened, unless something else is being chosen. */
+  function arrived(key: string, id: string, asked: string) {
+    if (closed.current.has(key)) return;
+    const { signature: now, isIdle } = latest.current;
+    if (now === asked || isIdle) return open(key, id, false);
+    setAnswer(null);
+    setFound(id);
+  }
+
+  async function check(): Promise<boolean> {
+    const request = held();
+    if (!request || closed.current.has(request.key)) return false;
+    if (busy.current) return true;
+    const asked = signatureOf(request.choice);
+    const said = (next: Refused) => ({ ...next, signature: latest.current.signature });
+    const unsure: Refused = { ok: false, reason: "unavailable", stations: [] };
+    if (asked === latest.current.signature) setAnswer((now) => now ?? said(unsure));
+    if (!navigator.onLine || document.visibilityState !== "visible") return false;
+    const press = presses.current;
+    const result = await settle(find, request.key);
+    // A press since then has its own answer coming.
+    if (press !== presses.current || busy.current || held()?.key !== request.key) return true;
+    if (result.status === "found") {
+      arrived(request.key, result.id, asked);
+      return false;
     }
-  }
-
-  /** Nothing was sent: the answer while an earlier request may be there. */
-  function stillChecking(earlier: FindRequestResult): Refused {
-    const signIn = earlier.status === "unavailable" ? earlier.signIn : undefined;
-    return { ok: false, reason: "checking", stations: [], ...(signIn && { signIn }) };
-  }
-
-  function goToEarlier(id: string, keys: KeyStore): null {
-    keep(null);
-    keys.clear();
-    onSent(id, true);
-    return null;
-  }
-
-  async function ask(wanted: BookingChoice): Promise<Refused | null> {
-    const keys: KeyStore = options.keys ?? memory.current;
-    const held = unanswered.current ?? readUnanswered();
-    const isRetry = held !== null && signatureOf(held.choice) === signature;
-    if (held && !isRetry) {
-      const earlier = await settle(held.key);
-      // The first call can still be on its way in, before the server knows of its key.
-      const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
-      if (earlier.status === "unavailable" || isTooSoon) return stillChecking(earlier);
-      if (earlier.status === "found") return goToEarlier(earlier.id, keys);
+    if (result.status === "none" && Date.now() - request.at >= settledAfter) {
       keep(null);
+      setAnswer(said({ ok: false, reason: "not_arrived", stations: [] }));
+      return false;
     }
-    const key = (isRetry ? held.key : keys.get(signature)) ?? crypto.randomUUID();
-    keys.set(signature, key);
-    keep({ key, at: Date.now(), choice: wanted });
-    let result: DetailsResult;
-    try {
-      result = await book({ ...wanted, idempotencyKey: key });
-    } catch {
-      // The connection was lost, maybe after the request had arrived.
-      result = { ok: false, reason: "unavailable", stations: [] };
+    if (result.status === "unavailable" && result.signIn && asked === latest.current.signature) {
+      setAnswer(said({ ok: false, reason: "checking", stations: [], signIn: true }));
     }
-    if (result.ok) {
-      keep(null);
-      keys.clear();
-      onSent(result.id, false);
-      return null;
-    }
-    /* The key has a request that is not this one: maybe this customer's own, sent before a
-       session ended. It is dropped only when there is none to be found. */
-    if (result.reason === "key_reused") {
-      const earlier = await settle(key);
-      if (earlier.status === "found") return goToEarlier(earlier.id, keys);
-      if (earlier.status === "unavailable") return stillChecking(earlier);
-      keys.delete(signature);
-    }
-    // Another account is signed in now: the key is not for it.
-    if (result.reason === "account_changed") keys.delete(signature);
-    // Signed out, or with a field to fix, a second try says nothing about the first one.
-    const saysNothing = ["sign_in_needed", "invalid_details", "cookies_needed"].includes(
-      result.reason,
-    );
-    const stillOpen = result.reason === "unavailable" || (isRetry && saysNothing);
-    if (!stillOpen) keep(null);
-    const needsDetails = result.reason === "sign_in_needed" || result.reason === "details_needed";
-    if (needsDetails && onNeedsDetails) {
-      onNeedsDetails();
-      return null;
-    }
-    return result;
+    return true;
   }
+  useSettling(round, check);
 
   async function send() {
     if (!choice || busy.current) return;
     busy.current = true;
+    presses.current += 1;
     setSending(true);
     setAnswer(null);
-    const refusal = await ask(choice);
+    setFound(null);
+    const outcome = await askStaff(choice, {
+      book: options.book,
+      find,
+      keys: keys(),
+      held,
+      keep,
+      onNeedsDetails: options.onNeedsDetails,
+      onLate: (key, id) => arrived(key, id, signatureOf(choice)),
+    });
     busy.current = false;
     setSending(false);
-    if (refusal) setAnswer({ ...refusal, signature });
+    if ("id" in outcome) return open(outcome.key, outcome.id, outcome.isEarlier);
+    const { refused } = outcome;
+    if (!refused) return;
+    // The first answer may have come in late, while a second press was on its way.
+    if (closed.current.has(held()?.key ?? "")) return;
+    setAnswer({ ...refused, signature });
+    if (refused.reason === "unavailable" || refused.reason === "checking") setRound((n) => n + 1);
   }
 
   /** Lets go of everything about earlier presses: they were somebody else's. */
   function drop() {
+    const request = held();
+    if (request) closed.current.add(request.key);
+    presses.current += 1;
     keep(null);
-    (options.keys ?? memory.current).clear();
+    keys().clear();
     setAnswer(null);
+    setFound(null);
   }
 
-  const refused = answer?.signature === signature ? answer : null;
+  const mine = answer?.signature === signature ? answer : null;
+  const offered: Refused | null = found
+    ? { ok: false, reason: "arrived_earlier", stations: [], waitingId: found }
+    : null;
   /* A request may be there, holding these very stations: they must not count against it. */
-  const isUnsure = refused?.reason === "unavailable" || refused?.reason === "checking";
+  const isUnsure = mine?.reason === "unavailable" || mine?.reason === "checking";
   return {
     send,
     drop,
     isSending,
-    refused,
+    refused: mine ?? offered,
     isUnsure,
     /** The selection stays as it is, whatever the map now says about it. */
-    isHeld: isSending || refused !== null,
-    refusedStations: refused && aboutStations.includes(refused.reason) ? refused.stations : [],
-    /** Forgets a refusal when the sheet closes. That nobody answered stays said. */
-    forget: () => setAnswer((now) => (now?.reason === "unavailable" ? now : null)),
+    isHeld: isSending || (mine !== null && mine.reason !== "not_arrived"),
+    /** The stored request is for this very choice. For an effect, never for what is drawn. */
+    isAwaited: () => {
+      const request = held();
+      return request !== null && signatureOf(request.choice) === signature;
+    },
+    refusedStations: mine && aboutStations.includes(mine.reason) ? mine.stations : [],
+    /** Forgets a refusal when the sheet closes. What is known about an arrival stays said. */
+    forget: () => setAnswer((now) => (now && aboutArrival.includes(now.reason) ? now : null)),
   };
 }

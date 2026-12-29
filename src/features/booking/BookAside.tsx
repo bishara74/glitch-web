@@ -46,13 +46,16 @@ interface BookAsideProps {
   /** The request is on its way to staff. */
   isSending?: boolean;
   isOffline?: boolean;
+  /** The request has arrived, and its page waits for a connection. */
+  isHeldUp?: boolean;
 }
 
 /** "Your booking", beside the map of a wide screen (docs/design/Desktop.dc.html). */
 export function BookAside(props: BookAsideProps) {
   const { snapshot, now, filter, picks, window, notice, taken = [], isSending = false } = props;
-  const blocked =
-    picks.length === 0
+  const blocked = props.isHeldUp
+    ? "waitingForInternet"
+    : picks.length === 0
       ? "pickFirst"
       : props.isOffline
         ? "needInternet"

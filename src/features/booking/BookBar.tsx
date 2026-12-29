@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button } from "@/ui/Button";
 import { Legend } from "./Legend";
 
@@ -17,6 +17,8 @@ export interface BookBarProps {
   continueRef?: Ref<HTMLButtonElement>;
   /** Something that just happened, read out when it appears. */
   notice: string | null;
+  /** What can be done about it. */
+  offer?: ReactNode;
 }
 
 /** The key, what is picked and what it costs, and the screen's main button. */
@@ -58,7 +60,14 @@ export function BookBar(props: BookBarProps) {
           )}
         </div>
         {/* No gap of its own while it is empty, or the bar would grow by it. */}
-        <div role="status">{notice && <p className="type-note-strong pt-2">{notice}</p>}</div>
+        <div role="status">
+          {notice && (
+            <div className="grid justify-items-start gap-1 pt-2">
+              <p className="type-note-strong">{notice}</p>
+              {props.offer}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

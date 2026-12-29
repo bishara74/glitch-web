@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -198,7 +198,7 @@ describe("what Book is told", () => {
     open(answers("unavailable"), { find: async () => signedOut });
     await press();
     expect(said()).toContain(t.refused.checking_signed_in);
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Sign in" }));
     expect(asked).toHaveBeenCalledTimes(1);
     document.removeEventListener(openSignInEvent, asked);
   });
@@ -221,7 +221,8 @@ describe("what Book is told", () => {
   it("gives every refusal a different sentence, in both languages", async () => {
     const ar = (await import("../../../messages/ar.json")).default.details.refused;
     for (const words of [t.refused, ar]) {
-      const said = [...refusals, "checking", "checking_signed_in"];
+      const own = ["checking", "checking_signed_in", "not_arrived", "arrived_earlier"];
+      const said = [...refusals, ...own];
       expect(Object.keys(words).sort()).toEqual(said.sort());
     }
   });

@@ -13,6 +13,8 @@ export const sampleDetailsOptions = z.object({
     .enum([...refusalReasons, "cookies_needed"])
     .optional()
     .catch(undefined),
+  /** 0: the request's page can't be reached, as when the connection went after the answer. */
+  reach: z.literal("0").optional().catch(undefined),
   /** What Confirm gets back; `slow` never answers. */
   answer: z
     .enum([

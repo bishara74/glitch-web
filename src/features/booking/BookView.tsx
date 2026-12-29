@@ -21,7 +21,8 @@ import { readControllers } from "./detailsAddress";
 import { RefusalOffer } from "./RefusalOffer";
 import { Legend } from "./Legend";
 import { useLeaveForRequest } from "./useLeaveForRequest";
-import { type Book, type Find, useBookingRequest } from "./useBookingRequest";
+import { keepUnanswered } from "./unanswered";
+import { aboutArrival, type Book, type Find, useBookingRequest } from "./useBookingRequest";
 import { useBookingSheet } from "./useBookingSheet";
 import { useRefusalLine } from "./useRefusalLine";
 import { useSummary } from "./useSummary";
@@ -36,6 +37,8 @@ export interface BookViewProps extends FeedState {
   book: Book;
   /** Looks up a request that got no answer. */
   find: Find;
+  /** Whether the server can be reached, asked before the request's page is opened. */
+  reach?: () => Promise<boolean>;
   /** Staff have the request: go to the page that says how it stands. */
   onSent: (id: string, isEarlier: boolean, byLoad: boolean) => void;
   /** A name, a phone or a sign-in is needed: go to the details screen with this query. */
@@ -56,6 +59,7 @@ type Next = { id: string; isEarlier: boolean } | { query: string };
 export function BookView(props: BookViewProps) {
   const { snapshot, now, isStale, staleMinutes, isOffline, heading } = props;
   const t = useTranslations("book");
+  const tDetails = useTranslations("details");
   const locale = useLocale();
   const query = useSearchParams();
   const map = useMapView({ maxStations: snapshot.rules.maxStations });
@@ -71,10 +75,13 @@ export function BookView(props: BookViewProps) {
   const device = first === undefined ? map.device : deviceOf(first);
   const shown = device === "race" ? race : main;
   const leaving = useLeaveForRequest<Next>({
-    go: (next, byLoad) =>
-      "query" in next
-        ? props.onNeedsDetails(next.query, byLoad)
-        : props.onSent(next.id, next.isEarlier, byLoad),
+    go: (next, byLoad) => {
+      if ("query" in next) return props.onNeedsDetails(next.query, byLoad);
+      // Only now: until the page is asked for, a reload can still find the request.
+      keepUnanswered(null);
+      props.onSent(next.id, next.isEarlier, byLoad);
+    },
+    reach: props.reach,
     reset: sheet.close,
   });
   const { open: openSheet } = sheet;
@@ -95,6 +102,7 @@ export function BookView(props: BookViewProps) {
         : null,
     book: props.book,
     find: props.find,
+    isIdle: map.picked.length === 0 && !map.device && !map.tier && !sheet.isOpen,
     onSent: (id, isEarlier) => {
       // Booked over now: coming back to them, the map would say somebody else took them.
       map.forget();
@@ -112,6 +120,7 @@ export function BookView(props: BookViewProps) {
     states,
     map.drop,
     sheet.isOpen || request.isHeld || leaving.isLeaving || Boolean(props.isSettling),
+    request.isAwaited,
   );
   const summary = useSummary({ snapshot, now, filter: map, picks, states, ...shown });
 
@@ -125,13 +134,18 @@ export function BookView(props: BookViewProps) {
   /* On its way, or arrived and the request's page not yet shown. */
   const isSending = request.isSending || leaving.isLeaving;
   const isHeld = request.isHeld || leaving.isLeaving;
-  const line = useRefusalLine(request.refused);
-  const offer = line && (
+  const { waitingFor } = leaving;
+  /* The connection went between the answer and the next page. */
+  const heldUp = waitingFor && tDetails("query" in waitingFor ? "needInternet" : "arrivedOffline");
+  const refusal = useRefusalLine(request.refused);
+  const line = heldUp ?? refusal;
+  const offer = !heldUp && refusal && (
     <RefusalOffer
       refused={request.refused}
       onOpen={(id) => leaving.leave({ id, isEarlier: false })}
     />
   );
+  const isAboutArrival = request.refused && aboutArrival.includes(request.refused.reason);
   const gone =
     taken && t("taken", { stations: taken.map(leftToRight).join(locale === "ar" ? "، " : ", ") });
   const send = () => {
@@ -140,6 +154,12 @@ export function BookView(props: BookViewProps) {
       const { start, end } = shown.window;
       const minutes = (end.getTime() - start.getTime()) / 60_000;
       pickTime(clockTime(start, snapshot.schedule), minutes);
+      // And the controllers, so that the same choice is still the same after a reload.
+      if (device === "ps5") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("c", String(controllers));
+        window.history.replaceState(null, "", url);
+      }
     }
     void request.send();
   };
@@ -163,6 +183,10 @@ export function BookView(props: BookViewProps) {
       <div className="-mx-(--margin)">
         <OfflineBar offline={isOffline}>{t("offline")}</OfflineBar>
       </div>
+      {/* Outside what is held still, so that it is still heard. */}
+      <p role="status" className="sr-only">
+        {heldUp}
+      </p>
       <div
         inert={leaving.isLeaving}
         className="contents lg:flex lg:flex-wrap lg:items-start lg:gap-8 lg:pb-12"
@@ -218,7 +242,8 @@ export function BookView(props: BookViewProps) {
           notice={line ?? gone}
           offer={offer}
           taken={isHeld ? lost : []}
-          isSending={isSending}
+          isSending={isSending && !heldUp}
+          isHeldUp={Boolean(heldUp)}
           isOffline={isOffline}
           controllers={controllers}
           onControllers={setControllers}
@@ -235,7 +260,9 @@ export function BookView(props: BookViewProps) {
           bookingEnabled={snapshot.rules.bookingEnabled}
           onContinue={sheet.open}
           continueRef={sheet.continueRef}
-          notice={gone}
+          // Under an open sheet it would be said twice.
+          notice={line && !sheet.isOpen && (heldUp || isAboutArrival) ? line : gone}
+          offer={!sheet.isOpen && offer}
         />
       </div>
       {sheet.isUsed && (
@@ -259,7 +286,8 @@ export function BookView(props: BookViewProps) {
           controllers={controllers}
           onControllers={setControllers}
           onBook={send}
-          status={isSending ? "submitting" : "idle"}
+          status={isSending && !heldUp ? "submitting" : "idle"}
+          isHeldUp={Boolean(heldUp)}
           isFrozen={leaving.isLeaving}
           isUnsure={request.isUnsure}
           message={line}

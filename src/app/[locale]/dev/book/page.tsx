@@ -15,7 +15,8 @@ type Address = Record<string, string | string[] | undefined>;
  * The booking page with the sample data of the approved pictures and no database, as in
  * /ar/dev/book?d=pc&t=vip&s=20,21,22. ?off=1, ?stale=3 and ?booked=01,02 show other states, and
  * ?desk=1 the desktop pictures' times. Book sends nothing: ?answer=station_taken&named=pc-21 and the
- * like say what it gets back.
+ * like say what it gets back. For a connection that drops: ?answer=lost or hang with &find=found or
+ * none, ?answer=sent&reach=0, and ?answer=wire, which really goes over the network.
  */
 export default function BookSamplePage({ searchParams }: { searchParams: Promise<Address> }) {
   closedOnLiveSite();
@@ -30,6 +31,8 @@ async function Sample(props: { heading: ReactNode; searchParams: Promise<Address
     <SampleBooking
       answer={options.answer}
       named={options.named}
+      finds={options.find}
+      isCutOff={options.reach === "0"}
       snapshot={sampleSnapshot(options)}
       now={sampleTime(options.desk)}
       isStale={options.stale > 0}
