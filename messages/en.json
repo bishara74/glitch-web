@@ -278,7 +278,8 @@
     "captchaFailed": "The security check didn’t finish. Try again or reload the page.",
     "phoneAlreadyVerified": "This number is already verified on another account. Try signing in with Google or an email code.",
     "emailCodeSent": "Check your inbox for a 6-digit code for",
-    "phoneCodeSent": "Check WhatsApp for a 6-digit code for"
+    "phoneCodeSent": "Check WhatsApp for a 6-digit code for",
+    "myBookings": "My bookings on this browser"
   },
   "confirmed": {
     "title": "You're booked.",
@@ -491,7 +492,9 @@
     "earlier": "Your earlier request did arrive, so the new one wasn't sent.",
     "loginReady": "Your PC login is ready: <name></name>",
     "loginPreparing": "We're setting up your PC login.",
-    "loginCounter": "For your PC login, tell the counter."
+    "loginCounter": "For your PC login, tell the counter.",
+    "myBookings": "My bookings",
+    "cancelUntil": "You can cancel {count, plural, =0 {until it starts} one {up to a minute before it starts} other {up to {digits} minutes before it starts}}."
   },
   "staffMessage": {
     "one": {
@@ -510,5 +513,58 @@
       "phone_unreachable": "We couldn't reach you on the phone.",
       "other": "We couldn't take the booking this time."
     }
+  },
+  "myBookings": {
+    "title": "My bookings",
+    "filter": "Which bookings",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "emptyUpcoming": "You have no upcoming bookings.",
+    "emptyPast": "You have no past bookings.",
+    "book": "Book a station",
+    "tags": {
+      "waiting": "Waiting for staff",
+      "refused": "Not confirmed",
+      "expired": "Not answered",
+      "cancelled": "Cancelled",
+      "failed": "Didn't go through"
+    },
+    "cancel": "Cancel booking",
+    "withdraw": "Withdraw request",
+    "cancelling": "Cancelling…",
+    "withdrawing": "Withdrawing…",
+    "tooLate": "You can't cancel online in the last {count, plural, one {{digits} minute} other {{digits} minutes}}. Talk to us at the counter.",
+    "cantCancel": "You can't cancel this online. Talk to us at the counter.",
+    "needInternet": "Cancelling needs internet",
+    "askCancel": "Cancel your {day} {time} booking?",
+    "askWithdraw": "Withdraw your {day} {time} request?",
+    "askLead": "The stations become free for others.",
+    "keep": "Keep it",
+    "cancelled": "Your {day} {time} booking is cancelled. The stations are free again.",
+    "withdrawn": "Your {day} {time} request is withdrawn. The stations are free again.",
+    "problems": {
+      "too_late": "It's too late to cancel online, and nothing was cancelled. Talk to us at the counter.",
+      "not_cancellable": "This one can't be cancelled online. Talk to us at the counter.",
+      "not_found": "We couldn't find this booking, and nothing was cancelled.",
+      "too_many_requests": "Too many tries, and nothing was cancelled. Wait a little and try again.",
+      "unknown": "We don't know whether it was cancelled. Try again, it's safe."
+    },
+    "offline": "You're offline. What you see may be out of date, and you can't cancel right now.",
+    "guestHint": "Only bookings made in this browser show here. Sign in to see your account's.",
+    "signIn": "Sign in",
+    "signedOutTitle": "Sign in to see your bookings.",
+    "unavailableTitle": "We couldn't get your bookings.",
+    "unavailableLead": "Your bookings aren't affected. Try again in a moment.",
+    "loading": "Getting your bookings",
+    "remove": "Remove from this browser",
+    "removing": "Removing…",
+    "askRemove": "Remove your bookings from this browser?",
+    "removeLead": "Your bookings stay as they are. But after this you can't see or cancel them online from here, only at the counter.",
+    "removeWaiting": "You also won't see the staff's answer to your request here.",
+    "removeKeep": "Keep them",
+    "removeConfirm": "Remove them",
+    "removeNeedsInternet": "Removing needs internet",
+    "removeFailed": "We couldn't confirm they were removed. Try again.",
+    "removed": "Your bookings are removed from this browser. The bookings themselves stay."
   }
 }

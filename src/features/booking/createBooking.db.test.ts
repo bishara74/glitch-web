@@ -635,6 +635,7 @@ describe("how it stands", () => {
       controllers: 2,
       login: null,
       expiresAt: expect.any(String),
+      cancel: { state: "open", until: null },
       asOf: expect.any(String),
     });
     const left = Date.parse(answer.expiresAt ?? "") - Date.parse(answer.asOf);

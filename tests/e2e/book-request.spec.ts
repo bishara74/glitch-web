@@ -45,6 +45,9 @@ for (const [locale, messages] of [
           messages.requestPage[title],
         );
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+        const mine = page.getByRole("link", { name: messages.requestPage.myBookings });
+        const leadsThere = ["confirmedTitle", "waitingTitle"].includes(title);
+        await expect(mine).toHaveCount(leadsThere ? 1 : 0);
         expect(await lostText(page, "main")).toEqual([]);
         await doubleText(page);
         expect(await lostText(page, "main")).toEqual([]);

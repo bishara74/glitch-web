@@ -36,6 +36,11 @@ export function formatDayMonth(day: Day, locale: Locale): string {
   return inWords(day, locale, { day: "numeric", month: "long" });
 }
 
+/** الخميس · Thursday */
+export function formatWeekday(day: Day, locale: Locale): string {
+  return inWords(day, locale, { weekday: "long" });
+}
+
 /** الخميس 19 تشرين الثاني · Thursday 19 November */
 export function formatDate(day: Day, locale: Locale): string {
   // Joined here, because Intl puts a comma after the Arabic weekday and the design has none.

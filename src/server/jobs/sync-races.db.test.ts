@@ -102,6 +102,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
   });
 
   async function book(stationIds: string[]) {
+    const browser = randomUUID();
     const answer = await bookStations({
       idempotencyKey: randomUUID(),
       stationIds,
@@ -109,7 +110,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
       endsAt,
       customerName: "Lina",
       customerPhone: newPhone(),
-      browser: randomUUID(),
+      browser,
       address: randomUUID(),
       locale: "ar",
       saveOnProfile: false,
@@ -117,7 +118,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
     });
     if (!answer.ok) throw new Error(`Not booked: ${answer.reason}`);
     await approve(answer.id);
-    return answer;
+    return { ...answer, browser };
   }
   async function approve(id: string) {
     const { rows } = await admin.query(
@@ -171,7 +172,8 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
       { station_ids: ["pc-05"], source: "ggleap" },
     ]);
 
-    await cancelBooking({ bookingId: booking.id, by: "customer" });
+    const { id: bookingId, browser } = booking;
+    expect(await cancelBooking({ bookingId, by: "customer", browser })).toMatchObject({ ok: true });
     await run("outbox");
     expect((await inGgleap()).map(({ uuid }) => uuid)).toEqual([BookingUuid]);
 
@@ -234,6 +236,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
             const sql = "select public.save_booking_sync(now(), $1::jsonb, $2::uuid[])";
             return server.query(sql, [answer(round + n), uuids]);
           }
+          const browser = randomUUID();
           const { rows } = await server.query<{ answer: { ok: boolean; id: string } }>(
             `select public.book_stations(gen_random_uuid(), $1::text[], $2::timestamptz,
                $3::timestamptz, 'Lina', $4, p_browser => $5, p_address => $6) as answer`,
@@ -242,7 +245,7 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
               startsAt.toISOString(),
               endsAt.toISOString(),
               newPhone(),
-              randomUUID(),
+              browser,
               randomUUID(),
             ],
           );
@@ -268,7 +271,10 @@ describe.skipIf(!onRealStack)("the sync over the Data API", { timeout: 60_000 },
                 task.claim,
                 JSON.stringify({ kind: "landed", uuid: randomUUID() }),
               ]),
-            other?.query("select public.cancel_booking($1, 'customer')", [made.id]),
+            other?.query("select public.cancel_booking($1, 'customer', p_browser => $2)", [
+              made.id,
+              browser,
+            ]),
           ]);
         }),
       );

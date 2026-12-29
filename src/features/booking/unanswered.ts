@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CreateBookingInput } from "./createBookingTypes";
+import { emptyIfForgotten, unansweredStorageName as name } from "./forgotten";
 
 export type BookingChoice = Omit<CreateBookingInput, "idempotencyKey">;
 
@@ -17,10 +18,9 @@ const schema = z.object({
 });
 export type Unanswered = z.output<typeof schema>;
 
-const name = "glitch.unanswered-booking";
-
 /* Storage can be switched off or full. The page then knows only what it has in memory. */
 export function readUnanswered(): Unanswered | null {
+  emptyIfForgotten();
   try {
     return schema.parse(JSON.parse(window.sessionStorage.getItem(name) ?? "null"));
   } catch {
@@ -29,6 +29,7 @@ export function readUnanswered(): Unanswered | null {
 }
 
 export function keepUnanswered(request: Unanswered | null): void {
+  emptyIfForgotten();
   try {
     if (request) window.sessionStorage.setItem(name, JSON.stringify(request));
     else window.sessionStorage.removeItem(name);

@@ -7,6 +7,7 @@ export type BrowserCopy = {
 
 export type SignInCopy = BrowserCopy & {
   welcome: string;
+  myBookings: string;
   close: string;
   whatsapp: string;
   google: string;

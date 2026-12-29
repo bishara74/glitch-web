@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as find } from "@/app/api/booking/find/route";
 import { requestsData } from "@/features/admin/requests";
+import { cancelMyBooking } from "@/features/account/bookingActions";
 import { customerRequest } from "@/server/booking/customer-request";
 import { detailsStart } from "@/server/booking/details";
 import { bookingCalls, cleanSlate, hour } from "@/server/booking/testing/calls";
@@ -150,6 +151,8 @@ describe("a guest", () => {
   });
 
   it("gets a secret that no script reads, and that the database only knows as a hash", async () => {
+    // A browser that sent none gets one.
+    here.jar.clear();
     await openDetails(choice());
     const cookie = here.jar.get(browserCookie);
     expect(cookie?.value).toMatch(/^[\w-]{43}$/);
@@ -168,6 +171,7 @@ describe("a guest", () => {
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://glitch.test");
     goTo(visitor());
+    here.jar.clear();
     await (await import("./actions")).openDetails(choice(seats(2)));
     expect(here.jar.get(`__Host-${browserCookie}`)?.options).toMatchObject({
       secure: true,
@@ -977,7 +981,7 @@ describe("the PC password", () => {
 
   it.each<[string, (id: string) => Promise<unknown>]>([
     ["refused", async (id) => decide(await staff(), id, "refuse")],
-    ["cancelled", (id) => db.as("server", "select public.cancel_booking($1, 'customer')", [id])],
+    ["cancelled", async (id) => expect(await cancelMyBooking(id)).toEqual({ ok: true })],
     [
       "expired",
       async (id) => {

@@ -36,6 +36,7 @@ export function SignInLauncher({
   const opener = useRef<HTMLButtonElement>(null);
   /* Where the focus goes back to: the button here, or whoever asked for the sheet. */
   const returnTo = useRef<HTMLElement>(null);
+  const [fromHeader, setFromHeader] = useState(false);
   const restoreAccountFocus = useRef(false);
   const accountLink = useRef<HTMLAnchorElement>(null);
   // The server-rendered button cannot open a dialog until React has attached its click handler.
@@ -48,6 +49,7 @@ export function SignInLauncher({
     if (signedIn) return;
     function asked(event: Event) {
       returnTo.current = (event as CustomEvent<HTMLElement>).detail;
+      setFromHeader(false);
       show(false);
     }
     document.addEventListener(openSignInEvent, asked);
@@ -92,7 +94,7 @@ export function SignInLauncher({
         {signedIn && completed ? copy.signedIn : ""}
       </span>
       {signedIn ? (
-        <Link ref={accountLink} href="/account" className={className}>
+        <Link ref={accountLink} href="/account/bookings" className={className}>
           <AccountIcon className="lg:hidden" />
           <span className="sr-only lg:not-sr-only">{account}</span>
         </Link>
@@ -107,6 +109,7 @@ export function SignInLauncher({
             aria-expanded={sheet?.open ?? false}
             onClick={() => {
               returnTo.current = null;
+              setFromHeader(true);
               show(false);
             }}
           >
@@ -118,6 +121,8 @@ export function SignInLauncher({
             <SignInSheet
               {...sheet}
               copy={copy}
+              // The way back for a guest. Not where someone asked for the sheet from a page.
+              offersBookings={fromHeader}
               onClose={close}
               returnTo={opener}
               onSuccess={complete}

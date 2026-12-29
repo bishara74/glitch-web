@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createFakeServer } from "../../tools/fake-ggleap/node-server";
+import { listenAsGgleap } from "./helpers/ggleap";
 import { queryStack, siteAddress } from "./helpers/sign-in";
 import { expectTickAnswer, type JobAnswer, type JobErrors } from "./helpers/tick-answer";
 import { testEnv } from "./test-env";
@@ -31,9 +32,14 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
   // The app looks for ggLeap here (test-env.ts), and the live job asks it for every PC and console.
   const ggleap = createFakeServer();
   test.beforeEach(async () => {
+    // The clock needs two and a half minutes, and another spec may have the fake's port first.
+    test.setTimeout(450_000);
     await removeSecrets();
-    const { hostname, port } = new URL(testEnv.GGLEAP_BASE_URL);
-    await new Promise<void>((resolve) => ggleap.listen(Number(port), hostname, resolve));
+    await listenAsGgleap(ggleap);
+    // A spec that had the port before may just have turned the clock, with ggLeap cut: its calls
+    // fill the minute's limit, and a job that has just run is not due. Start as on a new stack.
+    await queryStack("delete from private.gg_calls", []);
+    await queryStack("delete from public.gg_sync_state", []);
   });
   test.afterEach(async () => {
     // A skipped test still runs this, and would remove what the watching run has set up.
@@ -43,12 +49,10 @@ test.describe("the real clock", { tag: "@supabase" }, () => {
   });
 
   test("Postgres posts every 30 seconds and the app answers 200", async () => {
-    test.setTimeout(150_000);
     const [before] = await queryStack<{ id: number }>(
       "select coalesce(max(id), 0)::int as id from net._http_response",
       [],
     );
-    await queryStack("delete from public.gg_sync_state where job = 'clock'", []);
 
     // From inside the database's container, this computer has another name.
     const app = new URL(siteAddress());

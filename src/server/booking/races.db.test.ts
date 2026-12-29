@@ -425,7 +425,12 @@ describe.skipIf(!onRealStack)("many people at the same moment", { timeout: 60_00
       expect(await bookStations(request)).toEqual(booking);
       expect(await holdStations({ holdKey, ...choice, ...sender() })).toEqual(taken);
       const cancelled = { ...booking, status: "cancelled" };
-      expect(await cancelBooking({ bookingId: booking.id, by: "customer" })).toEqual(cancelled);
+      // Only from the browser that booked: without it, or from another, there is no such booking.
+      const asked = { bookingId: booking.id, by: "customer" } as const;
+      const unknown = { ok: false, reason: "not_found" };
+      expect(await cancelBooking(asked)).toMatchObject(unknown);
+      expect(await cancelBooking({ ...asked, browser: randomUUID() })).toMatchObject(unknown);
+      expect(await cancelBooking({ ...asked, browser: own.browser })).toEqual(cancelled);
       expect(await counted("station_occupancy")).toBe(0);
     });
 

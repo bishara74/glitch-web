@@ -8,6 +8,7 @@ import { cleanSlate } from "./testing/calls";
 // Real stack only: PGlite has one connection. These tests commit, and clean up.
 describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000 }, () => {
   const device = randomUUID();
+  const browser = randomUUID();
   const staff = [randomUUID(), randomUUID()];
   let admin: Driver;
   let gate: Driver;
@@ -74,6 +75,11 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
       [startsAt, endsAt],
     );
     const id = rows[0]?.id ?? "";
+    await admin.query(
+      `insert into private.booking_senders (booking_id, guest, browser, locale)
+       values ($1, true, $2, 'ar')`,
+      [id, browser],
+    );
     await admin.query(
       `insert into public.station_occupancy (station_id, during, kind, booking_id)
        values ('pc-01', tstzrange($1, $2), 'booking', $3)`,
@@ -286,8 +292,8 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
     ]);
     const desk = desks[0];
     const cancelled = desk?.connection.query(
-      "select public.cancel_booking($1, 'customer') as answer",
-      [id],
+      "select public.cancel_booking($1, 'customer', p_browser => $2) as answer",
+      [id, browser],
     );
     cancelled?.catch(() => {});
     try {
@@ -316,6 +322,60 @@ describe.skipIf(!onRealStack)("a request, at the same moment", { timeout: 60_000
       [id],
     );
     expect(rows).toEqual([{ status: "cancelled", seat: uuid }]);
+  });
+
+  it("a Yes and the customer's cancel: it is cancelled, and nothing goes to ggLeap", async () => {
+    const cancel = (id: string) => ({
+      sql: "select public.cancel_booking($1, 'customer', p_browser => $2) ->> 'status' as answer",
+      params: [id, browser],
+    });
+    for (let round = 0; round < 6; round++) {
+      await freshStart();
+      const id = await request();
+      const yes = decide(0, id, "confirm");
+      const answers = await together(round % 2 ? [cancel(id), yes] : [yes, cancel(id)]);
+      const [cancelled, answer] = round % 2 ? answers : [...answers].reverse();
+      expect(cancelled).toBe("cancelled");
+      expect(["approved", "already_decided"]).toContain(answer);
+      const { rows } = await admin.query(
+        `select b.status::text,
+           (select count(*)::int from public.station_occupancy o where o.booking_id = b.id) as seats,
+           (select count(*)::int from public.ggleap_outbox o where o.booking_id = b.id
+              and o.status in ('queued', 'sending')) as to_send
+         from public.bookings b where b.id = $1`,
+        [id],
+      );
+      expect(rows).toEqual([{ status: "cancelled", seats: 0, to_send: 0 }]);
+    }
+  });
+
+  it("a cancel and the outbox taking the booking: never sent, or deleted after it", async () => {
+    for (let round = 0; round < 6; round++) {
+      await freshStart();
+      const id = await request();
+      const yes = decide(0, id, "confirm");
+      await admin.query(yes.sql, yes.params);
+      const [cancelled, claimed] = await Promise.all([
+        desks[0]?.connection.query<{ answer: string }>(
+          "select public.cancel_booking($1, 'customer', p_browser => $2) ->> 'status' as answer",
+          [id, browser],
+        ),
+        desks[1]?.connection.query<{ tasks: unknown[] }>(
+          "select public.claim_outbox(1, $1::uuid) as tasks",
+          [id],
+        ),
+      ]);
+      expect(cancelled?.rows).toEqual([{ answer: "cancelled" }]);
+      const wasTaken = claimed?.rows[0]?.tasks.length === 1;
+      const { rows } = await admin.query<{ line: string }>(
+        `select op || ' ' || status as line from public.ggleap_outbox where booking_id = $1
+         order by op`,
+        [id],
+      );
+      expect(rows.map(({ line }) => line)).toEqual(
+        wasTaken ? ["create_booking sending", "delete_booking queued"] : ["create_booking done"],
+      );
+    }
   });
 
   it("a role that is taken away while the decision waits counts", async () => {

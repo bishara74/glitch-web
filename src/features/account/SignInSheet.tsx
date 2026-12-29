@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Button } from "@/ui/Button";
+import { Button, ButtonLink } from "@/ui/Button";
 import { Sheet } from "@/ui/Sheet";
 import { BrowserSteps } from "./BrowserSteps";
 import { SignInForm } from "./SignInForm";
@@ -21,6 +21,7 @@ export function SignInSheet({
   onSuccess,
   copy,
   start = "methods",
+  offersBookings = false,
 }: {
   open: boolean;
   failed: boolean;
@@ -33,6 +34,8 @@ export function SignInSheet({
   copy: SignInCopy;
   /** Where the sheet opens: the choice of ways, or one of them. */
   start?: View;
+  /** A link to the bookings made in this browser without an account. */
+  offersBookings?: boolean;
 }) {
   const [view, setView] = useState<View>(start);
   const google = useGoogleSignIn(() => setView("browser"));
@@ -108,6 +111,16 @@ export function SignInSheet({
             <p role="alert" className="type-error text-ink">
               {copy.failed}
             </p>
+          )}
+          {offersBookings && (
+            <ButtonLink
+              kind="quiet"
+              href="/account/bookings"
+              className="justify-self-center"
+              onClick={onClose}
+            >
+              {copy.myBookings}
+            </ButtonLink>
           )}
         </div>
       ) : currentView === "browser" ? (
