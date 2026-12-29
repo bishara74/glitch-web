@@ -1065,7 +1065,13 @@ export type Database = {
         }[];
       };
       cancel_booking: {
-        Args: { p_actor?: string; p_booking_id: string; p_by: string; p_reason?: string };
+        Args: {
+          p_actor?: string;
+          p_booking_id: string;
+          p_browser?: string;
+          p_by: string;
+          p_reason?: string;
+        };
         Returns: Json;
       };
       claim_login: { Args: { p_at?: string }; Returns: Json };
@@ -1151,6 +1157,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      own_bookings: { Args: { p_browser: string; p_profile_id: string }; Returns: Json };
       release_hold: { Args: { p_hold_key: string }; Returns: undefined };
       request_look: {
         Args: { p_at?: string; p_booking_id: string };

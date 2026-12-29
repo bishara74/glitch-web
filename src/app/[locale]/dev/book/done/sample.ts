@@ -43,6 +43,7 @@ const asked: CustomerRequest = {
   controllers: null,
   login: null,
   expiresAt: "2026-11-19T14:05:00.000Z",
+  cancel: { state: "open", until: null },
   asOf: "2026-11-19T13:35:00.000Z",
 };
 

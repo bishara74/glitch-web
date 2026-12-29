@@ -39,6 +39,12 @@ export type CustomerRequest = {
    * said yes, also while it is still `waiting` for ggLeap, and when it is no longer open.
    */
   expiresAt: string | null;
+  /**
+   * Whether the customer can cancel it now. `closed`: it is over, refused, cancelled, they have
+   * arrived, and so on. `until` is the last moment, once staff said yes. Null for a waiting request,
+   * which can be withdrawn at any time, and when it is `closed`.
+   */
+  cancel: { state: "open" | "too_late" | "closed"; until: string | null };
   /** When this was read. */
   asOf: string;
 };
@@ -78,27 +84,29 @@ const zoneRows = z.array(
   z.object({ id: z.string(), name_ar: z.string(), name_en: z.string(), floor: z.int() }),
 );
 
-async function read(
-  id: string,
-  viewer: Viewer,
-  signal: AbortSignal,
-): Promise<CustomerRequest | null> {
-  // Before the reading, so that nothing here is older than it says.
-  const asOf = new Date().toISOString();
+/** The names of all seats, once for each reading, however many bookings it is for. */
+export async function readPlaces(signal: AbortSignal) {
   const client = await userClient(signal);
-  const [booking, stationsFound, zonesFound] = await Promise.all([
-    readOwnBooking(viewer, { id }, signal),
+  const [stationsFound, zonesFound] = await Promise.all([
     client.from("stations").select("id, label, zone_id").throwOnError(),
     client.from("zones").select("id, name_ar, name_en, floor").throwOnError(),
   ]);
-  if (!booking) return null;
-  const zoneById = new Map(zoneRows.parse(zonesFound.data).map((zone) => [zone.id, zone]));
-  const stations = stationRows
-    .parse(stationsFound.data)
+  return {
+    stations: stationRows.parse(stationsFound.data),
+    zoneById: new Map(zoneRows.parse(zonesFound.data).map((zone) => [zone.id, zone])),
+  };
+}
+
+export function toCustomerRequest(
+  booking: OwnBooking,
+  places: Awaited<ReturnType<typeof readPlaces>>,
+  asOf: string,
+): CustomerRequest {
+  const stations = places.stations
     .filter((station) => booking.station_ids.includes(station.id))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const zones = [...new Set(stations.map(({ zone_id }) => zone_id))].flatMap(
-    (zoneId) => zoneById.get(zoneId) ?? [],
+    (zoneId) => places.zoneById.get(zoneId) ?? [],
   );
   const [first] = zones;
   if (!first) throw new Error("The booking has no station");
@@ -119,8 +127,23 @@ async function read(
     controllers: booking.controllers,
     login: loginFor(booking.login),
     expiresAt: booking.status === "requested" ? booking.request_expires_at : null,
+    cancel: booking.cancel,
     asOf,
   };
+}
+
+async function read(
+  id: string,
+  viewer: Viewer,
+  signal: AbortSignal,
+): Promise<CustomerRequest | null> {
+  // Before the reading, so that nothing here is older than it says.
+  const asOf = new Date().toISOString();
+  const [booking, places] = await Promise.all([
+    readOwnBooking(viewer, { id }, signal),
+    readPlaces(signal),
+  ]);
+  return booking && toCustomerRequest(booking, places, asOf);
 }
 
 /** No booking has it. An unknown code reads with it, so that it takes what somebody else's takes. */
