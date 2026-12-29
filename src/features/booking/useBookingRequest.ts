@@ -1,10 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { askStaff, settle, settledAfter, signatureOf } from "./askStaff";
+import { askStaff, isOnTheWay, settle, settledAfter, signatureOf } from "./askStaff";
 import type { CreateBookingInput, FindRequestResult } from "./createBookingTypes";
 import type { DetailsResult } from "./detailsTypes";
 import { type BookingChoice, keepUnanswered, readUnanswered, type Unanswered } from "./unanswered";
+import { useIsGone } from "./useIsGone";
 import { useSettling } from "./useSettling";
 
 export type { BookingChoice };
@@ -81,6 +82,8 @@ export function useBookingRequest(options: Options) {
   const presses = useRef(0);
   /* Keys whose request is on its way to its page, or was dropped. */
   const closed = useRef(new Set<string>());
+  /* A stored request that was on its way to its page when this one was left is settled again. */
+  const isGone = useIsGone(() => closed.current.delete(readUnanswered()?.key ?? ""));
   /* What the page shows now, for answers that come by themselves. */
   const latest = useRef({ signature, isIdle: false, onSent });
   useLayoutEffect(() => {
@@ -96,7 +99,8 @@ export function useBookingRequest(options: Options) {
 
   /** Leaves for the request's page. Its key stays stored until the page is really opened. */
   function open(key: string, id: string, isEarlier: boolean) {
-    if (closed.current.has(key)) return;
+    // After leaving, nobody is moved: the stored key lets the next opening find it.
+    if (isGone.current || closed.current.has(key)) return;
     closed.current.add(key);
     unanswered.current = null;
     keys().clear();
@@ -107,7 +111,7 @@ export function useBookingRequest(options: Options) {
 
   /** An answer nobody pressed for: opened, unless something else is being chosen. */
   function arrived(key: string, id: string, asked: string) {
-    if (closed.current.has(key)) return;
+    if (isGone.current || closed.current.has(key)) return;
     const { signature: now, isIdle } = latest.current;
     if (now === asked || isIdle) return open(key, id, false);
     setAnswer(null);
@@ -124,14 +128,17 @@ export function useBookingRequest(options: Options) {
     if (asked === latest.current.signature) setAnswer((now) => now ?? said(unsure));
     if (!navigator.onLine || document.visibilityState !== "visible") return false;
     const press = presses.current;
+    // Judged as of the asking: the answer can take long, and a call end meanwhile.
+    const isOld = !isOnTheWay(request.key) && Date.now() - request.at >= settledAfter;
     const result = await settle(find, request.key);
+    if (isGone.current) return false;
     // A press since then has its own answer coming.
     if (press !== presses.current || busy.current || held()?.key !== request.key) return true;
     if (result.status === "found") {
       arrived(request.key, result.id, asked);
       return false;
     }
-    if (result.status === "none" && Date.now() - request.at >= settledAfter) {
+    if (result.status === "none" && isOld) {
       keep(null);
       setAnswer(said({ ok: false, reason: "not_arrived", stations: [] }));
       return false;
@@ -156,8 +163,13 @@ export function useBookingRequest(options: Options) {
       keys: keys(),
       held,
       keep,
-      onNeedsDetails: options.onNeedsDetails,
-      onLate: (key, id) => arrived(key, id, signatureOf(choice)),
+      onNeedsDetails:
+        options.onNeedsDetails && (() => void (isGone.current || options.onNeedsDetails?.())),
+      onLate: (key, id) => {
+        if (id !== null) arrived(key, id, signatureOf(choice));
+        // Now that the call has ended, "there is none" can be believed: look again.
+        else setRound((n) => n + 1);
+      },
     });
     busy.current = false;
     setSending(false);

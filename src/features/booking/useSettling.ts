@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 /** The waits between looks: calm, slower each time, and then no more. */
 const pace = [5_000, 10_000, 15_000, 30_000, 60_000];
@@ -12,6 +12,7 @@ const pace = [5_000, 10_000, 15_000, 30_000, 60_000];
  */
 export function useSettling(round: number, check: () => Promise<boolean>) {
   const look = useEffectEvent(check);
+  const seen = useRef(0);
   useEffect(() => {
     let timer = 0;
     let step = 0;
@@ -33,8 +34,12 @@ export function useSettling(round: number, check: () => Promise<boolean>) {
     window.addEventListener("online", again);
     window.addEventListener("pageshow", shown);
     document.addEventListener("visibilitychange", shown);
-    if (round === 0) void now();
-    else later();
+    // At once when the page opens or is shown again; after a press, a little later.
+    if (round === seen.current) void now();
+    else {
+      seen.current = round;
+      later();
+    }
     return () => {
       isLive = false;
       window.clearTimeout(timer);

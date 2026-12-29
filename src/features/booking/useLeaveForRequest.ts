@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useIsGone } from "./useIsGone";
 
 /** How long the change of page may take before the request's page is loaded from scratch. */
 const patience = 10_000;
@@ -27,6 +28,7 @@ interface Options<Target> {
 export function useLeaveForRequest<Target>({ go, reach, reset, gone }: Options<Target>) {
   const [sent, setSent] = useState<{ target: Target; isWaiting: boolean } | null>(null);
   const wasHidden = useRef(false);
+  const isGone = useIsGone();
 
   const comeBack = useEffectEvent(() => {
     if (!sent) return;
@@ -40,7 +42,7 @@ export function useLeaveForRequest<Target>({ go, reach, reset, gone }: Options<T
   /** Opens the page when it can be reached, and otherwise waits. */
   function attempt(target: Target, byLoad: boolean, isStillWanted: () => boolean = () => true) {
     const open = (canOpen: boolean) => {
-      if (!isStillWanted()) return;
+      if (isGone.current || !isStillWanted()) return;
       setSent({ target, isWaiting: !canOpen });
       if (canOpen) go(target, byLoad);
     };

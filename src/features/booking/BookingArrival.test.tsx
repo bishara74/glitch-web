@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { useSyncExternalStore } from "react";
+import { Activity, StrictMode, useSyncExternalStore } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../messages/en.json";
 import { BookView } from "./BookView";
@@ -71,30 +71,39 @@ interface Given {
   find?: Find;
   reach?: () => Promise<boolean>;
   url?: string;
+  isStrict?: boolean;
 }
 
-function open({ book = lost(), find = finds(none), reach, url }: Given = {}) {
+function open({ book = lost(), find = finds(none), reach, url, isStrict }: Given = {}) {
   replace(null, "", url ?? "/book?d=pc&t=vip&s=20,21&at=20:00&len=60");
   router.search = location.search;
   const onSent = vi.fn();
-  render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <BookView
-        snapshot={snapshot([])}
-        now={night("19:45")}
-        isStale={false}
-        staleMinutes={0}
-        isOffline={!isOnline}
-        heading={null}
-        book={book}
-        find={find}
-        reach={reach}
-        onSent={onSent}
-        onNeedsDetails={vi.fn()}
-      />
-    </NextIntlClientProvider>,
-  );
-  return { onSent, book, find };
+  const view = (mode: "visible" | "hidden") => {
+    const page = (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <Activity mode={mode}>
+          <BookView
+            snapshot={snapshot([])}
+            now={night("19:45")}
+            isStale={false}
+            staleMinutes={0}
+            isOffline={!isOnline}
+            heading={null}
+            book={book}
+            find={find}
+            reach={reach}
+            onSent={onSent}
+            onNeedsDetails={vi.fn()}
+          />
+        </Activity>
+      </NextIntlClientProvider>
+    );
+    return isStrict ? <StrictMode>{page}</StrictMode> : page;
+  };
+  const shown = render(view("visible"));
+  /** As Next.js keeps a page that was left, with its effects undone, and shows it again. */
+  const leave = (mode: "visible" | "hidden") => act(async () => shown.rerender(view(mode)));
+  return { onSent, book, find, leave, unmount: shown.unmount };
 }
 
 const panel = () => screen.getByRole("complementary");
@@ -347,5 +356,142 @@ describe("ok arrived, then the connection went", () => {
     expect(onSent).toHaveBeenCalledTimes(1);
     await comeOnline();
     expect(onSent).toHaveBeenLastCalledWith("abc", false, false);
+  });
+});
+
+describe("while a call of this page is still on its way", () => {
+  it("never believes that nothing arrived, and keeps the key", async () => {
+    const { book, answer } = hung();
+    const { onSent } = open({ book });
+    await press();
+    await wait(20_000);
+    expect(said()).toContain(lines.unavailable);
+    await wait(600_000);
+    await comeOnline();
+    expect(said()).not.toContain(lines.not_arrived);
+    expect(readUnanswered()).not.toBeNull();
+    await answer({ ok: true, id: "late" });
+    expect(onSent).toHaveBeenCalledExactlyOnceWith("late", false, false);
+  });
+
+  it("sends nothing for a different choice either", async () => {
+    const { book } = hung();
+    open({ book });
+    await press();
+    await wait(15_000);
+    await longer();
+    await press();
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(said()).toContain(lines.checking);
+    expect(readUnanswered()).not.toBeNull();
+  });
+
+  it("looks again once the call fails after all", async () => {
+    let fail: (error: Error) => void = () => {};
+    const book = vi.fn<Book>(() => new Promise((_, reject) => (fail = reject)));
+    open({ book });
+    await press();
+    await wait(600_000);
+    await act(async () => fail(new TypeError("Failed to fetch")));
+    await wait(5_000);
+    expect(said()).toContain(lines.not_arrived);
+  });
+});
+
+describe("a lookup that takes long", () => {
+  function slow() {
+    let answer: (result: Awaited<ReturnType<Find>>) => void = () => {};
+    const find = vi.fn<Find>(() => new Promise((resolve) => (answer = resolve)));
+    return { find, answer: () => act(async () => answer(none)) };
+  }
+
+  it("counts the 10 seconds to when it asked", async () => {
+    const { find, answer } = slow();
+    open({ find });
+    await press();
+    await wait(11_000);
+    await answer();
+    expect(said()).not.toContain(lines.not_arrived);
+    expect(readUnanswered()).not.toBeNull();
+  });
+
+  it("does so at a press for something else too", async () => {
+    const { find, answer } = slow();
+    const book = lost();
+    open({ book, find });
+    await press();
+    await longer();
+    await press();
+    await wait(11_000);
+    await answer();
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(said()).toContain(lines.checking);
+  });
+});
+
+describe("after the page was left", () => {
+  it("ignores a late ok, keeps the key, and settles it at the next opening", async () => {
+    const { book, answer } = hung();
+    const first = open({ book });
+    await press();
+    first.unmount();
+    await answer({ ok: true, id: "late" });
+    expect(first.onSent).not.toHaveBeenCalled();
+    expect(readUnanswered()).not.toBeNull();
+    const { onSent } = open({ find: finds(found) });
+    await wait(0);
+    expect(onSent).toHaveBeenCalledExactlyOnceWith("abc", false, false);
+  });
+
+  it("ignores a lookup that was on its way", async () => {
+    let answer: (result: Awaited<ReturnType<Find>>) => void = () => {};
+    const find = vi.fn<Find>(() => new Promise((resolve) => (answer = resolve)));
+    const { onSent, unmount } = open({ find });
+    await press();
+    await wait(5_000);
+    unmount();
+    await act(async () => answer(found));
+    expect(onSent).not.toHaveBeenCalled();
+    expect(readUnanswered()).not.toBeNull();
+  });
+
+  it("does not move on when the site answers only then", async () => {
+    let reached: (is: boolean) => void = () => {};
+    const reach = () => new Promise<boolean>((resolve) => (reached = resolve));
+    const book = vi.fn<Book>(async () => ({ ok: true, id: "abc" }));
+    const { onSent, unmount } = open({ book, reach });
+    await press();
+    unmount();
+    await act(async () => reached(true));
+    expect(onSent).not.toHaveBeenCalled();
+    expect(readUnanswered()).not.toBeNull();
+  });
+
+  it.each([false, true])("works again when shown again (strict mode %s)", async (isStrict) => {
+    const { book, answer } = hung();
+    const find = finds({ status: "unavailable" });
+    const { onSent, leave } = open({ book, find, isStrict });
+    await press();
+    await leave("hidden");
+    await answer({ ok: true, id: "late" });
+    expect(onSent).not.toHaveBeenCalled();
+    find.mockResolvedValue(found);
+    await leave("visible");
+    await wait(0);
+    expect(onSent).toHaveBeenCalledExactlyOnceWith("abc", false, false);
+  });
+
+  it("settles a request whose page never opened because it was left first", async () => {
+    let reached: (is: boolean) => void = () => {};
+    const reach = vi.fn(() => new Promise<boolean>((resolve) => (reached = resolve)));
+    const book = vi.fn<Book>(async () => ({ ok: true, id: "abc" }));
+    const { onSent, leave } = open({ book, reach, find: finds(found) });
+    await press();
+    await leave("hidden");
+    await act(async () => reached(true));
+    reach.mockResolvedValue(true);
+    await leave("visible");
+    await wait(0);
+    expect(onSent).toHaveBeenCalledExactlyOnceWith("abc", false, false);
   });
 });

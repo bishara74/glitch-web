@@ -26,8 +26,22 @@ interface Asking {
   held: () => Unanswered | null;
   keep: (request: Unanswered | null) => void;
   onNeedsDetails?: () => void;
-  /** An `ok` that came after the press had already counted as unanswered. */
-  onLate: (key: string, id: string) => void;
+  /** The end of a call whose press had already counted as unanswered; an id when it was `ok`. */
+  onLate: (key: string, id: string | null) => void;
+}
+
+/* Calls of this page that have not ended, by key. Next.js runs server actions one after another,
+   so a call can wait to be sent at all: until it ends, "there is none" says nothing about it. */
+const onTheWay = new Map<string, number>();
+export const isOnTheWay = (key: string) => onTheWay.has(key);
+
+function track(key: string, call: Promise<DetailsResult>) {
+  onTheWay.set(key, (onTheWay.get(key) ?? 0) + 1);
+  return call.finally(() => {
+    const left = (onTheWay.get(key) ?? 1) - 1;
+    if (left > 0) onTheWay.set(key, left);
+    else onTheWay.delete(key);
+  });
 }
 
 /** What became of an earlier request with this key. */
@@ -40,7 +54,7 @@ export async function settle(find: Find, key: string): Promise<FindRequestResult
 }
 
 /** The press counts as unanswered when nothing comes back, also when the connection is lost. */
-function bookWithin(call: Promise<DetailsResult>, onLate: (id: string) => void) {
+function bookWithin(call: Promise<DetailsResult>, onLate: (id: string | null) => void) {
   return new Promise<DetailsResult>((done) => {
     let isLate = false;
     const timer = window.setTimeout(() => {
@@ -50,7 +64,7 @@ function bookWithin(call: Promise<DetailsResult>, onLate: (id: string) => void) 
     const settled = (result: DetailsResult) => {
       window.clearTimeout(timer);
       if (!isLate) done(result);
-      else if (result.ok) onLate(result.id);
+      else onLate(result.ok ? result.id : null);
     };
     call.then(settled, () => settled(noAnswer));
   });
@@ -71,9 +85,10 @@ export async function askStaff(wanted: BookingChoice, asking: Asking): Promise<O
   const held = asking.held();
   const isRetry = held !== null && signatureOf(held.choice) === signature;
   if (held && !isRetry) {
-    const earlier = await settle(find, held.key);
     // The first call can still be on its way in, before the server knows of its key.
-    const isTooSoon = earlier.status === "none" && Date.now() - held.at < settledAfter;
+    const isRecent = isOnTheWay(held.key) || Date.now() - held.at < settledAfter;
+    const earlier = await settle(find, held.key);
+    const isTooSoon = earlier.status === "none" && isRecent;
     if (earlier.status === "unavailable" || isTooSoon) return stillChecking(earlier);
     if (earlier.status === "found") return { key: held.key, id: earlier.id, isEarlier: true };
     keep(null);
@@ -81,7 +96,10 @@ export async function askStaff(wanted: BookingChoice, asking: Asking): Promise<O
   const key = (isRetry ? held.key : keys.get(signature)) ?? crypto.randomUUID();
   keys.set(signature, key);
   keep({ key, at: Date.now(), choice: wanted });
-  const call = Promise.resolve().then(() => book({ ...wanted, idempotencyKey: key }));
+  const call = track(
+    key,
+    Promise.resolve().then(() => book({ ...wanted, idempotencyKey: key })),
+  );
   const result = await bookWithin(call, (id) => asking.onLate(key, id));
   if (result.ok) return { key, id: result.id, isEarlier: false };
   /* The key has a request that is not this one: maybe this customer's own, sent before a
@@ -99,7 +117,7 @@ export async function askStaff(wanted: BookingChoice, asking: Asking): Promise<O
     result.reason,
   );
   const stillOpen = result.reason === "unavailable" || (isRetry && saysNothing);
-  if (!stillOpen) keep(null);
+  if (!stillOpen && !isOnTheWay(key)) keep(null);
   const needsDetails = result.reason === "sign_in_needed" || result.reason === "details_needed";
   if (needsDetails && onNeedsDetails) {
     onNeedsDetails();

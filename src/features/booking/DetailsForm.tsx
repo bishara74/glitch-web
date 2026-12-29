@@ -156,6 +156,9 @@ export function DetailsForm(props: DetailsFormProps) {
             plain
             label={tSignup("back")}
             icon={<BackIcon />}
+            // Without a connection there is no page to go back to.
+            aria-disabled={Boolean(heldUp) || undefined}
+            className="aria-disabled:cursor-default aria-disabled:text-ink-muted aria-disabled:hover:bg-transparent"
             onClick={() => void back()}
           />
         </header>
