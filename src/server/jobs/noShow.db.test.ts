@@ -420,6 +420,7 @@ describe("a no-show", () => {
   it("one booking the database refuses does not keep the others", async () => {
     const world = setUp();
     const odd = await world.confirmed();
+    const code = String((await world.row(odd)).code);
     const other = await world.confirmed({ stations: ["pc-02"] });
     await db.admin(`
       create function private.refuse_one() returns trigger language plpgsql as
@@ -432,9 +433,9 @@ describe("a no-show", () => {
       "no_show",
     ]);
     expect(await world.occupied()).toEqual(["pc-01 booking"]);
-    expect(await world.lastError("visits")).toBe(`Error: booking ${odd}: P0001`);
+    expect(await world.lastError("visits")).toBe(`Error: booking ${code}: P0001`);
     await world.tickAt(end, world.visits);
-    expect(await world.lastError("visits")).toContain(odd);
+    expect(await world.lastError("visits")).toContain(code);
   });
 });
 

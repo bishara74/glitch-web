@@ -4,7 +4,7 @@ import type { Day } from "@/lib/time";
 import { adminClient } from "@/server/db/admin";
 import type { ConsoleRow, MachineRow } from "./live-state";
 
-/** What went wrong with single bookings, by their ids. */
+/** What went wrong with single bookings, by their codes. */
 export const problemList = z.array(z.string());
 
 /** The row of `live_sync_context`. */

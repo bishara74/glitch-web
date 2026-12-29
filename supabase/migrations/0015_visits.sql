@@ -178,6 +178,16 @@ as $$
   where t.station_id = mine.station_id;
 $$;
 
+-- By its code: the log takes the digits of some ids for a phone number and hides them.
+create function private.problem_with(p_booking_id uuid, p_sqlstate text)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select format('booking %s: %s', b.code, p_sqlstate) from public.bookings b where b.id = p_booking_id;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- The steps. Each answers with what went wrong, by booking: one odd booking does not stop the others.
 -- ---------------------------------------------------------------------------
@@ -216,7 +226,7 @@ begin
       seats := seats || booking.station_ids;
       came := came || each;
     exception when others then
-      problems := problems || format('booking %s: %s', each, sqlstate);
+      problems := problems || private.problem_with(each, sqlstate);
     end;
   end loop;
 
@@ -277,7 +287,7 @@ begin
         update public.bookings b set status = 'no_show' where b.id = each;
       end if;
     exception when others then
-      problems := problems || format('booking %s: %s', each, sqlstate);
+      problems := problems || private.problem_with(each, sqlstate);
     end;
   end loop;
   perform private.claim_sessions(came);
@@ -325,7 +335,7 @@ begin
                         when each.checked_in_at is null then 'confirmed' else 'checked_in' end
       where b.id = each.id;
     exception when others then
-      problems := problems || format('booking %s: %s', each.id, sqlstate);
+      problems := problems || private.problem_with(each.id, sqlstate);
     end;
   end loop;
   return problems;
