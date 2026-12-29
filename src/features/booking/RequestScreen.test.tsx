@@ -221,7 +221,17 @@ describe("from a booked request", () => {
     expect(screen.getByRole("link", { name: t.myBookings })).toBeDefined();
   });
 
-  it.each(["waiting", "cancelled", "over"] as const)("%s: neither", (state) => {
+  it("while it waits, leads there too, without amber or the line about cancelling", () => {
+    render(view(sampleAnswer("waiting")));
+    const link = screen.getByRole("link", { name: t.myBookings });
+    expect(link.getAttribute("href")).toBe("/account/bookings");
+    expect(link.className).not.toContain("bg-amber");
+    expect(screen.getByRole("link", { name: t.map })).toBeDefined();
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  const none = ["refused", "expired", "failed", "cancelled", "over"] as const;
+  it.each(none)("%s: neither", (state) => {
     render(view(sampleAnswer(state)));
     expect(screen.queryByText(line)).toBeNull();
     expect(screen.queryByRole("link", { name: t.myBookings })).toBeNull();

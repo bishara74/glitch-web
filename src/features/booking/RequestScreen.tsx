@@ -140,8 +140,14 @@ export function RequestScreen(props: RequestScreenProps) {
               {t("retry")}
             </Button>
           )}
-          {request?.state === "confirmed" && (
-            <ButtonLink href="/account/bookings">{t("myBookings")}</ButtonLink>
+          {/* While it waits, this is where it is withdrawn. Amber only once it is booked. */}
+          {(request?.state === "confirmed" || request?.state === "waiting") && (
+            <ButtonLink
+              href="/account/bookings"
+              kind={request.state === "confirmed" ? "main" : "secondary"}
+            >
+              {t("myBookings")}
+            </ButtonLink>
           )}
           {/* One link in every state, so that the keyboard stays on it when the state changes. */}
           <ButtonLink href="/book" kind={isLost ? "main" : "secondary"}>

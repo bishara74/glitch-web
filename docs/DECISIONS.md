@@ -286,3 +286,4 @@ One or two lines each, newest last.
 - 2026-12-29 · T-032: the way to "My bookings": the confirmed page's amber button, the header's account control when signed in (it pointed at `/account`, which does not exist), and for a guest a link in the sheet the header's button opens. No approved picture changes.
 - 2026-12-29 · T-032: a new reading does not move cards: one cancelled or refused elsewhere keeps its place until the halves are switched. One the customer cancelled, or whose time has passed, leaves the upcoming half; presses on cancel buttons are ignored for 0.7 s after cards move up.
 - 2026-12-29 · T-032: a cancel with no answer in 15 s, or answered `unavailable`, reads "we don't know"; the button stays, and a later reading that shows it cancelled says so.
+- 2026-12-29 · T-032: a waiting request's page also links to "My bookings", not in amber, so that a phone can withdraw it without going back to the map.
