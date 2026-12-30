@@ -2,6 +2,8 @@
  * One booking for the short-link tests, where no local Supabase runs: the reads that
  * `customerRequest` and `customerBookings` make. Who may see it is as in `own_booking`: its account, or its browser.
  */
+import type { OwnBooking, OwnBookings } from "../../../src/server/booking/own-booking";
+
 export interface StandInBooking {
   id: string;
   code: string;
@@ -73,14 +75,16 @@ export function bookingStandIn({ method, url, body, accountOf }: Call): unknown 
     (booking.browser !== null && booking.browser === body.p_browser) ||
     (booking.email !== null && accountOf(booking.email) === body.p_profile_id);
   if (path === "/rest/v1/rpc/own_bookings") {
-    return { cutoff_minutes: 45, upcoming: bookings.filter(isMine).map(shown), past: [] };
+    const upcoming = bookings.filter(isMine).map(shown);
+    return { cutoff_minutes: 45, upcoming, past: [] } satisfies OwnBookings;
   }
   if (path !== "/rest/v1/rpc/own_booking") return undefined;
   const booking = bookings.find(({ id }) => id === body.p_id);
   return booking && isMine(booking) ? shown(booking) : null;
 }
 
-function shown(booking: StandInBooking) {
+/* The app's own type, so that a new field of the row fails `pnpm typecheck` here. */
+function shown(booking: StandInBooking): OwnBooking {
   return {
     id: booking.id,
     code: booking.code,
@@ -94,5 +98,6 @@ function shown(booking: StandInBooking) {
     request_expires_at: "2030-01-01T12:00:00Z",
     login: null,
     cancel: { state: "open", until: null },
+    late_minutes: null,
   };
 }
