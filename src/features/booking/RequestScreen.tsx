@@ -60,8 +60,9 @@ export function RequestScreen(props: RequestScreenProps) {
     wasShown.current = true;
   }, []);
 
-  const title = request
-    ? t(`${request.state}Title`)
+  const spoken = request?.state;
+  const title = spoken
+    ? t(`${spoken}Title`)
     : t(
         kept.status === "not_found"
           ? "notFoundTitle"
@@ -79,12 +80,12 @@ export function RequestScreen(props: RequestScreenProps) {
     if (seen.isNews && document.activeElement === document.body) heading.current?.focus();
   }, [seen]);
 
-  const lead = request
-    ? request.state === "refused"
-      ? `${t(`reasons.${request.refusalReason ?? "other"}`)} ${t("refusedLead")}`
-      : request.state === "waiting" || request.state === "confirmed"
+  const lead = spoken
+    ? spoken === "refused"
+      ? `${t(`reasons.${request?.refusalReason ?? "other"}`)} ${t("refusedLead")}`
+      : spoken === "waiting" || spoken === "confirmed"
         ? null
-        : t(`${request.state}Lead`)
+        : t(`${spoken}Lead`)
     : t(
         kept.status === "not_found"
           ? "notFoundLead"
@@ -92,7 +93,9 @@ export function RequestScreen(props: RequestScreenProps) {
             ? "signedOutLead"
             : "unavailableLead",
       );
-  const isLost = request ? ["refused", "expired", "failed"].includes(request.state) : false;
+  const isLost = request
+    ? ["refused", "expired", "failed", "no_show"].includes(request.state)
+    : false;
   const showsHeader = kept.status !== "ready";
   /* Only while it is true: a page left open passes the last minute by itself. */
   const now = useServerNow(request?.asOf ?? new Date(0).toISOString());

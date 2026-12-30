@@ -53,10 +53,24 @@ for (const [locale, messages] of [
       await open(page);
       await expect(cards(page)).toHaveCount(2);
       await half(page, t.past);
-      await expect(cards(page)).toHaveCount(3);
+      await expect(cards(page)).toHaveCount(4);
       await half(page, t.upcoming);
       await cards(page).first().getByRole("link").click();
       await expect(page).toHaveURL(new RegExp(`/${locale}/book/done/`));
+    });
+
+    test("past: a finished one, and one nobody came for with words and a way to book", async ({
+      page,
+    }) => {
+      await open(page);
+      await half(page, t.past);
+      const released = page.locator('main li[data-state="no_show"]');
+      await expect(released).toContainText(t.tags.no_show);
+      await expect(released).toContainText(t.noShow);
+      await expect(page.locator('main li[data-state="over"]')).toHaveCount(1);
+      await holds(page);
+      await released.getByRole("link", { name: messages.requestPage.bookAgain }).click();
+      await expect(page).toHaveURL(new RegExp(`/${locale}/book$`));
     });
 
     for (const state of ["list", "toolate", "empty", "guest", "signedout", "unavailable"]) {
@@ -85,7 +99,7 @@ for (const [locale, messages] of [
       await expect(page.getByRole("status").filter({ hasText: done })).toBeVisible();
       await expect(page.locator("main p:focus")).toContainText(done);
       await half(page, t.past);
-      await expect(cards(page)).toHaveCount(4);
+      await expect(cards(page)).toHaveCount(5);
     });
 
     test("the question holds at 320px and 200% text", async ({ page }) => {

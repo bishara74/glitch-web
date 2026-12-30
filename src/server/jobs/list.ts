@@ -14,6 +14,8 @@ import { databaseBookingsStore } from "./bookings-store";
 import { databaseLiveStore } from "./live-store";
 import { createLogins } from "./logins";
 import { databaseLoginsStore } from "./logins-store";
+import { createVisits } from "./noShow";
+import { databaseVisitsStore } from "./noShow-store";
 import { createBookingSync } from "./syncBookings";
 import { createLiveSync } from "./syncLive";
 import type { Job } from "./tick";
@@ -56,5 +58,7 @@ const logins = createLogins({
   startTimer: realTime.startTimer,
 });
 
+const visits = createVisits(databaseVisitsStore);
+
 /** Every job the tick runs. They run at the same time, so none may count on another's result. */
-export const jobs: readonly Job[] = [clock, live, holds, outboxJob, bookings, logins.job];
+export const jobs: readonly Job[] = [clock, live, holds, outboxJob, bookings, logins.job, visits];

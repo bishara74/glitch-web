@@ -34,7 +34,9 @@ export const sampleBookingsOptions = z.object({
 
 const asOf = "2026-11-19T13:35:00.000Z";
 
-function request(state: "confirmed" | "waiting" | "racing" | "cancelled" | "refused" | "over") {
+function request(
+  state: "confirmed" | "waiting" | "racing" | "cancelled" | "refused" | "over" | "noshow",
+) {
   const answer = sampleAnswer(state);
   if (answer.status !== "ready") throw new Error("Not a booking");
   return answer.request;
@@ -55,6 +57,7 @@ function booking(
     startsAt,
     endsAt: new Date(Date.parse(startsAt) + length).toISOString(),
     cancel: cancel ?? base.cancel,
+    lateMinutes: cancel?.state === "closed" ? null : base.lateMinutes,
   };
 }
 
@@ -72,10 +75,13 @@ const upcoming = [
 ];
 
 const past = [
-  booking(3, "W2NH6C", request("racing"), "2026-11-17T16:00:00.000Z", {
+  // Finished: its time has passed and it was closed.
+  booking(3, "W2NH6C", { ...request("racing"), state: "over" }, "2026-11-17T16:00:00.000Z", {
     state: "closed",
     until: null,
   }),
+  // Nobody came in time.
+  booking(6, "H3PZ8G", request("noshow"), "2026-11-16T17:00:00.000Z"),
   booking(4, "B8QJ3F", request("cancelled"), "2026-11-15T14:00:00.000Z"),
   booking(5, "M5DK7V", request("refused"), "2026-11-12T17:00:00.000Z"),
 ];

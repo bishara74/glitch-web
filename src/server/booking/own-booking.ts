@@ -7,7 +7,7 @@ import { bookingStatuses } from "./answers";
 const time = z.iso.datetime({ offset: true }).transform((text) => new Date(text).toISOString());
 export const loginStates = ["waiting", "preparing", "ready", "name_taken", "failed"] as const;
 
-/** One booking, as `own_booking` and `own_bookings` in 0014_customer_cancel.sql answer it. */
+/** One booking, as `private.shown_booking` in 0015_visits.sql writes it. */
 const shownBooking = z.object({
   id: z.uuid(),
   code: z.string(),
@@ -21,6 +21,7 @@ const shownBooking = z.object({
   request_expires_at: time.nullable(),
   login: z.object({ username: z.string(), state: z.enum(loginStates) }).nullable(),
   cancel: z.object({ state: z.enum(["open", "too_late", "closed"]), until: time.nullable() }),
+  late_minutes: z.int().nullable(),
 });
 export type OwnBooking = z.output<typeof shownBooking>;
 

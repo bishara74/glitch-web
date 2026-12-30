@@ -8,6 +8,7 @@ const names = new Map(
     holds: "holdsJob",
     outbox: "outboxJob",
     bookings: "bookingsJob",
+    visits: "visitsJob",
   } as const),
 );
 

@@ -39,8 +39,9 @@ export function expectTickAnswer(jobs: JobAnswer[], errors: JobErrors, outboxSen
     // Tests running beside this one book, so there may be something to send to ggLeap.
     went("outbox"),
     went("logins"),
+    { ...went("visits"), calls: 0 },
   ]);
   expect(jobs.filter(({ name }) => name === "bookings")).toEqual(
-    jobs.length > 5 ? [wentOrWaited("bookings")] : [],
+    jobs.length > 6 ? [wentOrWaited("bookings")] : [],
   );
 }

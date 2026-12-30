@@ -32,7 +32,7 @@ function isDue(at: Date, { schedule, liveAt }: LiveContext): boolean {
   return age < 0 || age >= WHILE_CLOSED - EARLY;
 }
 
-/** Reads every PC and console from ggLeap and writes what changed. */
+/** Reads every PC and console from ggLeap, writes what changed and checks in who sat down. */
 export function createLiveSync({
   api,
   store,
@@ -89,6 +89,13 @@ export function createLiveSync({
             : null,
         };
         await store.save(at, devices, signal);
+        // After it, and not part of it: the map is right also when this fails. The `visits` job finds
+        // the same arrivals again.
+        try {
+          problems.push(...(await store.checkIn(at, signal)));
+        } catch (error) {
+          problems.push(`check-in: ${String(error)}`);
+        }
       }
       if (problems.length > 0) throw new Error(problems.join("; "));
     },

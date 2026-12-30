@@ -19,6 +19,7 @@ describe("a job's name on the health page", () => {
     ["holds", "holdsJob"],
     ["outbox", "outboxJob"],
     ["bookings", "bookingsJob"],
+    ["visits", "visitsJob"],
   ] as const)("is in both languages for %s", (job, key) => {
     expect(shown("ar", job)).toBe(ar.admin[key]);
     expect(shown("en", job)).toBe(en.admin[key]);

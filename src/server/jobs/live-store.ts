@@ -4,6 +4,9 @@ import type { Day } from "@/lib/time";
 import { adminClient } from "@/server/db/admin";
 import type { ConsoleRow, MachineRow } from "./live-state";
 
+/** What went wrong with single bookings, by their codes. */
+export const problemList = z.array(z.string());
+
 /** The row of `live_sync_context`. */
 export const liveContext = z
   .object({
@@ -37,9 +40,11 @@ export type LiveStore = {
     devices: { machines: MachineRow[] | null; consoles: ConsoleRow[] | null },
     signal: AbortSignal,
   ): Promise<void>;
+  /** Checks in whoever sat down, as far as `save` has seen it. Answers with what went wrong. */
+  checkIn(at: Date, signal: AbortSignal): Promise<string[]>;
 };
 
-/** The store over the Data API, through the functions of 0004_live.sql. */
+/** The store over the Data API, through the functions of 0004_live.sql and 0015_visits.sql. */
 export const databaseLiveStore: LiveStore = {
   async read(at, signal) {
     const { data } = await adminClient()
@@ -58,5 +63,11 @@ export const databaseLiveStore: LiveStore = {
       })
       .abortSignal(signal)
       .throwOnError();
+  },
+  async checkIn(at, signal) {
+    const { data } = await adminClient(signal)
+      .rpc("check_in_arrivals", { p_at: at.toISOString() })
+      .throwOnError();
+    return problemList.parse(data);
   },
 };

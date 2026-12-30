@@ -6,6 +6,8 @@ export const sampleStates = [
   "notime",
   "checking",
   "confirmed",
+  "booked",
+  "arrived",
   "racing",
   "preparing",
   "atcounter",
@@ -14,6 +16,7 @@ export const sampleStates = [
   "failed",
   "cancelled",
   "over",
+  "noshow",
   "notfound",
   "signedout",
   "unavailable",
@@ -44,6 +47,7 @@ const asked: CustomerRequest = {
   login: null,
   expiresAt: "2026-11-19T14:05:00.000Z",
   cancel: { state: "open", until: null },
+  lateMinutes: null,
   asOf: "2026-11-19T13:35:00.000Z",
 };
 
@@ -51,14 +55,20 @@ const asked: CustomerRequest = {
 const cancellable = { state: "open", until: "2026-11-19T17:15:00.000Z" } as const;
 const closed = { state: "closed", until: null } as const;
 
-const wheel: Partial<CustomerRequest> = {
+/** Booked, and nobody has come yet. */
+const booked: Partial<CustomerRequest> = {
   state: "confirmed",
+  expiresAt: null,
   cancel: cancellable,
+  lateMinutes: 15,
+};
+
+const wheel: Partial<CustomerRequest> = {
+  ...booked,
   device: "race",
   stations: [{ id: "race-1", label: "R1" }],
   zone: { ar: "سباق", en: "Steering wheel (racing)" },
   endsAt: "2026-11-19T18:30:00.000Z",
-  expiresAt: null,
 };
 
 const changes: Record<
@@ -68,30 +78,18 @@ const changes: Record<
   waiting: {},
   notime: { expiresAt: null },
   checking: { expiresAt: "2026-11-19T13:30:00.000Z" },
-  confirmed: {
-    state: "confirmed",
-    expiresAt: null,
-    cancel: cancellable,
-    login: { state: "ready", username: "rami_k" },
-  },
-  preparing: {
-    state: "confirmed",
-    expiresAt: null,
-    cancel: cancellable,
-    login: { state: "preparing", username: "rami_k" },
-  },
-  atcounter: {
-    state: "confirmed",
-    expiresAt: null,
-    cancel: cancellable,
-    login: { state: "at_counter", username: "rami_k" },
-  },
+  confirmed: { ...booked, login: { state: "ready", username: "rami_k" } },
+  booked,
+  arrived: { state: "confirmed", expiresAt: null, cancel: closed },
+  preparing: { ...booked, login: { state: "preparing", username: "rami_k" } },
+  atcounter: { ...booked, login: { state: "at_counter", username: "rami_k" } },
   racing: wheel,
   refused: { state: "refused", cancel: closed, refusalReason: "center_closed", expiresAt: null },
   expired: { state: "expired", cancel: closed, expiresAt: null },
   failed: { state: "failed", cancel: closed, expiresAt: null },
   cancelled: { state: "cancelled", cancel: closed, expiresAt: null },
   over: { state: "over", cancel: closed, expiresAt: null },
+  noshow: { state: "no_show", cancel: closed, expiresAt: null },
 };
 
 export function sampleAnswer(state: Exclude<SampleState, "loading">): CustomerRequestAnswer {

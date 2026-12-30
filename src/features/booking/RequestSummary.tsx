@@ -113,31 +113,33 @@ export function RequestSummary(props: RequestSummaryProps) {
           </p>
         </div>
       )}
-      {state === "confirmed" && (request.login || payment || cancelMinutes !== null) && (
-        <ul className="type-body grid gap-3">
-          {request.login && (
-            <Line>
-              {request.login.state === "ready"
-                ? t.rich("loginReady", {
-                    name: () => (
-                      <bdi dir="ltr" className="font-semibold wrap-anywhere">
-                        {request.login?.username}
-                      </bdi>
-                    ),
-                  })
-                : t(request.login.state === "preparing" ? "loginPreparing" : "loginCounter")}
-            </Line>
-          )}
-          {payment && (
-            <Line>
-              {t(payment.perPerson ? "pay" : "paySeat", {
-                price: formatMoney(payment.ils, locale),
-              })}
-            </Line>
-          )}
-          {cancelMinutes !== null && <Line>{t("cancelUntil", countOf(cancelMinutes))}</Line>}
-        </ul>
-      )}
+      {state === "confirmed" &&
+        (request.login || payment || request.lateMinutes !== null || cancelMinutes !== null) && (
+          <ul className="type-body grid gap-3">
+            {request.login && (
+              <Line>
+                {request.login.state === "ready"
+                  ? t.rich("loginReady", {
+                      name: () => (
+                        <bdi dir="ltr" className="font-semibold wrap-anywhere">
+                          {request.login?.username}
+                        </bdi>
+                      ),
+                    })
+                  : t(request.login.state === "preparing" ? "loginPreparing" : "loginCounter")}
+              </Line>
+            )}
+            {payment && (
+              <Line>
+                {t(payment.perPerson ? "pay" : "paySeat", {
+                  price: formatMoney(payment.ils, locale),
+                })}
+              </Line>
+            )}
+            {request.lateMinutes !== null && <Line>{t("late", countOf(request.lateMinutes))}</Line>}
+            {cancelMinutes !== null && <Line>{t("cancelUntil", countOf(cancelMinutes))}</Line>}
+          </ul>
+        )}
     </>
   );
 }

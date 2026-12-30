@@ -14,7 +14,7 @@ import { countCodeLookup } from "./request-limits";
 
 /** How a request stands, in the customer's words. Only `confirmed` means that the seats are theirs. */
 export type CustomerRequestState =
-  "waiting" | "confirmed" | "refused" | "expired" | "cancelled" | "failed" | "over";
+  "waiting" | "confirmed" | "refused" | "expired" | "cancelled" | "failed" | "no_show" | "over";
 
 export type CustomerRequest = {
   id: string;
@@ -45,6 +45,11 @@ export type CustomerRequest = {
    * which can be withdrawn at any time, and when it is `closed`.
    */
   cancel: { state: "open" | "too_late" | "closed"; until: string | null };
+  /**
+   * How many minutes after the start the seats are kept for somebody who is late. Null unless it is
+   * confirmed, nobody has come yet, and that time is not over.
+   */
+  lateMinutes: number | null;
   /** When this was read. */
   asOf: string;
 };
@@ -64,7 +69,7 @@ const states: Record<(typeof bookingStatuses)[number], CustomerRequestState> = {
   confirmed: "confirmed",
   checked_in: "confirmed",
   completed: "over",
-  no_show: "over",
+  no_show: "no_show",
   refused: "refused",
   expired: "expired",
   cancelled: "cancelled",
@@ -128,6 +133,7 @@ export function toCustomerRequest(
     login: loginFor(booking.login),
     expiresAt: booking.status === "requested" ? booking.request_expires_at : null,
     cancel: booking.cancel,
+    lateMinutes: booking.late_minutes,
     asOf,
   };
 }

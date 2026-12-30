@@ -1074,11 +1074,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      check_in_arrivals: { Args: { p_at: string }; Returns: string[] };
       claim_login: { Args: { p_at?: string }; Returns: Json };
       claim_outbox: {
         Args: { p_at?: string; p_booking_id?: string; p_limit: number };
         Returns: Json;
       };
+      complete_bookings: { Args: { p_at: string }; Returns: string[] };
       decide_request: {
         Args: {
           p_booking_id: string;
@@ -1093,6 +1095,7 @@ export type Database = {
       delete_expired_holds: { Args: Record<PropertyKey, never>; Returns: number };
       end_expired_requests: { Args: { p_at?: string }; Returns: number };
       end_missing_booking: { Args: { p_at: string; p_uuid: string }; Returns: undefined };
+      end_no_shows: { Args: { p_at: string }; Returns: string[] };
       finish_tick: {
         Args: { p_at?: string; p_release: boolean; p_results: Json; p_tick: string };
         Returns: boolean;
