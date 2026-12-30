@@ -56,10 +56,14 @@ as $$
   end;
 $$;
 
--- When somebody sat down for this booking. From its start until the deadline that is anybody. Before,
--- it is a session that began at most 10 minutes early or still ran at the start, unless another booking
--- had the seat since: that customer may log in again, or stay a few minutes. When we heard nothing over
--- the start, a session counts as still running.
+-- When somebody sat down for this booking. That is
+--   * anybody who sat down from its start until the deadline;
+--   * whoever is still there 5 minutes after the start, or at the deadline if that comes sooner, also
+--     when another booking had the seat as they sat down: they are not just finishing;
+--   * whoever sat down at most 10 minutes early or was still there at the start, unless another booking
+--     had the seat since: that customer may log in again, or stay a few minutes.
+-- A session runs until the first reading without it. So when we heard nothing for a while, it counts as
+-- still running.
 create function private.arrived_at(p_booking public.bookings)
 returns timestamptz
 language sql
@@ -68,36 +72,70 @@ set search_path = ''
 as $$
   select min(t.began_at)
   from private.station_sessions t cross join public.settings s
+  cross join lateral (
+    select private.no_show_at(p_booking, s.no_show_minutes) as deadline,
+      coalesce(t.ended_at, (
+        select private.read_at(st)
+        from public.stations st join public.station_live l on l.station_id = st.id
+        where st.id = t.station_id and l.state = 'playing'
+      )) as ran_until
+  ) x
   where t.station_id = any (p_booking.station_ids)
-    and t.began_at <= private.no_show_at(p_booking, s.no_show_minutes)
+    and t.began_at <= x.deadline
     and t.began_at < p_booking.ends_at
-    and (t.began_at >= p_booking.starts_at or (
-      (t.booking_id is null or t.booking_id = p_booking.id)
-      and not exists (
-        select from public.station_occupancy o
-        where o.station_id = t.station_id and o.kind = 'booking' and o.booking_id <> p_booking.id
-          and o.during && tstzrange(t.began_at, p_booking.starts_at)
+    and (
+      t.began_at >= p_booking.starts_at
+      or x.ran_until >= least(p_booking.starts_at + interval '5 minutes', x.deadline)
+      or (
+        (t.began_at >= p_booking.starts_at - interval '10 minutes'
+          or x.ran_until >= p_booking.starts_at)
+        and (t.booking_id is null or t.booking_id = p_booking.id)
+        and not exists (
+          select from public.station_occupancy o
+          where o.station_id = t.station_id and o.kind = 'booking' and o.booking_id <> p_booking.id
+            and o.during && tstzrange(t.began_at, p_booking.starts_at)
+        )
       )
-      and (
-        t.began_at >= p_booking.starts_at - interval '10 minutes'
-        or t.ended_at >= p_booking.starts_at
-        or (t.ended_at is null and exists (
-          select from public.stations st join public.station_live l on l.station_id = st.id
-          where st.id = t.station_id and l.state = 'playing'
-            and private.read_at(st) >= p_booking.starts_at
-        ))
-      )
-    ));
+    );
 $$;
 
--- From after the deadline, and from now: when the tick was down, an old look says nothing.
+-- From after the deadline, and from now: when the tick was down, an old look says nothing. Nor does one
+-- from the future, left by a clock that jumped ahead and back.
 create function private.is_fresh(p_read_at timestamptz, p_deadline timestamptz, p_at timestamptz)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select p_read_at >= p_deadline and p_read_at >= p_at - interval '2 minutes';
+  select p_read_at >= p_deadline and p_read_at between p_at - interval '2 minutes' and p_at;
+$$;
+
+-- Such times must go, and not only be ignored: the clock gets there, and then an old look would pass for
+-- a new one. What we read of a device becomes old, and what a session did has happened by now. A tick
+-- takes 10 seconds, so what is less than 15 ahead may be right. What is locked is being written anew.
+create function private.forget_future(p_at timestamptz)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  update public.gg_machines m set synced_at = p_at - interval '1 hour'
+  where m.uuid in (
+    select g.uuid from public.gg_machines g where g.synced_at > p_at + interval '15 seconds'
+    for no key update skip locked
+  );
+  update public.gg_consoles c set synced_at = p_at - interval '1 hour'
+  where c.uuid in (
+    select g.uuid from public.gg_consoles g where g.synced_at > p_at + interval '15 seconds'
+    for no key update skip locked
+  );
+  update private.station_sessions t
+  set began_at = least(t.began_at, p_at), ended_at = least(t.ended_at, p_at)
+  where t.station_id in (
+    select o.station_id from private.station_sessions o
+    where greatest(o.began_at, o.ended_at) > p_at + interval '15 seconds'
+    for no key update skip locked
+  );
 $$;
 
 -- What a confirmed booking becomes at `p_at`: `checked_in`, `no_show`, or null to wait.
@@ -209,6 +247,7 @@ declare
   came uuid[] := '{}';
   problems text[] := '{}';
 begin
+  perform private.forget_future(p_at);
   ids := array(
     select b.id from public.bookings b
     where b.status = 'confirmed' and b.starts_at <= p_at + interval '10 minutes'
@@ -259,6 +298,16 @@ declare
   came uuid[] := '{}';
   problems text[] := '{}';
 begin
+  -- With the locks of the sync, which takes no answer that is older than what is there. Now it does.
+  if exists (
+    select from public.gg_bookings g where g.synced_at > p_at + interval '15 seconds'
+  ) then
+    perform private.lock_stations(array(select s.id from public.stations s), null);
+    update public.gg_bookings g set synced_at = p_at - interval '1 hour'
+    where g.synced_at > p_at + interval '15 seconds';
+  end if;
+  perform private.forget_future(p_at);
+
   ids := array(
     select b.id from public.bookings b
     where b.status = 'confirmed' and b.starts_at <= p_at and b.ends_at > p_at
@@ -296,8 +345,8 @@ end;
 $$;
 
 -- What is over becomes `completed`, seen or not: nobody can tell any more, and nothing is deleted. Its
--- rows in `station_occupancy` stay, as they are past. When staff make it longer in ggLeap after its end,
--- it goes on, and the sync puts it there.
+-- rows in `station_occupancy` stay, as they are past. It goes on when it is not over in ggLeap: staff made
+-- it longer after its end, and the sync puts it there, or our clock had jumped ahead.
 create function public.complete_bookings(p_at timestamptz)
 returns text[]
 language plpgsql
@@ -322,10 +371,14 @@ begin
         union all
         select o.id from public.gg_bookings g
         join public.bookings o on o.ggleap_booking_uuid = g.uuid
-        where o.status = 'completed' and o.ends_at <= p_at and g.state = 'live' and g.ends_at > p_at
+        where o.status = 'completed' and g.state = 'live' and g.ends_at > p_at
+          -- One that staff took off our seats has no rows, and stays closed.
+          and (o.ends_at <= p_at or exists (
+            select from public.station_occupancy t where t.booking_id = o.id
+          ))
       )
       -- Asked of the row itself again, once it is locked.
-      and b.status in ('confirmed', 'checked_in', 'completed') and b.ends_at <= p_at
+      and (b.status = 'completed' or (b.status in ('confirmed', 'checked_in') and b.ends_at <= p_at))
     order by b.id
     for no key update of b skip locked
   loop
